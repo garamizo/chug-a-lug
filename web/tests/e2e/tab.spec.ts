@@ -284,6 +284,7 @@ test('a Tab error outlives the sheet as a toast that clears itself', async ({ pa
   await expect(page.getByTestId('spike-celebration')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('spike-celebration')).toHaveCount(0);
+  await expect(page.getByTestId('tab-sheet')).toBeVisible();   // the Escape was the card's, not the Tab's
   const block = (r: Route) => r.request().method() === 'DELETE' ? r.abort() : r.continue();
   await page.route('**/api/collections/drink_entries/records/**', block);
   await page.getByTestId('tab-undo').click();

@@ -305,16 +305,12 @@ export async function settledOn(page: Page, side: 'left' | 'right'): Promise<voi
 }
 
 /**
- * A sheet's close X straddles its top edge: half above the sheet, its right edge just inside the
- * sheet's, and the half above the edge really is the X (not clipped, not covered). With `bodyId`, the
- * check repeats after the sheet's scroller has been forced to overflow and scrolled to its end.
- */
-/**
  * Opens a sheet by tapping `target` on a scrolled page: the sheet hugs the bottom of the viewport and
  * the page behind keeps its place. A spacer makes even a short page scroll. The tap is a raw mouse
  * click at the target, because a locator click scrolls the page itself when a sticky header covers
  * the target. The dialog must stay `position: fixed`: `relative` on a top-layer dialog computes to
- * `absolute`, anchoring it to the document, not the screen.
+ * `absolute`, anchoring it to the document, not the screen. The target must sit more than 150px down
+ * the document, or there is nothing to scroll past it.
  */
 export async function openSheetFromScrolledPage(page: Page, target: Locator, sheetId: string): Promise<void> {
   await page.evaluate(() => {
@@ -327,6 +323,8 @@ export async function openSheetFromScrolledPage(page: Page, target: Locator, she
   await target.evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 150));
   const before = await page.evaluate(() => window.scrollY);
   expect(before).toBeGreaterThan(0);
+  // Visible, enabled, stable and not covered: the checks a locator click makes, without its scrolling.
+  await target.click({ trial: true });
   const box = (await target.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await expect(page.getByTestId(sheetId)).toBeVisible();
@@ -339,6 +337,11 @@ export async function openSheetFromScrolledPage(page: Page, target: Locator, she
   await page.evaluate(() => document.getElementById('e2e-scroll-spacer')?.remove());
 }
 
+/**
+ * A sheet's close X straddles its top edge: half above the sheet, its right edge just inside the
+ * sheet's, and the half above the edge really is the X (not clipped, not covered). With `bodyId`, the
+ * check repeats after the sheet's scroller has been forced to overflow and scrolled to its end.
+ */
 export async function expectRaisedClose(page: Page, sheetId: string, closeId: string, bodyId?: string): Promise<void> {
   const check = async () => {
     const sheet = (await page.getByTestId(sheetId).boundingBox())!;
