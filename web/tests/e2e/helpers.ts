@@ -310,10 +310,11 @@ export async function settledOn(page: Page, side: 'left' | 'right'): Promise<voi
  * check repeats after the sheet's scroller has been forced to overflow and scrolled to its end.
  */
 /**
- * Opens a sheet by tapping `target` from a page scrolled well down: the sheet still hugs the bottom of
- * the viewport. A spacer makes even a short page scroll. The dialog must stay `position: fixed`:
- * `relative` on a top-layer dialog computes to `absolute`, anchoring it to the document, not the screen.
- * (Opening a sheet currently resets the page to the top, which would hide that, so it is checked directly.)
+ * Opens a sheet by tapping `target` on a scrolled page: the sheet hugs the bottom of the viewport and
+ * the page behind keeps its place. A spacer makes even a short page scroll. The tap is a raw mouse
+ * click at the target, because a locator click scrolls the page itself when a sticky header covers
+ * the target. The dialog must stay `position: fixed`: `relative` on a top-layer dialog computes to
+ * `absolute`, anchoring it to the document, not the screen.
  */
 export async function openSheetFromScrolledPage(page: Page, target: Locator, sheetId: string): Promise<void> {
   await page.evaluate(() => {
@@ -322,15 +323,19 @@ export async function openSheetFromScrolledPage(page: Page, target: Locator, she
     spacer.style.height = '3000px';
     document.body.append(spacer);
   });
-  await target.evaluate((el) => el.scrollIntoView({ block: 'start' }));
-  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
-  await target.click();
+  // Scroll so the target sits 150px down the screen, clear of the sticky header.
+  await target.evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 150));
+  const before = await page.evaluate(() => window.scrollY);
+  expect(before).toBeGreaterThan(0);
+  const box = (await target.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await expect(page.getByTestId(sheetId)).toBeVisible();
   await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
   const sheet = (await page.getByTestId(sheetId).boundingBox())!;
   const viewport = page.viewportSize()!;
   expect(Math.abs(sheet.y + sheet.height - viewport.height)).toBeLessThan(2);
   await expect(page.getByTestId(sheetId)).toHaveCSS('position', 'fixed');
+  expect(await page.evaluate(() => window.scrollY)).toBe(before);
   await page.evaluate(() => document.getElementById('e2e-scroll-spacer')?.remove());
 }
 

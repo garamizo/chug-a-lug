@@ -83,6 +83,8 @@ test('the Crew Board shows a laurel and a count for each Golden Spike, live', as
     await tapDrink(rider, 'beer');
     await expect(laurel).toHaveText('1');
     await expect(laurel).toHaveAttribute('aria-label', /Golden Spikes: Pathfinder/);
+    // The card waits for the roster: an Escape sent before it shows closes the Tab instead.
+    await expect(rider.getByTestId('spike-celebration')).toBeVisible();
     await rider.keyboard.press('Escape');
     await rider.getByTestId('tab-close').click();
 

@@ -280,7 +280,9 @@ test('a Tab error outlives the sheet as a toast that clears itself', async ({ pa
   await tabDay(page, 'E2E Tab Error Toast');
   await tapDrink(page, 'beer');
   await expect(page.getByTestId('tab-toast')).toBeVisible();
-  await page.keyboard.press('Escape');   // the first beer's Pathfinder card
+  // The first beer's Pathfinder card waits for the roster: an Escape sent before it shows closes the Tab.
+  await expect(page.getByTestId('spike-celebration')).toBeVisible();
+  await page.keyboard.press('Escape');
   await expect(page.getByTestId('spike-celebration')).toHaveCount(0);
   const block = (r: Route) => r.request().method() === 'DELETE' ? r.abort() : r.continue();
   await page.route('**/api/collections/drink_entries/records/**', block);
