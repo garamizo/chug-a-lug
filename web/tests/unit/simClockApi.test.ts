@@ -70,3 +70,14 @@ it('reports whether the timetable covers a live clock date, and omits it when th
   expect(res.status).toBe(200); expect(body).toMatchObject({ revision: 3 }); expect('covered' in body).toBe(false);
   expect((await POST(request({ expectedRevision: 3, action: 'pause' }))).status).toBe(200);
 });
+it('answers with the clock alone when the timetable is slow to load', async () => {
+  vi.useFakeTimers();
+  try {
+    schedule.getSchedule.mockReturnValue(new Promise(() => {}));
+    mocks.readContext.mockResolvedValue(live('2026-12-26T18:00:00.000Z'));
+    const pending = GET(request());
+    await vi.advanceTimersByTimeAsync(1000);
+    const body = await (await pending).json();
+    expect(body).toMatchObject({ revision: 3 }); expect('covered' in body).toBe(false);
+  } finally { vi.useRealTimers(); }
+});

@@ -19,11 +19,15 @@ export const GET: RequestHandler = async ({ request }) => {
     await requireUser(request);
     const context = await simulationClock.readContext();
     if (!context.enabled || context.source !== 'live') return json(context, { headers });
-    // `covered` is absent when the timetable cannot load; the rest of the context still matters.
+    // `covered` is absent when the timetable cannot load in a second: the client's sync, and with it
+    // every clock control, must not wait on Metra.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('timetable late')), 1000); });
     try {
-      const schedule = await metra.getSchedule(context);
+      const schedule = await Promise.race([metra.getSchedule(context), late]);
       return json({ ...context, covered: servicesOn(schedule, todayInTz(new Date(context.eventNow))).size > 0 }, { headers });
     } catch { return json(context, { headers }); }
+    finally { clearTimeout(timer); }
   }
   catch (err) { return failure(err); }
 };
