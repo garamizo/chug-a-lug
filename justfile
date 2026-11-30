@@ -43,6 +43,10 @@ staging-logs SERVICE="":
 staging-backup:
     PB_URL=http://127.0.0.1:8190 CHUG_DATA=$HOME/.chug-a-lug-staging BACKUP_DIR=$HOME/.chug-a-lug-staging/backups PB_ADMIN_PASSWORD=$STAGING_PB_ADMIN_PASSWORD python3 scripts/backup.py
 
+# Replace staging's data with a fresh production backup (backs staging up first; rolls back on failure).
+staging-from-prod:
+    python3 scripts/staging_from_prod.py
+
 # Replan every route from today on (after a deploy that changes how legs are planned). Re-run it to retry.
 recompute-all:
     curl --fail-with-body -sS -X POST -H "x-internal-secret: $INTERNAL_SECRET" "http://127.0.0.1:3000/api/internal/recompute?all=1"

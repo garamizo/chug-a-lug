@@ -1,0 +1,144 @@
+import io
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+import staging_from_prod as sfp
+
+
+def tree(root):
+    """Every file under root with its bytes, to compare directories exactly."""
+    root = Path(root)
+    return {str(p.relative_to(root)): (p.read_bytes() if p.is_file() else None) for p in sorted(root.rglob("*"))}
+
+
+def write(path, text):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
+        self.staging = self.tmp / "staging"
+        for d in ("pb_data", "gtfs", "places", "recordings"):
+            write(self.staging / d / "old.txt", f"old {d}")
+        write(self.staging / "pb_data" / "data.db", "old db")
+        self.snap = self.make_snapshot(self.tmp / "snap")
+        self.calls = []
+
+    def make_snapshot(self, snap, zip_bytes=None):
+        snap.mkdir()
+        if zip_bytes is None:
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w") as z:
+                z.writestr("data.db", "new db")
+                z.writestr("storage/x", "x")
+            zip_bytes = buf.getvalue()
+        (snap / "pocketbase.zip").write_bytes(zip_bytes)
+        write(snap / "gtfs" / "new.txt", "new gtfs")
+        write(snap / "places" / "new.txt", "new places")
+        return snap
+
+    def compose(self, args):
+        self.calls.append(args[0])
+
+    def replace(self, healthy):
+        sfp.replace_staging(self.snap, self.staging, self.compose, healthy)
+
+
+class CheckPaths(Base):
+    def test_refuses_equal_nested_and_checkout(self):
+        prod = self.tmp / "prod"
+        checkout = self.tmp / "repo"
+        for prod_home, staging_home in ((prod, prod), (prod, prod / "s"), (prod / "p", prod)):
+            with self.assertRaises(RuntimeError):
+                sfp.check_paths(prod_home, staging_home, [checkout])
+        with self.assertRaises(RuntimeError):
+            sfp.check_paths(prod, checkout / "stg", [checkout])
+        with self.assertRaises(RuntimeError):
+            sfp.check_paths(checkout / "prod", self.staging, [checkout])
+        sfp.check_paths(prod, self.staging, [checkout])
+
+
+class Replace(Base):
+    def test_corrupt_zip_changes_nothing(self):
+        bad = self.make_snapshot(self.tmp / "bad", zip_bytes=b"not a zip")
+        before = tree(self.staging)
+        with self.assertRaises(Exception):
+            sfp.replace_staging(bad, self.staging, self.compose, lambda: True)
+        self.assertEqual(self.calls, [])
+        self.assertEqual(tree(self.staging), before)
+
+    def test_zip_without_data_db_changes_nothing(self):
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.writestr("other", "x")
+        bad = self.make_snapshot(self.tmp / "bad", zip_bytes=buf.getvalue())
+        before = tree(self.staging)
+        with self.assertRaises(RuntimeError):
+            sfp.replace_staging(bad, self.staging, self.compose, lambda: True)
+        self.assertEqual((self.calls, tree(self.staging)), ([], before))
+
+    def test_success(self):
+        recordings = tree(self.staging / "recordings")
+        self.replace(lambda: True)
+        self.assertEqual((self.staging / "pb_data" / "data.db").read_text(), "new db")
+        self.assertFalse((self.staging / "pb_data" / "old.txt").exists())
+        self.assertEqual((self.staging / "gtfs" / "new.txt").read_text(), "new gtfs")
+        self.assertEqual((self.staging / "places" / "new.txt").read_text(), "new places")
+        self.assertEqual(tree(self.staging / "recordings"), recordings)
+        self.assertEqual(self.calls, ["stop", "up"])
+        self.assertEqual([p.name for p in self.staging.iterdir() if p.name.endswith((".previous", ".new"))], [])
+
+    def test_unhealthy_rolls_back(self):
+        before = tree(self.staging)
+        with self.assertRaises(RuntimeError):
+            self.replace(lambda: False)
+        self.assertEqual(self.calls, ["stop", "up", "stop", "up"])
+        self.assertEqual(tree(self.staging), before)
+
+
+class FromProd(Base):
+    def run_all(self, backup_prod, healthy, staging_home=None):
+        self.staged = []
+        sfp.from_prod(self.tmp / "prod", staging_home or self.staging, [self.tmp / "repo"],
+                      lambda: self.staged.append(1) or self.tmp / "stg-snap", backup_prod,
+                      self.compose, healthy)
+
+    def test_prod_backup_failure_changes_nothing(self):
+        def boom():
+            raise RuntimeError("prod down")
+        before = tree(self.staging)
+        with self.assertRaises(RuntimeError):
+            self.run_all(boom, lambda: True)
+        self.assertEqual((self.calls, tree(self.staging)), ([], before))
+
+    def test_staging_down_is_started_and_backed_up_first(self):
+        states = iter([False, True, True])  # down, then up after start, then healthy after the swap
+        self.run_all(lambda: self.snap, lambda: next(states))
+        self.assertEqual(self.calls, ["up", "stop", "up"])
+        self.assertEqual(self.staged, [1])
+        self.assertEqual((self.staging / "pb_data" / "data.db").read_text(), "new db")
+
+    def test_staging_will_not_start_changes_nothing(self):
+        before = tree(self.staging)
+        with self.assertRaises(RuntimeError):
+            self.run_all(lambda: self.snap, lambda: False)
+        self.assertEqual((self.staged, tree(self.staging)), ([], before))
+
+    def test_never_run_staging_skips_its_backup(self):
+        fresh = self.tmp / "fresh"
+        fresh.mkdir()
+        self.run_all(lambda: self.snap, lambda: True, staging_home=fresh)
+        self.assertEqual(self.staged, [])
+        self.assertEqual((fresh / "pb_data" / "data.db").read_text(), "new db")
+        self.assertFalse((fresh / "pb_data.previous").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

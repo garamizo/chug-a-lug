@@ -34,13 +34,9 @@ def backup_destination(data_home, backup_dir=None):
     return destination
 
 
-def main():
-    os.umask(0o077)
-    base = os.environ.get("PB_URL", "http://127.0.0.1:8090").rstrip("/")
-    email = os.environ.get("PB_ADMIN_EMAIL")
-    password = os.environ.get("PB_ADMIN_PASSWORD")
-    if not email or not password:
-        raise RuntimeError("Set PB_ADMIN_EMAIL and PB_ADMIN_PASSWORD before backing up.")
+def run_backup(base, email, password, data_home, backup_dir=None):
+    """Back up the PocketBase at `base` plus data_home's side directories; returns the snapshot path."""
+    base = base.rstrip("/")
 
     def api(path, body=None, token=None):
         headers = {"Content-Type": "application/json"}
@@ -64,8 +60,8 @@ def main():
             raise RuntimeError("PocketBase backup did not finish within five minutes.")
         time.sleep(1)
 
-    data_home = Path(os.environ.get("CHUG_DATA") or Path.home() / ".chug-a-lug").expanduser()
-    destination = backup_destination(data_home, os.environ.get("BACKUP_DIR"))
+    data_home = Path(data_home).expanduser()
+    destination = backup_destination(data_home, backup_dir)
     destination.mkdir(parents=True, exist_ok=True)
     staging = Path(tempfile.mkdtemp(prefix=".partial-", dir=destination))
     try:
@@ -96,6 +92,18 @@ def main():
                         and (p / "manifest.json").is_file()), reverse=True)
     for old in snapshots[7:]:
         shutil.rmtree(old)
+    return snapshot
+
+
+def main():
+    os.umask(0o077)
+    email = os.environ.get("PB_ADMIN_EMAIL")
+    password = os.environ.get("PB_ADMIN_PASSWORD")
+    if not email or not password:
+        raise RuntimeError("Set PB_ADMIN_EMAIL and PB_ADMIN_PASSWORD before backing up.")
+    snapshot = run_backup(os.environ.get("PB_URL", "http://127.0.0.1:8090"), email, password,
+                          os.environ.get("CHUG_DATA") or Path.home() / ".chug-a-lug",
+                          os.environ.get("BACKUP_DIR"))
     print(f"Backup written to {snapshot}")
 
 
