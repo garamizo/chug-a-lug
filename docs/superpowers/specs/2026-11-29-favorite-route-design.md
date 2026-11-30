@@ -22,7 +22,7 @@ Date: 2026-11-29. Requested by the user; run unattended to local `main` (no push
    route through The Route tab.
 4. One layover per station: the dropdown sits only on the last card at a station; the planner tracks
    only total time at the station.
-5. Existing routes are fixed once by hand; no migration code.
+5. Existing routes are fixed once by hand; no migration code. (Superseded by §4: summing station totals makes the fold unnecessary.)
 6. Later stops follow an edit by snapping to the closest valid (train-matching) layover. Ties go to
    the later train (Claude's call, approach A below).
 
@@ -113,62 +113,104 @@ Shortcut: the block is client-side only. PocketBase hooks have no Chicago-date h
 
 ### 4. One layover per station (planner)
 
-Definitions: stops are sorted by `order`. A stop is **station-last** when the next stop is at a
-different station or it is the route's last stop. Earlier stops at the same station are
-**station-inner**.
+Revised after the Codex spec review (findings 1–4, 6, 7, 10).
 
-`recomputeLegs` (`web/src/lib/metra/plan.ts`):
-- A station-inner stop's `dwell_min` is treated as 0. Walks still count (venue → station → next
-  venue, today's `walk` leg of 0 min plus both `walk_min`s).
-- For a station-last stop with a following stop (a train/transfer leg), the planner snaps (below).
-- The run home (last stop → Board at) keeps today's rule: the next train after
-  `arrival + dwell + walk`, then the existing midnight fallback. Reason: `closingFresh`
-  (`web/src/lib/live/current.ts`) identifies a fresh closing leg by `ready_at = anchor + dwell`,
-  and the midnight rule already re-picks trains there. Its dropdown still lists trains home (§5), so
-  a pick lands exactly on a train.
-- The opening leg (Board at → first stop) is unchanged.
+**Station group**: a maximal run of consecutive stops (by `order`) at the same `station_id`. n venues,
+first `f`, last `l`. The **station total** `T` = the sum of `dwell_min` over the group's stops.
+Summing (not "the last card holds it") means a reorder never changes `T`, deleting a bar removes its
+share (natural: one less bar), adding one adds the new stop's default 60. No fold of existing routes
+is needed: their totals already are the sums they had, so ruling 5's one-off becomes unnecessary.
 
-**Snap rule** (stop-to-stop, station-last `a` → `b`, different stations):
-- `earliest = arrival + a.walk_min` (layover 0); `target = arrival + a.dwell_min + a.walk_min`.
-- `after = planLeg(s, a.station, b.station, target)` — today's plan.
-- `before` = the plan whose first departure is the latest one in `[earliest, target)`; found by
-  listing the departures from `a.station` toward `b.station` in that window (the same shapes
-  `planLeg` considers: direct, train-then-walk, walk-then-train, transfer — the builder may get
-  them from `planLeg` itself by re-running it at each candidate first-departure minute).
-- Pick the one whose `departMin` is closer to `target`; a tie goes to `after`. If only one exists,
-  use it; if neither, today's impossible leg.
-- Walk-only legs (same station, OTC↔Union) are not snapped.
-- The leg's `readyMin = departMin − a.walk_min` for a picked train leg (the crew leaves the venue
-  just in time), so `ready_at` carries the snapped layover. With the anchor on `a`, `arrival` is the
-  anchor minute, as today.
+**Venue estimates** (keeps Live's current-stop, Tab, strip and reel windows working, Codex 4): the
+planner walks the group exactly as today's legs do (venue → station → next venue, each `walk_min`),
+but each venue's own time is an even share of the group's venue time, whole minutes (floor; the last
+venue takes the remainder). These per-venue times are estimates the crew is free to ignore; nobody
+edits them.
 
-`impossibleFromAnchor`, the Save gate, commit and recompute need no change beyond consuming the new
-legs. `computeLegs` stays the only planner entry point.
+**Leaving the station** (for a group followed by another station; snapped):
+- `S` = arrival at `f` (the incoming leg's arrival, or `startMin`/opening leg for the first group).
+  `W` = the walks inside the group (for each inner hop: `walk_min` of the stop left + of the stop
+  reached). `walk_l` = `l.walk_min`.
+- Planned at-station minute `target = S + T + W + walk_l`; earliest possible `earliest = S + W + walk_l`
+  (zero venue time).
+- **Candidates** (Codex 3, 6): journeys from `l.station_id` to the next group's station, enumerated
+  by repeatedly calling `planLeg(m)` from `m = earliest`, each time advancing `m` past the previous
+  candidate's *board minute*, until the list holds every candidate with board ≤ `target` plus at
+  least 3 after it (cap 16 iterations, stop at end of service). A candidate's **board minute** is
+  the minute the crew must be at `l`'s station: the first train segment's `dep`, minus a leading walk
+  segment's `minutes` for walk-then-train shapes. Dedupe by board minute.
+- **Pick**: the candidate whose board minute is closest to `target`; tie → the later one. No
+  candidates → today's impossible leg at `target`. Walk-only legs (OTC↔Union) are not snapped.
+- **Effective venue time** `V = board − S − W − walk_l` (≥ 0 by construction). The venues share `V`.
+  The leg out of `l` gets `readyMin = board − walk_l`, `departMin`/`arriveMin`/`segments` from the
+  picked journey.
+- **Choices** (Codex 8): each candidate becomes a choice `{ total, boardAt, departAt }` with
+  `total = board − S − W − walk_l` (the `T` that lands exactly on it, so a pick is honoured at
+  distance 0) and `departAt` = the first train's departure (shown to people). The list rides on the
+  computed leg out of `l` as `choices` (not persisted: `recompute.ts` writes explicit fields only).
+
+**Anchor** (Codex 2): today the anchored stop's arrival becomes the anchor minute `M`. With groups:
+- Anchor at `f`: `S = M`. Everything above applies.
+- Anchor at an inner venue `k` (or at `l`): venues before `k` are history; `S` stays the planned
+  arrival at `f`; the snap target is unchanged (`S + T + W + walk_l`) and `earliest` becomes
+  `M + W_rest + walk_l` (`W_rest` = walks from `k` on). Venues `k..l` share the remaining
+  `board − M − W_rest − walk_l`. Choices' `total` stays measured from `S`, so the dropdown means
+  the same thing before and after a check-in. Choices whose board is before `earliest` are dropped.
+- The client never derives arrival itself: choices arrive from the planner already in `total`
+  terms.
+
+**Run home** (last group → Board at; Codex 7): not snapped. It keeps today's rule (next train after
+`target`, then the midnight fallback), measured with the group rules above: at-station minute
+`max(target, earliest)`, `readyMin = that − walk_l`. With the anchor at the last group, the target
+does not move unless the crew is late, so `closingFresh` (`web/src/lib/live/current.ts`) changes to
+"fresh iff `closing.ready_at ≥ anchor.at`": a leg planned from the check-in is never earlier than
+it, and a stale leg that is earlier is exactly the late case that needs the recompute.
+Choices are still computed for it (same
+enumeration toward `start_station`), so the dropdown lists trains home; a pick lands exactly on one.
+If the stored `T` matches no choice, the select shows it as "(current)".
+
+The opening leg (Board at → first stop) is unchanged. `impossibleFromAnchor`, the Save gate,
+commit and recompute consume the new legs unchanged; `computeLegs` stays the only planner entry and
+maps `choices` to ISO times.
 
 ### 5. One layover per station (UI)
 
-`StopRow` / `ItineraryView` / `dwell.ts`:
-- Station-inner cards: no dropdown, no arrive/leave times, no layover line (read-only view too).
-  They keep name, kind, station, walk, the move arrows and remove.
-- Station-last card: arrive = the station's arrival (the first card at that station's arrival);
-  leave = its leg's `ready_at`. The dropdown lists trains toward the next stop's station, or toward
-  `start_station` (the run home) on the route's last card; plain half-hour steps only when no trains
-  come back (walk-only legs, feed down).
-- Option value stays what the planner needs: `departure − walk_min − arrival at this card`. The
-  label shows the train time and the time at the station (from the station's arrival).
-- The select's current value is the **snapped** layover (`leg.ready_at − arrival at this card`),
-  not raw `dwell_min`, so the select shows what will happen; the "(current)" off-train entry only
-  appears when the leg is not a train.
-- Read-only view: the layover line on the station-last card shows the snapped time at the station.
-- Moving/removing/adding stops: no special handling — inner/last is recomputed from order each time.
+- **Where choices come from**: `/api/plan/preview` returns them on its legs already (same planner).
+  The locked editor already previews. The draft editor starts calling the same preview (debounced,
+  on stop changes and load) solely to get choices; drafts keep rendering their persisted legs. The
+  read-only view needs no choices. `StopRow`'s own `/api/metra/next` fetch is deleted.
+- **Station-inner cards**: no dropdown and no layover line. They keep their estimated arrive/leave
+  times (labelled as today; they are estimates), name, kind, station, walk, move arrows, remove.
+- **Station-last card**: dropdown labelled `departure` (today's `copy.departure`) listing the
+  choices as "<departAt> · <total> layover"; plain half-hour steps of `T` only when the leg has no
+  choices (walk-only, feed down, preview failed). Selected value: the snapped `V`'s `total` (the
+  choice the planner picked); for the run home, `T` (with "(current)" if off-train).
+- **Picking** a value `X` sets the group's total to `X`: the last card's `dwell_min` becomes
+  `X − (sum of the other cards' dwell_min)` when that is ≥ 0; otherwise the other cards are set to 0
+  and the last card to `X`. Writes go through the `actions` prop (`setDwell`), so the staged editor
+  stages them and drafts write them, as today.
+- **Read-only view**: the station-last card shows "<V> layover" for the group (from legs:
+  `ready_at` of the leg out minus the group's arrival, minus walks); inner cards show nothing.
 
-### 6. Existing routes (one-off, not code)
+### 6. Existing routes
 
-After deploy (the user's call), the routes in production get their station-inner `dwell_min` folded
-into the station-last card by hand. The implementation leaves a short procedure in the final report
-(not in the repo), starting with "Breakfast, Zoo Lights & Deep Dish" (`yymoxmd17cq2eei`). Until then
-the planner simply ignores inner dwells, so un-folded routes get shorter station times — the reason
-the fold matters.
+No one-off is needed (sums preserve every route's station time). Persisted legs of existing routes
+keep their old times until any stop edit triggers a recompute, which happens with the new planner
+only after `just up` (the web image). After deploying, the Conductor can open The Favorite Route
+and save, or any edit recomputes. This is stated in the final report, not done by the build.
+
+### 7. Add-stop page staging (Codex 5)
+
+`/plan/<id>/add` stages (sessionStorage hand-back to the editor) whenever the itinerary is the
+locked favorite, not only when `?staged=1` is present, so no bookmark writes a stop straight into
+The Favorite Route. It reads the itinerary's status before adding; while unknown, Add is disabled.
+
+### 8. Event-day guard loading policy (Codex 9)
+
+The `/plan` layout renders its children only once `liveDay.routeKnown` is true; until then it
+shows `copy.working`. If route resolution fails with no mirror (offline, first visit), it renders
+the planner (fail open: off-day behaviour, harmless). The guard re-evaluates whenever
+`isEventDay`, the current route id or the path change (midnight rollover, a Make current).
 
 ## Constraints
 
@@ -189,6 +231,12 @@ the fold matters.
   off-day; event day: `/plan` and `/plan/<id>` redirect to `/route`, menu item hidden, Conductor's
   edit from The Route tab still works; inner card has no dropdown, last card lists trains.
 - Label/README check: no user-facing "lock" left (a unit test greps `copy` values for /lock/i).
+- Added after the Codex review: station total survives a reorder and shrinks by the share of a
+  deleted stop (immediate and staged actions); anchor at the group's first venue, at an inner venue
+  and late at the last venue; walk-then-train (OTC/Union) board minute vs direct and transfer
+  candidates; competing journey shapes (a later-departing transfer that arrives earlier); the run
+  home's `closingFresh` rule; `/plan` guard while `routeKnown` is false, with no mirror, and across a
+  current-route change; `/plan/<favorite>/add` without `?staged=1` stages instead of writing.
 
 ## Left to the builder
 
