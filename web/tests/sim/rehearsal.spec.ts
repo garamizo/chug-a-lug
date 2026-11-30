@@ -96,7 +96,17 @@ test('three sessions rehearse clock, replay, route edits, Tab, Freight and recon
     const route = (await pb.collection('itineraries').getFullList())[0];
     await page.goto(`/plan/${route.id}/edit`);
     await page.getByTestId('set-here-0').click();
-    await page.getByTestId('dwell-0').selectOption('30');
+    // Union Station's two bars share one layover, picked on the station's last card from the
+    // planner's trains: take one it did not snap to.
+    await expect(page.getByTestId('dwell-0')).toHaveCount(0);
+    const dwell = page.getByTestId('dwell-1');
+    await expect(page.getByTestId('preview-status')).toHaveCount(0);
+    const trains = dwell.locator('option', { hasText: ' · ' });
+    await expect(trains.nth(1)).toBeAttached();
+    const snapped = await dwell.inputValue();
+    const picked = (await trains.evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value))).find((v) => v !== snapped)!;
+    await dwell.selectOption(picked);
+    await expect(dwell).toHaveValue(picked);
     await expect(page.getByTestId('save-plan')).toBeEnabled();
     const preview = page.waitForResponse(r => r.url().includes('/api/plan/preview') && r.request().method() === 'POST');
     await change(page, { action: 'rate', rate: 5 });
@@ -157,7 +167,8 @@ test('three sessions rehearse clock, replay, route edits, Tab, Freight and recon
     expect((await pb.collection('legs').getFullList()).length).toBe(2);
     const savedStops = await pb.collection('stops').getFullList();
     expect(savedStops.some(s => s.name === 'Rehearsal Added Venue')).toBe(true);
-    expect(savedStops.find(s => s.name === 'Rehearsal Tap')?.dwell_min).toBe(30);
+    // The pick was spread over both bars; removing Rehearsal Round took its share with it.
+    expect(savedStops.find(s => s.name === 'Rehearsal Tap')?.dwell_min).toBe(Math.floor(Number(picked) / 2));
     const logs = await pb.collection('event_log').getFullList();
     expect(logs.some(row => new Date(row.at).toISOString() === '2026-12-26T18:25:00.000Z')).toBe(true);
     await other.goto('/crew');
