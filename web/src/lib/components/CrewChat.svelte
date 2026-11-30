@@ -103,7 +103,7 @@
   <!-- The box heads a newest-first thread. Its own wrapper is its sticky containing block, so it stays
        put up here instead of the bottom pinning it does under Comments. -->
   <div class="compose">
-    {#if muted}<p class="muted-notice" data-testid="muted-notice">{copy.mutedNotice}</p>{:else}<ChatBox onsend={send} {onfiles} {onunsaved} busy={uploading} status={uploading ? copy.uploading : undefined} maxlength={280} placeholder={copy.messagePlaceholder}
+    {#if muted}<p class="muted-notice" role="status" data-testid="muted-notice">{copy.mutedNotice}</p>{:else}<ChatBox onsend={send} {onfiles} {onunsaved} busy={uploading} status={uploading ? copy.uploading : undefined} maxlength={280} placeholder={copy.messagePlaceholder}
       inputTestid="chat-input" sendTestid="chat-send" fileTestid="freight-input" cameraTestid="freight-camera" />{/if}
   </div>
   <!-- A feed, not a log: a log takes new lines at its end, and this thread puts them first. -->
@@ -112,12 +112,13 @@
       {@const key = entry.target ? `${entry.target.kind}:${entry.target.id}` : null}
       {@const c = key ? cheers.get(key) : undefined}
       {@const mine = entry.userId === userId && entry.kind !== 'milestone' && entry.kind !== 'spike' && entry.kind !== 'mute' && entry.kind !== 'bulletin'}
+      {@const hasMenu = !!entry.target && (!muted || !!c?.mine || (entry.kind === 'message' && entry.userId === userId))}
       <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
       <article class:bulletin={entry.kind === 'bulletin'} class:milestone={entry.kind === 'milestone'} class:spike={entry.kind === 'spike' || entry.kind === 'mute'} class:mine class:open={menu.openFor === entry.id}
-        tabindex={entry.target ? 0 : undefined} title={entry.target ? copy.chatHoldHint : undefined}
-        onpointerdown={(e) => { if (entry.target) menu.start(e, entry.id); }} onpointermove={(e) => menu.move(e)} onpointerup={() => menu.cancel()} onpointercancel={() => menu.cancel()} onpointerleave={() => menu.cancel()}
-        oncontextmenu={(e) => { if (!entry.target) return; e.preventDefault(); menu.open(entry.id); }}
-        onkeydown={(e) => { if (entry.target && e.key === 'Enter' && e.target === e.currentTarget) { e.preventDefault(); menu.open(entry.id); } }}>
+        tabindex={hasMenu ? 0 : undefined} title={hasMenu ? copy.chatHoldHint : undefined}
+        onpointerdown={(e) => { if (hasMenu) menu.start(e, entry.id); }} onpointermove={(e) => menu.move(e)} onpointerup={() => menu.cancel()} onpointercancel={() => menu.cancel()} onpointerleave={() => menu.cancel()}
+        oncontextmenu={(e) => { if (!hasMenu) return; e.preventDefault(); menu.open(entry.id); }}
+        onkeydown={(e) => { if (hasMenu && e.key === 'Enter' && e.target === e.currentTarget) { e.preventDefault(); menu.open(entry.id); } }}>
         {#if !mine && entry.kind !== 'milestone' && entry.kind !== 'spike' && entry.kind !== 'mute'}<strong class="who" style:color={nameColour(entry.userId || entry.author)}>{entry.author}</strong>{/if}
         {#if entry.kind === 'bulletin'}<p><span aria-hidden="true">📣</span> {entry.body}<span class="pad"></span></p>
         {:else if entry.kind === 'message' || entry.kind === 'milestone' || entry.kind === 'spike' || entry.kind === 'mute'}<p>{entry.body}<span class="pad"></span></p>
@@ -132,9 +133,9 @@
         {:else}<p><span aria-hidden="true">{drinkIcons[entry.kind] ?? '☕'}</span> {copy.chatAdded} {(copy as Record<string, string>)[`drink_${entry.kind}`] ?? copy.chatDrink}{#if entry.stop}{' · '}{entry.stop}{/if}<span class="pad"></span></p>{/if}
         <time datetime={entry.at}>{fmtTime(entry.at)}</time>
         {#if c?.count}<span class="react" class:on={!!c.mine} data-testid="chat-cheers"><span aria-hidden="true">🍻</span>{#if c.count > 1} {c.count}{:else}<span class="sr"> 1</span>{/if}</span>{/if}
-        {#if menu.openFor === entry.id && entry.target}
+        {#if menu.openFor === entry.id && hasMenu}
           <div class="menu" data-testid="chat-menu">
-            {#if !muted}<button type="button" class="cheers" class:on={!!c?.mine} aria-pressed={!!c?.mine} disabled={pending.has(key!)}
+            {#if !muted || c?.mine}<button type="button" class="cheers" class:on={!!c?.mine} aria-pressed={!!c?.mine} disabled={pending.has(key!)}
               onclick={() => { menu.close(); void toggle(entry); }}
               data-testid="cheers-{entry.id.replace(':', '-')}"><span aria-hidden="true">🍻</span> {labels.like}</button>{/if}
             {#if entry.kind === 'message' && entry.userId === userId}<button type="button" class="del" onclick={() => { menu.close(); void remove(entry); }}>{copy.deleteMessage}</button>{/if}

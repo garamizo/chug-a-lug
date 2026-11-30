@@ -581,7 +581,9 @@ export const accessEventLabels: Record<string, string> = {
   role_changed: 'Changed role',
   name_changed: 'Changed name',
   password_reset_sent: 'Password link sent',
-  password_set: 'Set a password'
+  password_set: 'Set a password',
+  muted: 'Muted',
+  unmuted: 'Unmuted'
 };
 
 /** The line under a drink's photo: "🍺 Beer · Ana". Without a kind (an ordinary photo) just the author. */

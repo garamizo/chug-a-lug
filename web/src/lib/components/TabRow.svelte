@@ -4,15 +4,15 @@
   import { copy, drinkIcons } from '$lib/labels';
   import { DRINK_KINDS, tally } from '$lib/live/tab';
   import type { DrinkEntry, DrinkKind } from '$lib/types';
-  let { entries, stopId, userId, total, clinking, sending, showUndoLast, ontap, onundo }: {
-    entries: DrinkEntry[]; stopId: string | null; userId: string; total: number;
+  let { entries, own, stopId, userId, total, clinking, sending, showUndoLast, ontap, onundo }: {
+    entries: DrinkEntry[]; own: DrinkEntry[]; stopId: string | null; userId: string; total: number;
     clinking: DrinkKind | null; showUndoLast: boolean;
     /** Kinds with a photo still on its way: shown as sending, not counted. */
     sending: DrinkKind[];
     /** Opens the camera for this kind; called from the click itself, so phones allow it. */
     ontap: (kind: DrinkKind) => void; onundo: (entry: DrinkEntry) => void;
   } = $props();
-  const counts = $derived(tally(entries, stopId ?? '', userId));
+  const counts = $derived(tally(entries, stopId ?? '', userId, own));
 </script>
 
 <section class="tab">

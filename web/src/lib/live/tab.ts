@@ -23,16 +23,18 @@ function newer(a: DrinkEntry, b: DrinkEntry): boolean {
   return a.id > b.id;
 }
 
-export function tally(entries: DrinkEntry[], stopId: string, userId: string): Tally {
+// `own` is the caller's unfiltered feed: a mute forfeits crew-wide counts, never the person's own Tab.
+export function tally(entries: DrinkEntry[], stopId: string, userId: string, own: DrinkEntry[] = entries): Tally {
   const crew = zeroes(), mine = zeroes();
   let lastMine: DrinkEntry | null = null;
   for (const e of entries) {
     if (e.stop !== stopId || !DRINK_KINDS.includes(e.kind)) continue;
     crew[e.kind] += 1;
-    if (e.user === userId) {
-      mine[e.kind] += 1;
-      if (!lastMine || newer(e, lastMine)) lastMine = e;
-    }
+  }
+  for (const e of own) {
+    if (e.stop !== stopId || !DRINK_KINDS.includes(e.kind) || e.user !== userId) continue;
+    mine[e.kind] += 1;
+    if (!lastMine || newer(e, lastMine)) lastMine = e;
   }
   return { crew, mine, lastMine };
 }

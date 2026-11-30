@@ -53,3 +53,11 @@ it('counts only saved rows', () => {
   expect(tally(saved, 'a', 'me').crew.beer).toBe(1);
   expect(tally([], 'a', 'me').crew.beer).toBe(0);
 });
+
+it('keeps the caller’s own counts and undo when the crew feed has dropped their forfeited drinks', () => {
+  const crewFeed = entries.filter((e) => e.user !== 'me');
+  const t = tally(crewFeed, 'a', 'me', entries);
+  expect(t.crew.beer).toBe(1);
+  expect(t.mine.beer).toBe(1);
+  expect(t.lastMine?.id).toBe('3');
+});

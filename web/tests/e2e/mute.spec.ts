@@ -32,12 +32,13 @@ test('a muted rider can read but not post', async ({ page, browser }) => {
   await seedLockedCrawl({ ownerName: 'E2E Mute Conductor', eventDate: '2026-12-26', startTime: '12:00',
     departAt: '2026-12-26T20:34:00.000Z', arriveAt: '2026-12-26T20:49:00.000Z' });
   const context = await browser.newContext();
+  let rider = '';
   try {
     const a = await context.newPage();
     await stubMetra(a);
     await a.clock.install({ time: EVENT_DAY });
     await login(a, 'E2E Mute Rider', CREW);
-    const rider = (await sessionFor('E2E Mute Rider')).record.id as string;
+    rider = (await sessionFor('E2E Mute Rider')).record.id as string;
     await a.goto('/live');
     await expect(a.getByTestId('chat-input')).toBeVisible();
     await setMuted('E2E Mute Conductor', rider, true);
@@ -54,7 +55,10 @@ test('a muted rider can read but not post', async ({ page, browser }) => {
     await expect(a.getByTestId('create-draft')).toBeEnabled();
     await a.goto('/live');
     await expect(a.getByTestId('chat-input')).toBeVisible();
-  } finally { await context.close(); }
+  } finally {
+    if (rider) await setMuted('E2E Mute Conductor', rider, false);
+    await context.close();
+  }
 });
 
 test('a phone whose roster is stale gets the muted notice, not no signal', async ({ page }) => {
@@ -65,6 +69,7 @@ test('a phone whose roster is stale gets the muted notice, not no signal', async
   await stubMetra(page);
   await page.clock.install({ time: EVENT_DAY });
   await login(page, 'E2E Mute Stale Rider', CREW);
+  const stale = (await sessionFor('E2E Mute Stale Rider')).record.id as string;
   // Every roster read says "not muted": the phone never learns, so only the server's refusal tells it.
   await page.route(/\/api\/collections\/users\/records\?/, async (route) => {
     const res = await route.fetch();
@@ -74,10 +79,12 @@ test('a phone whose roster is stale gets the muted notice, not no signal', async
   });
   await page.goto('/live');
   await expect(page.getByTestId('chat-input')).toBeVisible();
-  await setMuted('E2E Mute Conductor', (await sessionFor('E2E Mute Stale Rider')).record.id as string, true);
-  await page.getByTestId('chat-input').fill('Still here');
-  await page.getByTestId('chat-input').press('Enter');
-  await expect(page.getByTestId('crew-chat').getByRole('status')).toHaveText(copy.mutedNotice);
+  try {
+    await setMuted('E2E Mute Conductor', stale, true);
+    await page.getByTestId('chat-input').fill('Still here');
+    await page.getByTestId('chat-input').press('Enter');
+    await expect(page.getByTestId('crew-chat').getByRole('status')).toHaveText(copy.mutedNotice);
+  } finally { await setMuted('E2E Mute Conductor', stale, false); }
 });
 
 /** The Conductor's Crew Board on a fresh event-day route, with the role window opened on `name`. */
@@ -99,6 +106,7 @@ test('the Conductor mutes from the Crew Board and the spikes pass', async ({ pag
     departAt: '2026-12-26T20:34:00.000Z', arriveAt: '2026-12-26T20:49:00.000Z' });
   const context = await browser.newContext();
   const joe = await context.newPage();
+  let joeId = '';
   const join = async (p: Page, name: string) => {
     await stubMetra(p);
     await p.clock.install({ time: EVENT_DAY });
@@ -108,6 +116,7 @@ test('the Conductor mutes from the Crew Board and the spikes pass', async ({ pag
   };
   try {
     await join(joe, 'Joe');
+    joeId = (await sessionFor('Joe')).record.id as string;
     await openTab(joe);
     await tapDrink(joe, 'beer');
     await expect(joe.getByTestId('spike-celebration')).toBeVisible();
@@ -135,7 +144,10 @@ test('the Conductor mutes from the Crew Board and the spikes pass', async ({ pag
       // The muted phone changes without a reload.
       await expect(joe.getByTestId('muted-notice')).toHaveText(copy.mutedNotice);
     } finally { await anaCtx.close(); }
-  } finally { await context.close(); }
+  } finally {
+    if (joeId) await setMuted('E2E Mute Conductor', joeId, false);
+    await context.close();
+  }
 });
 
 test('the Mute box is hidden for Put off', async ({ page }) => {
@@ -150,7 +162,8 @@ test('the Manifest shows Muted', async ({ page }) => {
   await login(page, 'E2E Mute Conductor', ADMIN);
   const rider = (await sessionFor('E2E Mute Manifest Rider')).record.id as string;
   await setMuted('E2E Mute Conductor', rider, true);
-  await page.goto('/crew/access');
-  await expect(page.getByTestId('manifest-person').filter({ hasText: 'E2E Mute Manifest Rider' }).getByTestId('person-status')).toContainText('Crew · Muted');
-  await setMuted('E2E Mute Conductor', rider, false);
+  try {
+    await page.goto('/crew/access');
+    await expect(page.getByTestId('manifest-person').filter({ hasText: 'E2E Mute Manifest Rider' }).getByTestId('person-status')).toContainText('Crew · Muted');
+  } finally { await setMuted('E2E Mute Conductor', rider, false); }
 });

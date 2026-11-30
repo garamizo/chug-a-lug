@@ -19,10 +19,16 @@ onRecordUpdateRequest((e) => {
 onRecordCreate((e) => {
   if (e.record.collection().name === 'media' && e.record.getString('drink_kind')) return e.next()
   const id = e.record.getString('user')
-  if (id) {
-    let owner = null
-    try { owner = e.app.findRecordById('users', id) } catch (_) {}
-    if (owner && require(`${__hooks}/crew.js`).isMuted(owner)) throw new BadRequestError('muted')
-  }
-  e.next()
+  if (!id) return e.next()
+  // The read and the save share one transaction, so a mute cannot commit between them.
+  const original = e.app
+  try {
+    original.runInTransaction((tx) => {
+      e.app = tx
+      let owner = null
+      try { owner = tx.findRecordById('users', id) } catch (_) {}
+      if (owner && require(`${__hooks}/crew.js`).isMuted(owner)) throw new BadRequestError('muted')
+      e.next()
+    })
+  } finally { e.app = original }
 }, 'chat_messages', 'media')
