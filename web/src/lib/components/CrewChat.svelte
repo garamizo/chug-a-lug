@@ -9,6 +9,7 @@
   import { fmtTime } from '$lib/time';
   import { chatEntries, reactionSummary, spikeEntries, type ChatEntry } from '$lib/live/chat';
   import { milestones } from '$lib/live/milestones';
+  import { muteEntries } from '$lib/live/mutes';
   import { liveDay } from '$lib/live/day.svelte';
   import { openLightbox } from '$lib/nav';
   import type { LightboxItem } from '$lib/types';
@@ -28,7 +29,7 @@
   let sendError = $state(''), shown = $state(40);
   // Milestones count riders only; the thread itself shows everyone.
   const marks = $derived(milestones(liveDay.riderFeed.drinks, liveDay.riderFeed.media, liveDay.stops, liveDay.today));
-  const golden = $derived(spikeEntries(liveDay.spikeEvents));
+  const golden = $derived([...spikeEntries(liveDay.spikeEvents), ...muteEntries(liveDay.mutePassList)]);
   const all = $derived(chatEntries(liveDay.feed.drinks, liveDay.bulletins, { messages: liveDay.feed.messages, media: liveDay.feed.media, milestones: [...marks, ...golden] }));
   // Newest first, under the chat box: what just happened is the first thing anyone reads.
   const entries = $derived(all.slice(-shown).reverse());
@@ -106,16 +107,16 @@
     {#each entries as entry (entry.id)}
       {@const key = entry.target ? `${entry.target.kind}:${entry.target.id}` : null}
       {@const c = key ? cheers.get(key) : undefined}
-      {@const mine = entry.userId === userId && entry.kind !== 'milestone' && entry.kind !== 'spike' && entry.kind !== 'bulletin'}
+      {@const mine = entry.userId === userId && entry.kind !== 'milestone' && entry.kind !== 'spike' && entry.kind !== 'mute' && entry.kind !== 'bulletin'}
       <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-      <article class:bulletin={entry.kind === 'bulletin'} class:milestone={entry.kind === 'milestone'} class:spike={entry.kind === 'spike'} class:mine class:open={menu.openFor === entry.id}
+      <article class:bulletin={entry.kind === 'bulletin'} class:milestone={entry.kind === 'milestone'} class:spike={entry.kind === 'spike' || entry.kind === 'mute'} class:mine class:open={menu.openFor === entry.id}
         tabindex={entry.target ? 0 : undefined} title={entry.target ? copy.chatHoldHint : undefined}
         onpointerdown={(e) => { if (entry.target) menu.start(e, entry.id); }} onpointermove={(e) => menu.move(e)} onpointerup={() => menu.cancel()} onpointercancel={() => menu.cancel()} onpointerleave={() => menu.cancel()}
         oncontextmenu={(e) => { if (!entry.target) return; e.preventDefault(); menu.open(entry.id); }}
         onkeydown={(e) => { if (entry.target && e.key === 'Enter' && e.target === e.currentTarget) { e.preventDefault(); menu.open(entry.id); } }}>
-        {#if !mine && entry.kind !== 'milestone' && entry.kind !== 'spike'}<strong class="who" style:color={nameColour(entry.userId || entry.author)}>{entry.author}</strong>{/if}
+        {#if !mine && entry.kind !== 'milestone' && entry.kind !== 'spike' && entry.kind !== 'mute'}<strong class="who" style:color={nameColour(entry.userId || entry.author)}>{entry.author}</strong>{/if}
         {#if entry.kind === 'bulletin'}<p><span aria-hidden="true">📣</span> {entry.body}<span class="pad"></span></p>
-        {:else if entry.kind === 'message' || entry.kind === 'milestone' || entry.kind === 'spike'}<p>{entry.body}<span class="pad"></span></p>
+        {:else if entry.kind === 'message' || entry.kind === 'milestone' || entry.kind === 'spike' || entry.kind === 'mute'}<p>{entry.body}<span class="pad"></span></p>
         {:else if entry.kind === 'photo' && entry.media}
           <button type="button" class="photo" aria-label={entry.media.kind === 'image' ? copy.openFreightPhoto : copy.openFreightVideo}
             onclick={() => openLightbox(viewer, photos.findIndex((p) => p.id === entry.id))}>

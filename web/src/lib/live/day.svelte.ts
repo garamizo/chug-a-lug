@@ -15,7 +15,7 @@ import { isEventDay as onEventDate, planNow } from './planClock';
 import { resolveCurrentRoute } from './route';
 import { riderFilter, ridersOnly } from '$lib/roles';
 import { spikes, type SpikeEvent } from './spikes';
-import { countingMutes, forfeited, latestCutoffs } from './mutes';
+import { celebrationWithPasses, countingMutes, forfeited, latestCutoffs, mutePasses, type MuteResult } from './mutes';
 import type { Alert, Broadcast, BroadcastAck, ChatMessage, Checkin, DrinkEntry, FeedMode, Itinerary, Leg, Media, NextTrip, Reaction, Stop, UserRecord } from '$lib/types';
 
 const ROSTER_FIELDS = 'id,name,role,is_admin,muted,mutes';
@@ -130,12 +130,16 @@ export class LiveDay {
   spikeEvents = $derived<SpikeEvent[]>(spikes({
     drinks: this.riderFeed.drinks, media: this.riderFeed.media, messages: this.riderFeed.messages, stops: this.stops, date: this.today, closedAt: this.closedAt
   }));
+  /** Each counting mute and the spikes it passed on, replayed from the riders' rows before any forfeit. */
+  mutePassList = $derived<MuteResult[]>(mutePasses({
+    drinks: this.riderRows.drinks, media: this.riderRows.media, messages: this.riderRows.messages, stops: this.stops, date: this.today, closedAt: this.closedAt
+  }, this.roster));
   /**
-   * The spikes a phone may celebrate: none before the first roster read is accepted. Until then unknown
-   * ids count as riders, so a trainspotter could be celebrated (and the real winner's card marked seen).
+   * The spikes a phone may celebrate, passed spikes included: none before the first roster read is accepted.
+   * Until then unknown ids count as riders, so a trainspotter could be celebrated (and the real winner's card marked seen).
    */
   get celebrationSpikes(): SpikeEvent[] {
-    return this.rosterOk > 0 ? this.spikeEvents : [];
+    return this.rosterOk > 0 ? celebrationWithPasses(this.spikeEvents, this.mutePassList) : [];
   }
   /**
    * The night a Closing Time reel belongs to: the route, the server's Chicago day and the simulation run.

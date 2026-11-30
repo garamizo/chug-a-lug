@@ -26,6 +26,9 @@ export function chatEntries(drinks: DrinkEntry[], bulletins: Broadcast[], extra:
   ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.created.localeCompare(b.created) || a.order - b.order || a.id.localeCompare(b.id));
 }
 
+/** A drink kind's icon and name, as spike lines show it. */
+export const drinkLabel = (kind: string) => `${drinkIcons[kind] ?? '☕'} ${(copy as Record<string, string>)[`drink_${kind}`] ?? copy.chatDrink}`;
+
 /** Golden Spikes as chat lines; a hand-over names the previous holder from the earlier event of the same spike. */
 export function spikeEntries(events: SpikeEvent[]): ChatEntry[] {
   const names = new Map<string, string>();
@@ -33,8 +36,7 @@ export function spikeEntries(events: SpikeEvent[]): ChatEntry[] {
     const { name } = SPIKE_LABELS[e.kind];
     let body = `🏅 ${name} · ${e.name}`;
     if (e.kind === 'pathfinder') {
-      const kind = e.detail ?? '';
-      body += ` — ${copy.spikeFirst} ${drinkIcons[kind] ?? '☕'} ${(copy as Record<string, string>)[`drink_${kind}`] ?? copy.chatDrink}`;
+      body += ` — ${copy.spikeFirst} ${drinkLabel(e.detail ?? '')}`;
     } else if (e.from) {
       body += ` ${copy.spikeTakesFrom} ${names.get(`${e.kind}:${e.from}`) ?? copy.chatCrew}`;
     }

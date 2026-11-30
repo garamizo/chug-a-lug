@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { chatEntries, reactionSummary, spikeEntries } from '../../src/lib/live/chat';
+import { muteEntries } from '../../src/lib/live/mutes';
 import type { Broadcast, ChatMessage, DrinkEntry, Media, Reaction } from '../../src/lib/types';
 it('merges bulletin and Tab activity in event order, including names and venue', () => {
   const drinks = [{ id: 'd', at: '2026-09-19T17:06:00Z', kind: 'beer', expand: { user: { name: 'Pat' }, stop: { name: 'Tap Room' } } }] as unknown as DrinkEntry[];
@@ -69,5 +70,19 @@ describe('spikeEntries', () => {
   });
   it('formats other spikes plainly', () => {
     expect(spikeEntries([ev({ kind: 'caboose' }) as never])[0].body).toBe('🏅 Caboose · ANN');
+  });
+});
+
+describe('muteEntries', () => {
+  const mute = { at: '2026-12-26T21:00:00Z', created: '2026-12-26 21:00:00.200Z' };
+  it('muteEntries body', () => {
+    const [e] = muteEntries([{ user: 'j', name: 'Joe', mute, passes: [
+      { kind: 'pathfinder', detail: 'beer', to: { user: 'n', name: 'Ana' }, replaces: 'spike:x' },
+      { kind: 'bigboy', to: null, replaces: null }
+    ] }]);
+    expect(e).toEqual({ id: `mute:j:${mute.at}:${mute.created}`, at: mute.at, created: mute.created, order: 0.5, kind: 'mute',
+      author: 'Golden Spike', userId: '', stop: '', target: null,
+      body: '🔇 Joe was muted by the Conductor · 🏅 Pathfinder (🍺 Beer) passes to Ana · 🏅 Big Boy is open again' });
+    expect(muteEntries([{ user: 'j', name: 'Joe', mute, passes: [] }])[0].body).toBe('🔇 Joe was muted by the Conductor');
   });
 });
