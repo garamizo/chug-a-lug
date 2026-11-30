@@ -54,6 +54,9 @@ export type Segment =
   | { kind: 'train'; tripId: string; routeId: string; headsign: string; from: string; to: string; dep: string; arr: string }
   | { kind: 'walk'; minutes: number; from: string; to: string };
 
+/** A station total that lands exactly on one train out: when to be at the platform, and the train's departure. */
+export type DwellChoice = { total: number; boardAt: string; departAt: string };
+
 export type Leg = RecordModel & {
   itinerary: string; from_stop: string; to_stop: string; kind: 'train' | 'walk' | 'impossible';
   ready_at: string; depart_at: string; arrive_at: string; segments: Segment[]; computed_at: string; reason?: string;

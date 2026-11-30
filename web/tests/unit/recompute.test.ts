@@ -105,13 +105,13 @@ describe('recomputeItinerary with an anchor', () => {
       { id: 's2', order: 2, station_id: 'LAGRANGE', dwell_min: 60, walk_min: 5 },
       { id: 's3', order: 3, station_id: 'CUS', dwell_min: 60, walk_min: 4 }
     ];
-    state.checkins = [{ stop: 's2', at: '2026-12-26T20:00:00.000Z', expand: { user: { is_admin: true } } }];
+    state.checkins = [{ stop: 's2', at: '2026-12-26T20:40:00.000Z', expand: { user: { is_admin: true } } }];
     state.created = [];
     vi.mocked(metra.getSchedule).mockResolvedValue(fixtureSchedule());
 
     const result = await recomputeItinerary('ddddddddddddddd');
 
-    expect(result.impossible).toBe(1); // 14:00 local is past BN4's 14:30 departure once the layover runs
+    expect(result.impossible).toBe(1); // 14:40 local at La Grange is past BN4's 14:30 departure
     expect(result.impossibleFromAnchor).toBe(1); // the crawl's one leg is also its only leg from the anchor on
     const leg = state.created.find((c) => c.collection === 'legs');
     expect(leg?.body).toMatchObject({ kind: 'impossible', from_stop: 's2', to_stop: 's3' });
@@ -131,7 +131,7 @@ describe('recomputeItinerary with an anchor', () => {
       { id: 's2', order: 2, station_id: 'LAGRANGE', dwell_min: 60, walk_min: 5 },
       { id: 's3', order: 3, station_id: 'CUS', dwell_min: 60, walk_min: 4 }
     ];
-    state.checkins = [{ stop: 's2', at: '2026-12-26T20:00:00.000Z', expand: { user: { is_admin: true } } }];
+    state.checkins = [{ stop: 's2', at: '2026-12-26T20:40:00.000Z', expand: { user: { is_admin: true } } }];
     state.created = [];
     vi.mocked(metra.getSchedule).mockResolvedValue(fixtureSchedule());
 
@@ -173,6 +173,8 @@ it('writes the opening leg with an empty from_stop when the route has a start st
   expect(legs).toHaveLength(2); // the opening leg and the run home
   expect(legs[0]).toMatchObject({ from_stop: '', to_stop: 's1', kind: 'train' });
   expect(legs[1]).toMatchObject({ from_stop: 's1', to_stop: '' });
+  // The run home carries choices (BN1 and BN3 from La Grange), but they are never persisted.
+  for (const leg of legs) expect(leg).not.toHaveProperty('choices');
 });
 
 it('stores why a run home is impossible in the leg row', async () => {

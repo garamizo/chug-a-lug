@@ -16,7 +16,7 @@ describe('computeLegs', () => {
     const legs = await computeLegs({ date: '2026-12-26', startMin: 660, stops });
     expect(legs).toHaveLength(1);
     expect(legs[0]).toMatchObject({ fromStopId: 's2', toStopId: 's3', kind: 'train' });
-    expect(legs[0].readyAt).toBe('2026-12-26T18:00:00.000Z');
+    expect(legs[0].readyAt).toBe('2026-12-26T18:25:00.000Z'); // the layover snaps to BN2 at 12:30
     expect(legs[0].departAt).toBe('2026-12-26T18:30:00.000Z');
     expect(legs[0].arriveAt).toBe('2026-12-26T18:59:00.000Z');
   });
@@ -31,21 +31,21 @@ describe('computeLegs', () => {
   it('plans from the anchor when one is given', async () => {
     const legs = await computeLegs({
       date: '2026-12-26', startMin: 660, stops,
-      anchor: { stopId: 's2', at: '2026-12-26T20:00:00.000Z' } // 14:00 local: too late for BN4
+      anchor: { stopId: 's2', at: '2026-12-26T20:40:00.000Z' } // 14:40 local: too late for BN4 (14:30)
     });
     expect(legs[0].kind).toBe('impossible');
   });
 });
 
 describe('activeAnchor', () => {
-  const anchor = { stopId: 's2', at: '2026-12-26T20:00:00.000Z' }; // 14:00 local on the event day
+  const anchor = { stopId: 's2', at: '2026-12-26T20:40:00.000Z' }; // 14:40 local on the event day
 
   it('steers the plan when the check-in was made on the event\'s own day', async () => {
     // 09:00 local on 2026-12-26 (Chicago is UTC-6 in December): still the event day.
     const now = new Date('2026-12-26T15:00:00.000Z');
     expect(activeAnchor('2026-12-26', anchor, now)).toEqual(anchor);
     const legs = await computeLegs({ date: '2026-12-26', startMin: 660, stops, anchor: activeAnchor('2026-12-26', anchor, now) });
-    // Same case as computeLegs's own "plans from the anchor" test above: 14:00 local is too late for BN4.
+    // Same case as computeLegs's own "plans from the anchor" test above: 14:40 local is too late for BN4.
     expect(legs[0].kind).toBe('impossible');
   });
 

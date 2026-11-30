@@ -6,12 +6,14 @@ import type PocketBase from 'pocketbase';
 import { metra } from './metra';
 import { computeLegs as computeWithSchedule } from '$lib/metra/compute';
 import { anchorOnEventDay } from '$lib/anchor';
-import type { Checkin, Segment } from '$lib/types';
+import type { Checkin, DwellChoice, Segment } from '$lib/types';
 
 export type PlanStop = { id: string; order: number; station_id: string; dwell_min: number; walk_min: number };
 export type PlannedLeg = {
   fromStopId: string; toStopId: string; kind: 'train' | 'walk' | 'impossible';
   readyAt: string; departAt: string; arriveAt: string; segments: Segment[]; reason?: 'after_midnight';
+  /** Trains out of a station-last stop, as station totals (not persisted). */
+  choices?: DwellChoice[];
 };
 
 const VENUE_KINDS = new Set(['bar', 'restaurant', 'other']);

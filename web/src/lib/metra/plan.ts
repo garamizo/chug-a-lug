@@ -11,7 +11,14 @@ export type PlanSegment = ({ kind: 'train' } & Connection) | { kind: 'walk'; min
  */
 export type LegPlan = { kind: 'train' | 'walk' | 'impossible'; segments: PlanSegment[]; departMin: number; arriveMin: number };
 export type StopInput = { id: string; order: number; station_id: string; dwell_min: number; walk_min: number };
-export type ComputedLeg = { fromStopId: string; toStopId: string; kind: LegPlan['kind']; readyMin: number; departMin: number; arriveMin: number; segments: PlanSegment[]; reason?: 'after_midnight' };
+/** A journey keyed by when the crew must be at the station: the first train's `dep`, or the walk start. */
+export type Journey = LegPlan & { boardMin: number };
+/** A station total `total` that lands exactly on the train boarded at `boardMin`; `departMin` is the first train's `dep`. */
+export type Choice = { total: number; boardMin: number; departMin: number };
+export type ComputedLeg = {
+  fromStopId: string; toStopId: string; kind: LegPlan['kind']; readyMin: number; departMin: number; arriveMin: number;
+  segments: PlanSegment[]; reason?: 'after_midnight'; choices?: Choice[];
+};
 
 /** Where the crawl actually is, and when it got there: the tail of the day is planned from here. */
 export type Anchor = { stopId: string; atMin: number };
@@ -108,12 +115,80 @@ export function planLeg(s: Schedule, from: string, to: string, atStationMin: num
   return best ?? { kind: 'impossible', segments: [], departMin: atStationMin, arriveMin: atStationMin };
 }
 
+const walkOnly = (from: string, to: string) => from === to || (DOWNTOWN.has(from) && DOWNTOWN.has(to));
+
 /**
- * Walk the itinerary: at stop 1 at startMin, dwell, walk to the station, ride, walk to the next
- * venue — or, with a start station, after the ride from there to stop 1. With an `anchor`, the
- * anchored stop's arrival is the anchor minute instead of whatever the incoming leg produced, so a
- * crawl that is running late re-plans from where it is. Legs before the anchor keep the times they
- * always had: they are history, not a forecast.
+ * Every journey of `planLeg`'s train shapes boarding `from` in [fromMin, toMin], sorted by board
+ * minute: one per board minute (earliest arrival, a tie keeps the simpler plan), minus any journey
+ * a later-boarding one (inside the window or not) arrives no later than, such as a backtrack via
+ * downtown. Walk-only pairs have none.
+ */
+export function journeysByBoard(s: Schedule, from: string, to: string, fromMin: number, toMin: number, date: string): Journey[] {
+  if (walkOnly(from, to)) return [];
+  const byBoard = new Map<number, Journey>();
+  const consider = (j: Journey) => { const o = byBoard.get(j.boardMin); if (!o || j.arriveMin < o.arriveMin) byBoard.set(j.boardMin, j); };
+  const all = (a: string, b: string, after: number) => nextTrips(s, a, b, after, date, Infinity);
+
+  for (const c of all(from, to, fromMin)) consider({ kind: 'train', segments: [{ kind: 'train', ...c }], departMin: c.dep, arriveMin: c.arr, boardMin: c.dep });
+  if (DOWNTOWN.has(to)) {
+    for (const d of DOWNTOWN) {
+      if (d === to || d === from) continue;
+      for (const c of all(from, d, fromMin)) consider({
+        kind: 'train', segments: [{ kind: 'train', ...c }, { kind: 'walk', minutes: DOWNTOWN_WALK_MIN, from: d, to }],
+        departMin: c.dep, arriveMin: c.arr + DOWNTOWN_WALK_MIN, boardMin: c.dep
+      });
+    }
+  }
+  if (DOWNTOWN.has(from)) {
+    for (const d of DOWNTOWN) {
+      if (d === from || d === to) continue;
+      for (const c of all(d, to, fromMin + DOWNTOWN_WALK_MIN)) {
+        const boardMin = c.dep - DOWNTOWN_WALK_MIN;
+        consider({ kind: 'train', segments: [{ kind: 'walk', minutes: DOWNTOWN_WALK_MIN, from, to: d }, { kind: 'train', ...c }], departMin: boardMin, arriveMin: c.arr, boardMin });
+      }
+    }
+  }
+  for (const d1 of DOWNTOWN) {
+    for (const d2 of DOWNTOWN) {
+      if (d1 === from || d2 === to) continue;
+      const hop = d1 === d2 ? 0 : DOWNTOWN_WALK_MIN;
+      for (const c1 of all(from, d1, fromMin)) {
+        const c2 = nextTrips(s, d2, to, c1.arr + hop, date, 1)[0];
+        if (!c2) continue;
+        const segments: PlanSegment[] = [{ kind: 'train', ...c1 }];
+        if (hop) segments.push({ kind: 'walk', minutes: hop, from: d1, to: d2 });
+        segments.push({ kind: 'train', ...c2 });
+        consider({ kind: 'train', segments, departMin: c1.dep, arriveMin: c2.arr, boardMin: c1.dep });
+      }
+    }
+  }
+  const sorted = [...byBoard.values()].sort((a, b) => a.boardMin - b.boardMin);
+  const kept: Journey[] = [];
+  let bestLater = Infinity;
+  for (let i = sorted.length - 1; i >= 0; i--) {
+    if (sorted[i].arriveMin < bestLater) kept.push(sorted[i]);
+    bestLater = Math.min(bestLater, sorted[i].arriveMin);
+  }
+  return kept.reverse().filter((j) => j.boardMin <= toMin);
+}
+
+/** Up to four boards before `target` and four at or after it, nearest first; the pick is the nearest, a tie the later. */
+function nearTarget(cands: Journey[], target: number): { kept: Journey[]; pick: Journey | null } {
+  const kept = [...cands.filter((c) => c.boardMin < target).slice(-4), ...cands.filter((c) => c.boardMin >= target).slice(0, 4)];
+  let pick: Journey | null = null;
+  for (const c of kept) if (!pick || Math.abs(c.boardMin - target) <= Math.abs(pick.boardMin - target)) pick = c;
+  return { kept, pick };
+}
+
+const CHOICE_WINDOW_MIN = 180;
+
+/**
+ * Walk the itinerary one station group at a time: a maximal run of consecutive stops at the same
+ * station. Its layover is the sum of its stops' `dwell_min`; the train out is the one boarding
+ * nearest to the planned at-station minute (a tie takes the later), and the venues share whatever
+ * time that leaves, evenly. The opening leg (start station -> stop 1) and the run home keep the
+ * first-train rule. With an `anchor`, the day is re-planned from the anchored stop's check-in;
+ * legs before it keep the times they always had: they are history, not a forecast.
  */
 export function recomputeLegs(
   s: Schedule,
@@ -130,38 +205,105 @@ export function recomputeLegs(
     legs.push({ fromStopId: '', toStopId: first.id, kind: plan.kind, readyMin: opts.startMin, departMin: plan.departMin, arriveMin, segments: plan.segments });
     arrival = arriveMin;
   }
-  for (let i = 0; i + 1 < sorted.length; i++) {
-    const a = sorted[i], b = sorted[i + 1];
-    if (opts.anchor && a.id === opts.anchor.stopId) arrival = opts.anchor.atMin;
-    const readyMin = arrival + a.dwell_min;
-    const atStation = readyMin + a.walk_min;
-    const plan = planLeg(s, a.station_id, b.station_id, atStation, opts.date);
-    const arriveMin = (plan.kind === 'impossible' ? atStation : plan.arriveMin) + b.walk_min;
-    legs.push({ fromStopId: a.id, toStopId: b.id, kind: plan.kind, readyMin, departMin: plan.departMin, arriveMin, segments: plan.segments });
-    arrival = arriveMin;
+  const groups: StopInput[][] = [];
+  for (const st of sorted) {
+    const g = groups[groups.length - 1];
+    if (g && g[0].station_id === st.station_id) g.push(st);
+    else groups.push([st]);
   }
-  const last = sorted[sorted.length - 1];
-  if (opts.startStation && last) {
-    // The run home: last stop back to the Board at station. Arriving at the station is arriving at the
-    // cars, so no venue walk is added. Nothing may arrive at or after midnight: Live switches to a
-    // practice day there and a crawl still riding home would never finish.
-    if (opts.anchor && last.id === opts.anchor.stopId) arrival = opts.anchor.atMin;
-    const readyMin = arrival + last.dwell_min;
-    const atStation = readyMin + last.walk_min;
-    let plan = planLeg(s, last.station_id, opts.startStation, atStation, opts.date);
+  for (let gi = 0; gi < groups.length; gi++) {
+    const g = groups[gi];
+    const k = opts.anchor ? g.findIndex((v) => v.id === opts.anchor!.stopId) : -1;
+    const run = (anchorAt: number) => planGroup(s, opts, g, groups[gi + 1]?.[0] ?? null, arrival, anchorAt, k > 0 ? k : 0);
+    const planned = run(k >= 0 ? opts.anchor!.atMin : NaN);
+    // History before an inner anchor: the same group planned without it, its first k inner legs verbatim.
+    if (k > 0) legs.push(...run(NaN).legs.slice(0, k));
+    legs.push(...planned.legs);
+    arrival = planned.arrival;
+  }
+  return legs;
+}
+
+/**
+ * One station group: venue legs from venue `k` on, then the leg out (to `next`, or the run home).
+ * `anchorAt` is the check-in minute at venue `k` (NaN: none). Returns the arrival at the next venue.
+ */
+function planGroup(
+  s: Schedule, opts: { date: string; startStation?: string | null }, g: StopInput[], next: StopInput | null,
+  arrival: number, anchorAt: number, k: number
+): { legs: ComputedLeg[]; arrival: number } {
+  const anchored = !Number.isNaN(anchorAt);
+  const S = anchored && k === 0 ? anchorAt : arrival;
+  const kk = anchored ? k : 0;
+  const startAt = anchored ? anchorAt : S;
+  const last = g[g.length - 1];
+  const walkL = last.walk_min;
+  const T = g.reduce((n, v) => n + v.dwell_min, 0);
+  const W = (from: number) => { let w = 0; for (let j = from; j + 1 < g.length; j++) w += g[j].walk_min + g[j + 1].walk_min; return w; };
+  const target = S + T + W(0) + walkL;
+  const earliest = startAt + W(kk) + walkL;
+  const base = Math.max(target, earliest);
+  const toStation = next ? next.station_id : opts.startStation ?? null;
+  const totalOf = (board: number) => board - S - W(0) - walkL;
+  const choose = (keep: (j: Journey) => boolean = () => true) => {
+    const cands = journeysByBoard(s, last.station_id, toStation!, earliest, target + CHOICE_WINDOW_MIN, opts.date)
+      .filter((c) => totalOf(c.boardMin) >= 0 && keep(c));
+    const { kept, pick } = nearTarget(cands, target);
+    // A choice shows the first train's departure, even when a downtown walk comes first.
+    const firstDep = (c: Journey) => c.segments.find((seg) => seg.kind === 'train')!.dep;
+    return { pick, choices: kept.map((c) => ({ total: totalOf(c.boardMin), boardMin: c.boardMin, departMin: firstDep(c) })) };
+  };
+
+  let leave = base;
+  let out: ComputedLeg | null = null;
+  let nextArrival = arrival;
+  if (next && !walkOnly(last.station_id, next.station_id)) {
+    const { pick, choices } = choose();
+    // No train inside the window: ride the first train from `base` (today's rule), impossible only if
+    // none is left, so a service gap longer than the window still rides the next train.
+    const plan: LegPlan = pick ?? planLeg(s, last.station_id, next.station_id, base, opts.date);
+    if (pick) leave = pick.boardMin;
+    const arriveMin = (plan.kind === 'impossible' ? base : plan.arriveMin) + next.walk_min;
+    out = { fromStopId: last.id, toStopId: next.id, kind: plan.kind, readyMin: leave - walkL, departMin: plan.departMin, arriveMin, segments: plan.segments, choices };
+  } else if (next) {
+    const plan = planLeg(s, last.station_id, next.station_id, base, opts.date);
+    out = { fromStopId: last.id, toStopId: next.id, kind: plan.kind, readyMin: base - walkL, departMin: plan.departMin, arriveMin: plan.arriveMin + next.walk_min, segments: plan.segments };
+  } else if (toStation) {
+    // The run home: last stop back to the Board at station, first train from `base`. Arriving at the
+    // station is arriving at the cars, so no venue walk is added. Nothing may arrive at or after
+    // midnight: Live switches to a practice day there and a crawl still riding home would never finish.
+    const atStation = base;
+    let plan = planLeg(s, last.station_id, toStation, atStation, opts.date);
     if (plan.kind !== 'impossible' && plan.arriveMin >= MINUTES_PER_DAY) {
       // `planLeg` rides the first train out, but a later express can still beat midnight: look at
       // every direct train leaving from here on and take the earliest arrival before it.
-      const beat = nextTrips(s, last.station_id, opts.startStation, atStation, opts.date, Infinity)
+      const beat = nextTrips(s, last.station_id, toStation, atStation, opts.date, Infinity)
         .filter((c) => c.arr < MINUTES_PER_DAY)
         .sort((x, y) => x.arr - y.arr || x.dep - y.dep)[0];
       if (beat) plan = { kind: 'train', segments: [{ kind: 'train', ...beat }], departMin: beat.dep, arriveMin: beat.arr };
     }
-    if (plan.kind !== 'impossible' && plan.arriveMin >= MINUTES_PER_DAY) {
-      legs.push({ fromStopId: last.id, toStopId: '', kind: 'impossible', readyMin, departMin: atStation, arriveMin: atStation, segments: [], reason: 'after_midnight' });
-    } else {
-      legs.push({ fromStopId: last.id, toStopId: '', kind: plan.kind, readyMin, departMin: plan.departMin, arriveMin: plan.kind === 'impossible' ? atStation : plan.arriveMin, segments: plan.segments });
-    }
+    const readyMin = atStation - walkL;
+    // A train home that lands after midnight is never offered: picking it would only make the leg impossible.
+    const home = walkOnly(last.station_id, toStation) ? {} : { choices: choose((j) => j.arriveMin < MINUTES_PER_DAY).choices };
+    out = plan.kind !== 'impossible' && plan.arriveMin >= MINUTES_PER_DAY
+      ? { fromStopId: last.id, toStopId: '', kind: 'impossible', readyMin, departMin: atStation, arriveMin: atStation, segments: [], reason: 'after_midnight', ...home }
+      : { fromStopId: last.id, toStopId: '', kind: plan.kind, readyMin, departMin: plan.departMin, arriveMin: plan.kind === 'impossible' ? atStation : plan.arriveMin, segments: plan.segments, ...home };
   }
-  return legs;
+  if (out) nextArrival = out.arriveMin;
+
+  // Venues kk..last share the venue time evenly (floor, the remainder on the last); inner hops walk as today.
+  const legs: ComputedLeg[] = [];
+  const V = leave - startAt - W(kk) - walkL;
+  const n = g.length - kk;
+  const share = Math.floor(V / n);
+  let t = startAt;
+  for (let j = kk; j + 1 < g.length; j++) {
+    const readyMin = t + share;
+    const plan = planLeg(s, g[j].station_id, g[j + 1].station_id, readyMin + g[j].walk_min, opts.date);
+    const arriveMin = plan.arriveMin + g[j + 1].walk_min;
+    legs.push({ fromStopId: g[j].id, toStopId: g[j + 1].id, kind: plan.kind, readyMin, departMin: plan.departMin, arriveMin, segments: plan.segments });
+    t = arriveMin;
+  }
+  if (out) legs.push(out);
+  return { legs, arrival: nextArrival };
 }

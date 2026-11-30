@@ -176,10 +176,9 @@ describe('POST /api/plan/commit', () => {
 
   it('rejects impossible legs before the selected position off the event day without writing', async () => {
     vi.setSystemTime(new Date('2026-12-19T18:00:00.000Z'));
-    const res = await call({
-      ...rideable, anchorStopId: 's3',
-      stops: [{ ...rideable.stops[0], dwell_min: 600 }, rideable.stops[1]]
-    });
+    // Starting 14:40 at La Grange, BN4 (14:30) is gone: s2 -> s3 is impossible whatever the layover.
+    state.itinerary = { ...state.itinerary, start_time: '14:40' };
+    const res = await call({ ...rideable, anchorStopId: 's3' });
     expect(res.status).toBe(409);
     expect((await res.json()).blockers[0].code).toBe('impossible_leg');
     expect(state.writes).toEqual([]);
@@ -187,10 +186,8 @@ describe('POST /api/plan/commit', () => {
   });
 
   it('still treats legs before the selected position as history on the event day', async () => {
-    const res = await call({
-      ...rideable, anchorStopId: 's3',
-      stops: [{ ...rideable.stops[0], dwell_min: 600 }, rideable.stops[1]]
-    });
+    state.itinerary = { ...state.itinerary, start_time: '14:40' };
+    const res = await call({ ...rideable, anchorStopId: 's3' });
     expect(res.status).toBe(200);
   });
 
@@ -457,8 +454,8 @@ describe('simulation commit', () => {
   });
   it('does not treat an off-day position as history', async () => {
     enableSim('2026-12-26T05:59:59.000Z');
-    const res = await call({ ...rideable, clockRevision: 1, anchorStopId: 's3',
-      stops: [{ ...rideable.stops[0], dwell_min: 600 }, rideable.stops[1]] });
+    state.itinerary = { ...state.itinerary, start_time: '14:40' };
+    const res = await call({ ...rideable, clockRevision: 1, anchorStopId: 's3' });
     expect(res.status).toBe(409);
     expect(state.writes).toEqual([]);
   });

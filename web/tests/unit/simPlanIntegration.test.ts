@@ -59,7 +59,8 @@ it('finishes hook-triggered recomputes and explicit commit under nested leases w
   expect(logs).toHaveLength(4);
   expect(logs.every(r => r.body.at === '2026-12-26T18:00:00.000Z')).toBe(true);
   const legs = state.rows.filter(r => r.collection === 'legs');
-  expect(legs.at(-1)?.body.depart_at).toBe('2026-12-26T20:30:00.000Z');
+  // Anchored 12:00 at La Grange, the platform target 13:05 snaps to BN2 at 12:30 (35 min) over BN4 at 14:30.
+  expect(legs.at(-1)?.body.depart_at).toBe('2026-12-26T18:30:00.000Z');
   expect(Math.abs(Date.now() - Date.parse(legs.at(-1)!.body.computed_at as string))).toBeLessThan(10000);
   await expect(state.clock!.change(1, { action: 'pause' })).resolves.toMatchObject({ revision: 2 });
 });
