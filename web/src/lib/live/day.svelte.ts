@@ -7,11 +7,11 @@ import { dayBounds, localToUtc, parseHm, todayInTz } from '$lib/time';
 import { clearMirror, mirrorPayload, readMirror, saveMirror, scopeMirror } from '$lib/offline';
 import { anchorOnEventDay } from '$lib/anchor';
 import { closingKey, type ClosingScope } from './closing';
-import { closingLeg, crawlEnd, currentStop, toActivityClock, type Current } from './current';
+import { closingLeg, crawlEnd, currentStop, type Current } from './current';
 import { buildReel, stopWindows, type Slide } from './reel';
 import { boardingJourney, pickTrip, plannedTrain, rideHome, type Boarding, type RideHome } from './board';
 import { fetchAlerts, fetchDay, fetchNext, fetchStatus } from './feed';
-import { isEventDay as onEventDate, planNow } from './planClock';
+import { isEventDay as onEventDate } from './planClock';
 import { resolveCurrentRoute } from './route';
 import { riderFilter, ridersOnly } from '$lib/roles';
 import { spikes, type SpikeEvent } from './spikes';
@@ -67,8 +67,8 @@ export class LiveDay {
   rtFetchedAt = $state<string | null>(null);
   /** The client clock (`clientClock.eventNow()`): real time, or the harness's simulated time. */
   realNow = $state(new Date());
-  /** Plan time: `realNow` on the event day, today's time of day laid onto the route's date otherwise. */
-  now = $state(new Date());
+  /** The board's clock: the event clock itself. */
+  get now(): Date { return this.realNow; }
   wallNow = $state(new Date());
   /** Server clock minus this phone's clock, from the last `/api/day`. Null until the server answers. */
   serverOffset = $state<number | null>(null);
@@ -88,19 +88,19 @@ export class LiveDay {
   }
   get hasRoute(): boolean { return this.clockKnown && !!this.itinerary; }
   get isEventDay(): boolean { return this.hasRoute && onEventDate(this.itinerary!.event_date, this.realNow); }
-  get practice(): boolean { return this.hasRoute && !this.isEventDay; }
+  /** A route on another day: its live day is idle. Realtime alerts belong to today's trains, so it shows none. */
+  private get offDay(): boolean { return this.hasRoute && !this.isEventDay; }
   /**
    * A Conductor's correction steers the board only on the event day, and only one made that day:
-   * the same gate as the planner's `activeAnchor`. Practice runs the timetable.
+   * the same gate as the planner's `activeAnchor`.
    */
   get effectiveAnchor() {
     return this.isEventDay && anchorOnEventDay(this.itinerary!.event_date, this.anchor, this.realNow) ? this.anchor : null;
   }
-  /** Recomputes plan time from `realNow`. Pure: reads no clock. */
-  syncPlan() { this.now = planNow(this.itinerary?.event_date ?? null, this.realNow); }
-  syncNow() { this.realNow = clientClock.eventNow() ?? this.realNow; this.syncPlan(); }
+  syncNow() { this.realNow = clientClock.eventNow() ?? this.realNow; }
+  /** Off the event day the live day is idle: no position, so no board, Closing Time, reel or trains. */
   get here(): Current | null {
-    if (!this.hasRoute) return null;
+    if (!this.isEventDay) return null;
     return currentStop(this.stops, this.legs, this.now, { startAt: this.startAt, override: this.effectiveAnchor });
   }
   /** The stop drinks and Freight are filed under: none before or after the crawl, when the board still shows one. */
@@ -111,12 +111,8 @@ export class LiveDay {
   /**
    * Closing Time on the activity clock: when the train home arrives, as the day's own instants (ISO).
    * Null until the crawl is over, and on routes with no run home (legacy, or an impossible one).
-   * Activity is stamped with real time while the timetable runs on plan time, so on a practice day
-   * the plan-date arrival is shifted by the plan clock's own offset: "the crawl is over" and
-   * "activity stops counting" flip at the same instant, with no wall-clock inverse to get wrong
-   * across a DST gap or fold. On the event day the offset is 0 and this is the arrival itself, an
-   * absolute instant from the stored legs: the same on every phone, whatever each one measured as its
-   * server offset, so a row near Closing Time counts on all of them or on none.
+   * The arrival itself, an absolute instant from the stored legs: the same on every phone, whatever
+   * each one measured as its server offset, so a row near Closing Time counts on all of them or on none.
    * Derived, so a clock tick that leaves Closing Time alone wakes nothing that reads it.
    */
   closedAt = $derived.by((): string | null => {
@@ -124,7 +120,7 @@ export class LiveDay {
     const closing = closingLeg(this.stops, this.legs);
     if (!closing || closing.kind === 'impossible') return null;
     const end = crawlEnd(this.stops, this.legs, this.startAt).at;
-    return end ? toActivityClock(end.getTime(), this.now.getTime() - this.realNow.getTime()) : null;
+    return end ? end.toISOString() : null;
   });
   /**
    * Tonight's Golden Spikes, worked out once for chat and the celebration (the Crew Board replays its own
@@ -140,9 +136,10 @@ export class LiveDay {
   /**
    * The spikes a phone may celebrate, passed spikes included: none before the first roster read is accepted.
    * Until then unknown ids count as riders, so a trainspotter could be celebrated (and the real winner's card marked seen).
+   * None off the event day: the live day is idle.
    */
   get celebrationSpikes(): SpikeEvent[] {
-    return this.rosterOk > 0 ? celebrationWithPasses(this.spikeEvents, this.mutePassList) : [];
+    return this.rosterOk > 0 && this.isEventDay ? celebrationWithPasses(this.spikeEvents, this.mutePassList) : [];
   }
   /**
    * The night a Closing Time reel belongs to: the route, the server's Chicago day and the simulation run.
@@ -178,7 +175,7 @@ export class LiveDay {
   closingReel(): Slide[] | null {
     const closedAt = this.closedAt, route = this.itinerary;
     if (!closedAt || !route) return null;
-    const windows = stopWindows(this.stops, this.legs, this.startAt, this.now.getTime() - this.realNow.getTime(), closedAt);
+    const windows = stopWindows(this.stops, this.legs, this.startAt, closedAt);
     return buildReel({
       itineraryTitle: route.title, eventDate: route.event_date, stops: this.stops, windows,
       drinks: this.riderFeed.drinks, media: this.riderFeed.media, messages: this.riderFeed.messages, reactions: this.riderFeed.reactions,
@@ -203,11 +200,11 @@ export class LiveDay {
   }
   /** Before the crawl on a route that boards elsewhere: the ride to stop 1 (see `boardingJourney`). */
   get boarding(): Boarding | null {
-    return this.hasRoute ? boardingJourney(this.itinerary, this.stops, this.legs, this.here) : null;
+    return this.isEventDay ? boardingJourney(this.itinerary, this.stops, this.legs, this.here) : null;
   }
   /** At the last stop: waiting for, then riding, the train home (see `rideHome`). */
   get rideHome(): RideHome | null {
-    return this.hasRoute ? rideHome(this.itinerary, this.stops, this.legs, this.here, this.now, this.effectiveAnchor) : null;
+    return this.isEventDay ? rideHome(this.itinerary, this.stops, this.legs, this.here, this.now, this.effectiveAnchor) : null;
   }
   /** Before the crawl, the train the plan starts on; the board counts down to it, not the next one. */
   get plannedTrip(): { tripId: string; dep: string } | null {
@@ -274,11 +271,11 @@ export class LiveDay {
     this.feedRead++; this.bulletinRead++; this.trainRead++;
     this.feed = { drinks: [], media: [], messages: [], reactions: [] };
     this.bulletins = []; this.ackedIds = []; this.acking = []; this.trips = [];
-    // A practice day shows no alerts, whatever an earlier event-day route or read left behind.
-    if (this.practice) { this.alertRead++; this.alerts = []; }
+    // Off the event day a route shows no alerts, whatever an earlier event-day route or read left behind.
+    if (this.offDay) { this.alertRead++; this.alerts = []; }
     if (reload && this.itinerary) {
       void this.loadAnchor(); void this.loadFeed(); void this.loadBulletins(); void this.loadTrains();
-      if (!this.practice) void this.loadAlerts();
+      if (!this.offDay) void this.loadAlerts();
     }
   }
   async checkScope() { if (this.currentScope !== this.scopeKey) this.enterScope(); }
@@ -332,7 +329,6 @@ export class LiveDay {
         this.itinerary = null; this.stops = []; this.legs = []; this.anchor = null;
         this.fromMirror = false; this.mirrorSavedAt = null; this.routeKnown = true; this.routeFailed = false;
         void clearMirror(readStartedAt);
-        this.syncPlan();
         if (had) this.enterScope();
         return;
       }
@@ -343,7 +339,6 @@ export class LiveDay {
       const switched = this.itinerary?.id !== itinerary.id;
       this.itinerary = itinerary; this.stops = stops; this.legs = legs;
       this.fromMirror = false; this.mirrorSavedAt = null; this.routeKnown = true; this.routeFailed = false;
-      this.syncPlan();
       // A different route is a new scope: clear the old route's activity now, then reload it all.
       if (switched) this.enterScope(); else await this.loadAnchor();
     } catch {
@@ -357,7 +352,6 @@ export class LiveDay {
       this.legs = mirror.legs;
       this.mirrorSavedAt = mirror.savedAt;
       this.fromMirror = true; this.routeKnown = true; this.routeFailed = false;
-      this.syncPlan();
       if (switched) this.enterScope();
     }
   }
@@ -474,7 +468,7 @@ export class LiveDay {
       const planned = this.plannedTrip;
       const plannedFrom = planned ? new Date(new Date(planned.dep).getTime() - 60_000) : null;
       const after = plannedFrom && plannedFrom > this.now ? plannedFrom : this.now;
-      const res = await fetchNext(from, to, this.itinerary.event_date, after, this.practice);
+      const res = await fetchNext(from, to, this.itinerary.event_date, after);
       if (request !== this.trainRead || revision !== clientClock.revision || scope !== this.scopeKey) return;
       this.trips = res.trips;
       this.mode = res.mode;
@@ -484,10 +478,9 @@ export class LiveDay {
 
   async loadAlerts() {
     const request = ++this.alertRead, revision = clientClock.revision;
-    // Realtime alerts belong to today, not to the route's date: a practice day shows none.
-    if (this.practice) { this.alerts = []; return; }
-    // The route can turn out to be a practice one while this read is in flight.
-    try { const res = await fetchAlerts(); if (request === this.alertRead && revision === clientClock.revision) this.alerts = this.practice ? [] : res.alerts; } catch { if (request === this.alertRead && revision === clientClock.revision) this.alerts = []; }
+    if (this.offDay) { this.alerts = []; return; }
+    // The route can turn out to be another day's while this read is in flight.
+    try { const res = await fetchAlerts(); if (request === this.alertRead && revision === clientClock.revision) this.alerts = this.offDay ? [] : res.alerts; } catch { if (request === this.alertRead && revision === clientClock.revision) this.alerts = []; }
   }
 
   /** Starts the pollers and subscriptions. Returns the teardown; safe to call once per layout.

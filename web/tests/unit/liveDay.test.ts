@@ -196,48 +196,69 @@ describe('live feed', () => {
 
 const route = { id: 'r1', event_date: '2026-12-26', start_time: '11:00', status: 'locked' } as Itinerary;
 
-describe('practice days', () => {
-  it('is a practice day on any other date, with plan time on the route date', () => {
-    const day = new LiveDay();
-    day.itinerary = route;
-    day.realNow = new Date('2026-09-22T19:05:00Z');
-    day.syncPlan();
-    expect(day.hasRoute).toBe(true);
-    expect(day.isEventDay).toBe(false);
-    expect(day.practice).toBe(true);
-    expect(day.now.toISOString()).toBe('2026-12-26T20:05:00.000Z');
-  });
-  it('ignores the Conductor’s position on a practice day', () => {
-    const day = new LiveDay();
-    day.itinerary = route; day.stops = [] as never;
-    day.anchor = { stopId: 's2', at: '2026-12-26T18:00:00Z' };
-    day.realNow = new Date('2026-09-22T19:05:00Z'); day.syncPlan();
-    expect(day.effectiveAnchor).toBeNull();
-    day.realNow = new Date('2026-12-26T19:05:00Z'); day.syncPlan();
-    expect(day.effectiveAnchor).toEqual(day.anchor);
-  });
-  it('ignores a check-in from an earlier day on the event day, as the server does', () => {
-    const day = new LiveDay();
-    day.itinerary = route; day.stops = [] as never;
-    day.anchor = { stopId: 's2', at: '2026-09-22T18:00:00Z' };
-    day.realNow = new Date('2026-12-26T19:05:00Z'); day.syncPlan();
-    expect(day.effectiveAnchor).toBeNull();
-  });
-  it('asks for timetable-only trains on a practice day and skips alerts', async () => {
-    mocks.fetchNext.mockResolvedValue({ trips: [], mode: 'schedule_only', fetchedAt: null });
+describe('off the event day the live day is idle', () => {
+  const twoStops = () => {
     const day = new LiveDay();
     day.itinerary = route;
     day.stops = [
       { id: 'a', order: 1, station_id: 'LAGRANGE', dwell_min: 30, walk_min: 2 },
       { id: 'b', order: 2, station_id: 'CUS', dwell_min: 30, walk_min: 2 }
     ] as never;
-    day.legs = [{ from_stop: 'a', to_stop: 'b', kind: 'train', depart_at: '2026-12-26T20:34:00Z', arrive_at: '2026-12-26T20:49:00Z' }] as never;
-    day.realNow = new Date('2026-09-22T17:30:00Z'); day.syncPlan();
-    await day.loadTrains();
-    expect(mocks.fetchNext).toHaveBeenCalledWith('LAGRANGE', 'CUS', '2026-12-26', day.now, true);
-    await day.loadAlerts();
+    day.legs = [
+      { from_stop: 'a', to_stop: 'b', kind: 'train', depart_at: '2026-12-26T20:34:00Z', arrive_at: '2026-12-26T20:49:00Z' },
+      { from_stop: 'b', to_stop: '', kind: 'train', ready_at: '2026-12-26T21:30:00Z', depart_at: '2026-12-26T22:00:00Z', arrive_at: '2026-12-26T22:40:00Z' }
+    ] as never;
+    return day;
+  };
+  it('has no position, Closing Time, trains or alerts the day before, wakes at midnight and idles again the day after', async () => {
+    mocks.fetchNext.mockResolvedValue({ trips: [], mode: 'schedule_only', fetchedAt: null });
+    mocks.fetchAlerts.mockResolvedValue({ alerts: [{ id: 'a1' }] });
+    const day = twoStops();
+    // A first beer is a Pathfinder: celebrated on the event day, never off it.
+    day.rosterOk = 1;
+    day.feed = { drinks: [{ id: 'd1', user: 'u1', kind: 'beer', stop: 'a', at: '2026-12-26T05:58:00Z', created: '', action_order: 1 }] as never, media: [], messages: [], reactions: [] };
+    day.realNow = new Date('2026-12-26T05:59:00Z');                         // 23:59 on the 25th in Chicago
+    expect(day.hasRoute).toBe(true);
+    expect(day.celebrationSpikes).toEqual([]);
+    expect(day.isEventDay).toBe(false);
+    expect(day.here).toBeNull();
+    expect(day.closedAt).toBeNull();
+    expect(day.now).toBe(day.realNow);
+    await day.loadTrains(); await day.loadAlerts();
+    expect(mocks.fetchNext).not.toHaveBeenCalled();
     expect(mocks.fetchAlerts).not.toHaveBeenCalled();
     expect(day.alerts).toEqual([]);
+    day.realNow = new Date('2026-12-26T06:01:00Z');                         // 00:01 on the 26th: no reload
+    expect(day.isEventDay).toBe(true);
+    expect(day.here).not.toBeNull();
+    day.feed = { ...day.feed, drinks: [{ ...day.feed.drinks[0], at: '2026-12-26T06:00:30Z' }] };
+    expect(day.celebrationSpikes.map((e) => e.kind)).toEqual(['pathfinder']);
+    await day.loadAlerts();
+    expect(day.alerts).toEqual([{ id: 'a1' }]);
+    day.realNow = new Date('2026-12-27T06:01:00Z');                         // 00:01 on the 27th
+    expect(day.isEventDay).toBe(false);
+    expect(day.here).toBeNull();
+    expect(day.celebrationSpikes).toEqual([]);
+    expect(day.closedAt).toBeNull();
+    expect(day.rideHome).toBeNull();
+    await day.loadTrains();
+    expect(mocks.fetchNext).not.toHaveBeenCalled();
+  });
+  it('ignores the Conductor’s position off the event day', () => {
+    const day = new LiveDay();
+    day.itinerary = route; day.stops = [] as never;
+    day.anchor = { stopId: 's2', at: '2026-12-26T18:00:00Z' };
+    day.realNow = new Date('2026-09-22T19:05:00Z');
+    expect(day.effectiveAnchor).toBeNull();
+    day.realNow = new Date('2026-12-26T19:05:00Z');
+    expect(day.effectiveAnchor).toEqual(day.anchor);
+  });
+  it('ignores a check-in from an earlier day on the event day, as the server does', () => {
+    const day = new LiveDay();
+    day.itinerary = route; day.stops = [] as never;
+    day.anchor = { stopId: 's2', at: '2026-09-22T18:00:00Z' };
+    day.realNow = new Date('2026-12-26T19:05:00Z');
+    expect(day.effectiveAnchor).toBeNull();
   });
 });
 
@@ -340,7 +361,7 @@ describe('switching the current route', () => {
       { id: 'b', order: 2, station_id: 'CUS', dwell_min: 30, walk_min: 2 }
     ] as never;
     day.legs = [{ from_stop: 'a', to_stop: 'b', kind: 'train', depart_at: '2026-12-26T20:34:00Z', arrive_at: '2026-12-26T20:49:00Z' }] as never;
-    day.realNow = new Date('2026-09-22T17:30:00Z'); day.syncPlan();
+    day.realNow = new Date('2026-12-26T17:30:00Z');
     const late = day.loadTrains();
     day.itinerary = two; day.enterScope(false);
     answer({ trips: [{ tripId: 'old-route' }], mode: 'schedule_only', fetchedAt: null }); await late;
@@ -364,29 +385,29 @@ it('asks for trains, the feed and Bulletins once when the first route load enter
   } finally { stop(); }
 });
 
-describe('alerts stay empty on a practice day', () => {
-  it('drops alerts fetched before the route turned out to be a practice day', async () => {
+describe('alerts stay empty off the event day', () => {
+  it('drops alerts fetched before the route turned out to be another day’s', async () => {
     let answer!: (v: unknown) => void;
     mocks.fetchAlerts.mockImplementation(() => new Promise((r) => { answer = r; }));
     const day = new LiveDay();
-    day.realNow = new Date('2026-09-22T17:30:00Z'); day.syncPlan();
-    const early = day.loadAlerts();                       // no route yet: not a practice day
-    day.itinerary = route; day.syncPlan();
+    day.realNow = new Date('2026-09-22T17:30:00Z');
+    const early = day.loadAlerts();                       // no route yet: nothing to idle
+    day.itinerary = route;
     answer({ alerts: [{ id: 'a1' }] }); await early;
     expect(day.alerts).toEqual([]);
   });
-  it('clears event-day alerts when the route becomes a practice route', async () => {
+  it('clears event-day alerts when the route becomes another day’s', async () => {
     mocks.resolve.mockResolvedValue(route);
     mocks.getFullList.mockResolvedValue([]);
     const day = new LiveDay();
     day.realNow = new Date('2026-09-22T17:30:00Z');
-    day.itinerary = { ...route, id: 'today', event_date: '2026-09-22' }; day.syncPlan();
+    day.itinerary = { ...route, id: 'today', event_date: '2026-09-22' };
     day.alerts = [{ id: 'a1' }] as never;
     await day.loadRoute();
-    expect(day.practice).toBe(true);
+    expect(day.isEventDay).toBe(false);
     expect(day.alerts).toEqual([]);
   });
-  it('starts on a practice route with no alerts even though the feed has some', async () => {
+  it('starts on another day’s route with no alerts even though the feed has some', async () => {
     mocks.resolve.mockResolvedValue(route);
     mocks.getFullList.mockResolvedValue([]);
     mocks.fetchDay.mockRejectedValue(new Error('offline'));
@@ -396,7 +417,7 @@ describe('alerts stay empty on a practice day', () => {
     const stop = day.start();
     try {
       await vi.advanceTimersByTimeAsync(0);
-      expect(day.practice).toBe(true);
+      expect(day.isEventDay).toBe(false);
       expect(day.alerts).toEqual([]);
     } finally { stop(); }
   });
@@ -472,23 +493,23 @@ describe('before the crawl the board waits for the planned train', () => {
   it('asks for trains from just before the planned departure and counts down to it', async () => {
     mocks.fetchNext.mockResolvedValue({ trips: [trip('BN6', '2026-12-26T18:30:00.000Z'), trip('BN8', '2026-12-26T19:30:00.000Z')], mode: 'schedule_only', fetchedAt: null });
     const day = plannedDay();
-    day.realNow = new Date('2026-12-26T16:00:00Z'); day.syncPlan();
+    day.realNow = new Date('2026-12-26T16:00:00Z');
     expect(day.here?.source).toBe('before');
     await day.loadTrains();
-    expect(mocks.fetchNext).toHaveBeenCalledWith('LAGRANGE', 'CUS', '2026-12-26', new Date('2026-12-26T18:29:00.000Z'), false);
+    expect(mocks.fetchNext).toHaveBeenCalledWith('LAGRANGE', 'CUS', '2026-12-26', new Date('2026-12-26T18:29:00.000Z'));
     expect(day.trip?.tripId).toBe('BN6');
   });
 
   it('prefers the planned train even when an earlier one is in the list', () => {
     const day = plannedDay();
-    day.realNow = new Date('2026-12-26T16:00:00Z'); day.syncPlan();
+    day.realNow = new Date('2026-12-26T16:00:00Z');
     day.trips = [trip('BN4', '2026-12-26T17:30:00.000Z'), trip('BN6', '2026-12-26T18:30:00.000Z')];
     expect(day.trip?.tripId).toBe('BN6');
   });
 
   it('counts down to the next train once the crawl is under way', () => {
     const day = plannedDay();
-    day.realNow = new Date('2026-12-26T17:10:00Z'); day.syncPlan();
+    day.realNow = new Date('2026-12-26T17:10:00Z');
     expect(day.here?.source).toBe('clock');
     day.trips = [trip('BN4', '2026-12-26T17:30:00.000Z'), trip('BN6', '2026-12-26T18:30:00.000Z')];
     expect(day.trip?.tripId).toBe('BN4');
@@ -514,17 +535,17 @@ describe('a route that boards at another station', () => {
 
   it('before the crawl, asks for the train from the start station to stop 1, even with only one stop', async () => {
     const day = boardingDay(false);
-    day.realNow = new Date('2026-12-26T16:00:00Z'); day.syncPlan();
+    day.realNow = new Date('2026-12-26T16:00:00Z');
     await day.loadTrains();
-    expect(mocks.fetchNext).toHaveBeenCalledWith('AURORA', 'NAPERVILLE', '2026-12-26', new Date('2026-12-26T17:19:00.000Z'), day.practice);
+    expect(mocks.fetchNext).toHaveBeenCalledWith('AURORA', 'NAPERVILLE', '2026-12-26', new Date('2026-12-26T17:19:00.000Z'));
     expect(day.plannedTrip).toEqual({ tripId: 'BN2', dep: '2026-12-26T17:20:00.000Z' });
   });
 
   it('boards to stop 1, not onward, when the route has more stops', async () => {
     const day = boardingDay(true);
-    day.realNow = new Date('2026-12-26T16:00:00Z'); day.syncPlan();
+    day.realNow = new Date('2026-12-26T16:00:00Z');
     await day.loadTrains();
-    expect(mocks.fetchNext).toHaveBeenCalledWith('AURORA', 'NAPERVILLE', '2026-12-26', new Date('2026-12-26T17:19:00.000Z'), day.practice);
+    expect(mocks.fetchNext).toHaveBeenCalledWith('AURORA', 'NAPERVILLE', '2026-12-26', new Date('2026-12-26T17:19:00.000Z'));
     expect(day.boarding?.fromName).toBe('Aurora');
   });
 
@@ -532,7 +553,7 @@ describe('a route that boards at another station', () => {
     const day = boardingDay(true);
     // A Route save on Christmas Day wrote this check-in; on the event morning it is history.
     day.anchor = { stopId: 'a', at: '2026-12-25T20:00:00Z' };
-    day.realNow = new Date('2026-12-26T16:00:00Z'); day.syncPlan();
+    day.realNow = new Date('2026-12-26T16:00:00Z');
     expect(day.here?.source).toBe('before');
     expect(day.boarding?.fromName).toBe('Aurora');
     expect(day.plannedTrip).toEqual({ tripId: 'BN2', dep: '2026-12-26T17:20:00.000Z' });
@@ -543,7 +564,7 @@ describe('a route that boards at another station', () => {
     day.itinerary = route;
     day.legs = [onward] as never;
     day.anchor = { stopId: 'b', at: '2026-12-25T20:00:00Z' };
-    day.realNow = new Date('2026-12-26T16:00:00Z'); day.syncPlan();
+    day.realNow = new Date('2026-12-26T16:00:00Z');
     expect(day.here?.source).toBe('before');
     expect(day.plannedTrip).toEqual({ tripId: 'BN6', dep: '2026-12-26T18:30:00.000Z' });
   });
@@ -551,11 +572,11 @@ describe('a route that boards at another station', () => {
   it('a Conductor check-in at stop 1 ends the boarding journey on the event day', async () => {
     const day = boardingDay(true);
     day.anchor = { stopId: 'a', at: '2026-12-26T17:25:00Z' };
-    day.realNow = new Date('2026-12-26T17:26:00Z'); day.syncPlan();
+    day.realNow = new Date('2026-12-26T17:26:00Z');
     expect(day.isEventDay).toBe(true);
     expect(day.boarding).toBeNull();
     await day.loadTrains();
-    expect(mocks.fetchNext).toHaveBeenCalledWith('NAPERVILLE', 'CUS', '2026-12-26', expect.any(Date), false);
+    expect(mocks.fetchNext).toHaveBeenCalledWith('NAPERVILLE', 'CUS', '2026-12-26', expect.any(Date));
   });
 });
 
@@ -584,19 +605,19 @@ describe('the run home', () => {
 
   it('at the last stop the planned train is the home train, and the board asks toward the Board at station', async () => {
     const day = homeDay();
-    day.realNow = new Date('2026-12-26T22:00:00Z'); day.syncPlan();
+    day.realNow = new Date('2026-12-26T22:00:00Z');
     expect(day.here?.stop?.id).toBe('b');
     expect(day.rideHome?.riding).toBe(false);
     expect(day.plannedTrip).toEqual({ tripId: 'BN9', dep: trainSeg.dep });
     day.trips = [trip('BN7', '2026-12-26T22:30:00.000Z'), trip('BN9', trainSeg.dep)];
     expect(day.trip?.tripId).toBe('BN9');
     await day.loadTrains();
-    expect(mocks.fetchNext).toHaveBeenCalledWith('LAGRANGE', 'AURORA', '2026-12-26', new Date('2026-12-26T22:59:00.000Z'), day.practice);
+    expect(mocks.fetchNext).toHaveBeenCalledWith('LAGRANGE', 'AURORA', '2026-12-26', new Date('2026-12-26T22:59:00.000Z'));
   });
 
   it('riding: no fetch, and the board carries the arrival', async () => {
     const day = homeDay();
-    day.realNow = new Date('2026-12-26T23:10:00Z'); day.syncPlan();
+    day.realNow = new Date('2026-12-26T23:10:00Z');
     expect(day.rideHome).toMatchObject({ riding: true, arriveAt: trainSeg.arr });
     day.trips = [trip('BN11', '2026-12-26T23:30:00.000Z')];
     await day.loadTrains();
@@ -606,19 +627,8 @@ describe('the run home', () => {
     expect(day.trip).toBeNull();
   });
 
-  it('rideHome on a practice day works off the projected clock', () => {
-    const day = homeDay();
-    // 4:00 PM Chicago on an ordinary September day plays the route's 4:00 PM (22:00Z on the 26th).
-    day.realNow = new Date('2026-09-22T21:00:00Z'); day.syncPlan();
-    expect(day.practice).toBe(true);
-    expect(day.now.toISOString()).toBe('2026-12-26T22:00:00.000Z');
-    expect(day.rideHome).toMatchObject({ riding: false, planned: { tripId: 'BN9' } });
-    day.realNow = new Date('2026-09-22T22:30:00Z'); day.syncPlan();
-    expect(day.rideHome?.riding).toBe(true);
-  });
-
   describe('closedAt: Closing Time on the activity clock', () => {
-    const at = (day: ReturnType<typeof homeDay>, iso: string) => { day.realNow = new Date(iso); day.syncPlan(); return day; };
+    const at = (day: ReturnType<typeof homeDay>, iso: string) => { day.realNow = new Date(iso); return day; };
     it('is null before the crawl is over, and the closing arrival once home on the event day', () => {
       const day = homeDay();
       expect(at(day, '2026-12-26T23:39:59Z').here?.source).not.toBe('after');
@@ -671,29 +681,10 @@ describe('the run home', () => {
       at(day, '2026-12-27T03:00:00Z');
       expect(day.closedAt).toBeNull();
     });
-    // Practice: the plan clock lays today's time of day onto the route date; Closing Time must flip at the
-    // same real instant `here` turns `after`. 5:40 PM Chicago is the closing arrival (23:40Z in December).
-    it.each([
-      ['before the event date, other DST offset', '2026-09-22T22:40:00Z', '2026-09-22T22:39:59Z'],
-      ['before the event date, same DST offset', '2026-02-10T23:40:00Z', '2026-02-10T23:39:59Z'],
-      ['after the event date', '2027-01-12T23:40:00Z', '2027-01-12T23:39:59Z']
-    ])('practice day %s: lands on today\'s activity clock', (_name, flip, justBefore) => {
-      const day = homeDay();
-      at(day, justBefore);
-      expect(day.practice).toBe(true);
-      expect(day.here?.source).not.toBe('after');
-      expect(day.closedAt).toBeNull();
-      at(day, flip);
-      expect(day.here?.source).toBe('after');
-      expect(Math.abs(Date.parse(day.closedAt!) - day.realNow.getTime())).toBeLessThan(1000);
-      expect(Date.parse(day.closedAt!)).toBeLessThanOrEqual(day.realNow.getTime());
-      at(day, new Date(Date.parse(flip) + 600_000).toISOString());
-      expect(Date.parse(day.closedAt!)).toBe(Date.parse(flip));
-    });
   });
 
   describe('reelReady: the reel is built from a read that started after Closing Time', () => {
-    const at = (day: ReturnType<typeof homeDay>, iso: string) => { day.realNow = new Date(iso); day.syncPlan(); return day; };
+    const at = (day: ReturnType<typeof homeDay>, iso: string) => { day.realNow = new Date(iso); return day; };
     /** Holds each `loadFeed` (four lists and the roster asked together) until the test lets it answer or fail. */
     function heldReads() {
       const reads: { ok: () => void; fail: () => void; promise: Promise<unknown[]> }[] = [];
@@ -885,7 +876,7 @@ describe('the run home', () => {
   });
 
   describe('riders: only Crew count in Spikes, milestones, the reel and the Tab', () => {
-    const at = (day: ReturnType<typeof homeDay>, iso: string) => { day.realNow = new Date(iso); day.syncPlan(); return day; };
+    const at = (day: ReturnType<typeof homeDay>, iso: string) => { day.realNow = new Date(iso); return day; };
     const settle = () => vi.advanceTimersByTimeAsync(0);
     const roster = [
       { id: 'rider', name: 'Rider', role: 'crew', is_admin: false },
@@ -1015,7 +1006,7 @@ describe('the run home', () => {
 
   it('an impossible run home keeps today\'s board: nothing counts down to it', () => {
     const day = homeDay({ ...home, kind: 'impossible', reason: 'after_midnight', segments: [] });
-    day.realNow = new Date('2026-12-26T22:00:00Z'); day.syncPlan();
+    day.realNow = new Date('2026-12-26T22:00:00Z');
     expect(day.here?.stop?.id).toBe('b');
     expect(day.rideHome).toBeNull();
     expect(day.plannedTrip).toBeNull();
@@ -1026,11 +1017,11 @@ describe('the run home', () => {
   it('stale legs after a terminal correction fall back to asking toward the Board at station', async () => {
     const day = homeDay();
     day.anchor = { stopId: 'b', at: '2026-12-26T22:40:00Z' };
-    day.realNow = new Date('2026-12-26T23:05:00Z'); day.syncPlan();
+    day.realNow = new Date('2026-12-26T23:05:00Z');
     expect(day.isEventDay).toBe(true);
     expect(day.rideHome).toBeNull();
     await day.loadTrains();
-    expect(mocks.fetchNext).toHaveBeenCalledWith('LAGRANGE', 'AURORA', '2026-12-26', expect.any(Date), false);
+    expect(mocks.fetchNext).toHaveBeenCalledWith('LAGRANGE', 'AURORA', '2026-12-26', expect.any(Date));
   });
 });
 

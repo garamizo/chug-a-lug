@@ -158,7 +158,7 @@ export async function seedLockedCrawl(opts: {
     segments: [], computed_at: opts.departAt
   }, token);
 
-  return { itineraryId: itinerary.id, firstStopId: first.id, middleStopId: middle?.id ?? null, secondStopId: second.id };
+  return { itineraryId: itinerary.id, title: itinerary.title as string, firstStopId: first.id, middleStopId: middle?.id ?? null, secondStopId: second.id };
 }
 
 /** The newest Conductor position for the crawl, so a test can assert what a save wrote. */
@@ -221,8 +221,8 @@ export async function resetLinkFor(to: string): Promise<string> {
 export const CREDIT_PUBLISHED = '11/14/26 02:20:03 AM America/Chicago';
 /** Answers /api/metra/status as the live stack would (the test stack's `file:` timetable never gives the
  *  Metra credit a date). With `hold`, every answer waits for that promise. `liveDay` reads the same
- *  endpoint for the board's mode; `schedule_only` with no fetch time is what the test stack and a
- *  practice day report anyway. `requested()` / `answered()` count requests seen and answers delivered. */
+ *  endpoint for the board's mode; `schedule_only` with no fetch time is what the test stack reports
+ *  anyway. `requested()` / `answered()` count requests seen and answers delivered. */
 export async function stubLiveStatus(page: Page, opts: { hold?: Promise<void> } = {}) {
   let requested = 0, answered = 0;
   const feed = { fetchedAt: null, ageSec: null, mode: 'schedule_only' };

@@ -42,13 +42,13 @@
   });
   const here = $derived(liveDay.here);
   const onLive = $derived(page.url.pathname === '/live');
-  // The tab bar's own screens: on a practice day they carry it too, so the crew can move between them.
+  // The tab bar's own screens: off the event day they carry it too, so the crew can reach chat and the Tab.
   const onTabScreen = $derived(['/live', '/route', '/crew'].includes(page.url.pathname));
-  // Practice interrupts only the screen that is practising; planning and voting stay quiet.
-  const quiet = $derived(liveDay.practice && !onLive);
+  // Off the event day only Live may interrupt; planning and voting stay quiet.
+  const quiet = $derived(liveDay.hasRoute && !liveDay.isEventDay && !onLive);
   // Closing Time's reel is a presentation: nothing of the app's own sits over it or hears its taps and keys.
   const presenting = $derived(page.url.pathname === '/live/closing');
-  const tabBar = $derived(!presenting && (liveDay.isEventDay || (liveDay.practice && onTabScreen)));
+  const tabBar = $derived(!presenting && (liveDay.isEventDay || (liveDay.hasRoute && onTabScreen)));
   // Whose celebration, on which route, server day and simulation run: the Tab's proof scope. None
   // until the clock is known, so a run's first sync cannot replay another run's awards.
   const celebrationScope = $derived<CelebrationScope | null>(userId && liveDay.clockKnown && liveDay.itinerary
@@ -123,12 +123,12 @@
   {/if}
   {#if error}<p role="alert">{error}</p>{/if}
   <div class="page" style:--sticky-top="calc(var(--top-bar, 0px) + {showBanner ? bannerHeight : 0}px)">{@render children()}</div>
-  <!-- The Tab opens from the tab bar, so a practice day's Live, Route and Crew Board need it too; the planner stays practice-free. -->
+  <!-- The Tab opens from the tab bar, so Live, The Route and the Crew Board carry it off the event day too; the planner does not. -->
   {#if tabBar}<TabBar />{/if}
   <!-- Mounted with the session, not the bar: a drink still sending finishes wherever its person went. -->
   <TabHost shown={tabBar} />
   <Lightbox />
-  <!-- Paused, not dropped, under the reel: its queue waits as it does for practice's quiet, and a card cut short comes back. -->
+  <!-- Paused, not dropped, under the reel: its queue waits as it does for the off-day quiet, and a card cut short comes back. -->
   <SpikeCelebration scope={celebrationScope} quiet={quiet || presenting} />
   {#if liveDay.composing && !presenting}
     <BulletinSheet text="" onsend={(body) => void postBulletin(body)} onskip={() => (liveDay.composing = false)} ondismiss={() => (liveDay.composing = false)} />

@@ -16,8 +16,8 @@
 
   $effect(() => {
     seen = readSeen();
-    // Realtime alerts belong to today's trains, not the route's date: a practice day lists none.
-    if (liveDay.practice) { alerts = []; loaded = true; return; }
+    // Realtime alerts belong to the event day's trains: a route on another day lists none.
+    if (liveDay.hasRoute && !liveDay.isEventDay) { alerts = []; loaded = true; return; }
     if (clientClock.enabled) { alerts = liveDay.alerts; markSeen(alerts.map(a => a.id)); loaded = true; return; }
     let active = true;
     void fetchAlerts()

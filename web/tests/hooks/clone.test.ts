@@ -83,7 +83,7 @@ describe('POST /api/crawl/clone', () => {
       phone: FULL_STOP.phone, website: FULL_STOP.website, station_id: FULL_STOP.station_id
     }, su)).json();
     // The source is already locked (beforeEach); admin can still add to it (stops' create rule is
-    // draft-or-admin), which is exactly how a fully detailed, post-lock stop exists in practice.
+    // draft-or-admin), which is exactly how a fully detailed, post-lock stop comes about for real.
     const full = await (await post('/api/collections/stops/records', { itinerary: source.id, place: place.id, ...FULL_STOP }, admin.token)).json();
     await patch(`/api/collections/stops/records/${full.id}`, { photos_status: 'done' }, admin.token);
     expect((await (await get(`/api/collections/stops/records/${full.id}`, admin.token)).json()).photos_status).toBe('done');

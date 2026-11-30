@@ -10,7 +10,8 @@ type State = { name: string; open: (page: Page) => Promise<unknown>; ready: (pag
 const ADMIN = process.env.ADMIN_PASSWORD ?? 'admin-test-password';
 const CREW = process.env.CREW_PASSWORD ?? 'crew-test-password';
 const EVENT_DAY = new Date('2026-12-26T19:00:00Z');
-const PRACTICE_DAY = new Date('2026-12-20T19:00:00Z');
+const BEFORE_DAY = new Date('2026-12-20T19:00:00Z');
+const AFTER_DAY = new Date('2026-12-28T19:00:00Z');
 
 /** Live departures only; /api/metra/stations stays real because the station picker reads its lines. */
 async function stubDepartures(page: Page) {
@@ -116,7 +117,7 @@ test('crew pages on the event day', async ({ page, browser }) => {
       { name: 'crew board', open: (p) => p.goto('/crew'), ready: (p) => p.getByTestId('crew-row') },
       { name: 'notifications', open: (p) => p.goto('/notifications'), ready: (p) => p.getByRole('heading', { name: copy.bulletins }) },
       { name: 'account', open: (p) => p.goto('/account'), ready: (p) => p.getByTestId('account-save') }
-      // The planner is closed on the event day: its pages are swept on a practice day below.
+      // The planner is closed on the event day: its pages are swept before the event day below.
     ]);
   } finally {
     await context.close();
@@ -134,7 +135,7 @@ test('a muted rider on the event day', async ({ page }) => {
 });
 
 test('a route with a run home', async ({ page }) => {
-  const ids = await eventDay(page, 'E2E Sweep Home', PRACTICE_DAY, { id: 'AURORA', name: 'Aurora' });
+  const ids = await eventDay(page, 'E2E Sweep Home', BEFORE_DAY, { id: 'AURORA', name: 'Aurora' });
   await sweep(page, [
     { name: 'route view, run home', open: (p) => p.goto(`/plan/${ids.itineraryId}`), ready: (p) => p.getByTestId('closing-leg') }
   ]);
@@ -174,13 +175,13 @@ test('Conductor pages', async ({ page }) => {
   ]);
 });
 
-test('Live on a practice day', async ({ page }) => {
-  const ids = await eventDay(page, 'E2E Sweep Practice', PRACTICE_DAY);
+test('Live before the event day', async ({ page }) => {
+  const ids = await eventDay(page, 'E2E Sweep Before', BEFORE_DAY);
   await sweep(page, [
-    { name: 'practice live', open: (p) => p.goto('/live'), ready: (p) => p.getByTestId('departure-board') },
-    // The tab bar's other screens carry it on a practice day too.
-    { name: 'practice route', open: (p) => p.goto('/route'), ready: (p) => p.getByTestId('tab-bar') },
-    { name: 'practice crew board', open: (p) => p.goto('/crew'), ready: (p) => p.getByTestId('tab-bar') },
+    { name: 'live, see you', open: (p) => p.goto('/live'), ready: (p) => p.getByTestId('see-you') },
+    // The tab bar's other screens carry it off the event day too.
+    { name: 'route, off the event day', open: (p) => p.goto('/route'), ready: (p) => p.getByTestId('tab-bar') },
+    { name: 'crew board, off the event day', open: (p) => p.goto('/crew'), ready: (p) => p.getByTestId('tab-bar') },
     // The planner, closed on the event day.
     { name: 'plan list', open: (p) => p.goto('/plan'), ready: (p) => p.getByTestId('draft-title') },
     { name: 'route view', open: (p) => p.goto(`/plan/${ids.itineraryId}`), ready: (p) => p.getByText('The Whistle Stop') },
@@ -191,5 +192,12 @@ test('Live on a practice day', async ({ page }) => {
         await p.getByTestId('create-draft').click();
         await expect(p).toHaveURL(/\/plan\/[a-z0-9]{15}\/edit$/);
       }, ready: (p) => p.getByTestId('route-title') }
+  ]);
+});
+
+test('Live after the event day', async ({ page }) => {
+  await eventDay(page, 'E2E Sweep After', AFTER_DAY);
+  await sweep(page, [
+    { name: 'live, that was', open: (p) => p.goto('/live'), ready: (p) => p.getByTestId('see-you') }
   ]);
 });

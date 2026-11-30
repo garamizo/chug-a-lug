@@ -17,9 +17,8 @@ describe('home', () => {
   });
   it('chips', () => {
     expect(plannerChip()).toEqual({ text: 'Boarding', tone: 'go' });
-    expect(liveChip({ hasRoute: false, isEventDay: false })).toEqual({ text: 'Soon', tone: 'muted' });
-    expect(liveChip({ hasRoute: true, isEventDay: false })).toEqual({ text: 'Practice', tone: 'gold' });
-    expect(liveChip({ hasRoute: true, isEventDay: true })).toEqual({ text: 'Today', tone: 'red' });
+    expect(liveChip({ isEventDay: false })).toEqual({ text: 'Soon', tone: 'muted' });
+    expect(liveChip({ isEventDay: true })).toEqual({ text: 'Today', tone: 'red' });
     expect(wrapUpChip).toEqual({ text: 'Soon', tone: 'muted' });
   });
 });

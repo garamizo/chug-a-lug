@@ -292,8 +292,6 @@ export const copy = {
   live: 'Live',
   noActiveRoute: 'No favorite route yet.',
   backToLive: 'Back to Live',
-  practiceBadge: 'Practice',
-  practiceHint: 'Timetable for the route’s date, at today’s time',
   makeCurrent: 'Make current',
   currentRoute: 'Current route',
   routeProgress: 'Route progress',
@@ -599,3 +597,8 @@ export function proofCaption(kind: string | undefined, author: string): string {
   const name = kind ? (copy as Record<string, string>)[`drink_${kind}`] : undefined;
   return name ? `${drinkIcons[kind as string] ?? ''} ${name} · ${author}`.trim() : author;
 }
+
+/** Live off the event day, before it: "See you Sat, Dec 26 · 3 days to go". */
+export const seeYou = (date: string, days: number): string => `See you ${date} · ${days} ${days === 1 ? 'day' : 'days'} to go`;
+/** Live once the event day has passed. */
+export const thatWas = (date: string): string => `That was ${date}`;

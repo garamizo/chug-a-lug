@@ -19,8 +19,8 @@ export const fetchAlerts = (): Promise<{ mode: FeedMode; fetchedAt: string | nul
 /** The server's day and clock. Never cached: Workbox must not serve an old day. */
 export const fetchDay = (): Promise<{ today: string; now: string }> => authed('/api/day', 'no-store');
 
-export const fetchNext = (from: string, to: string, date: string, after: Date, practice = false): Promise<{ mode: FeedMode; fetchedAt: string | null; trips: NextTrip[] }> =>
-  authed(`/api/metra/next?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&date=${date}&after=${after.toISOString()}&limit=3${practice ? '&practice=1' : ''}`);
+export const fetchNext = (from: string, to: string, date: string, after: Date): Promise<{ mode: FeedMode; fetchedAt: string | null; trips: NextTrip[] }> =>
+  authed(`/api/metra/next?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&date=${date}&after=${after.toISOString()}&limit=3`);
 
 export const fetchStatus = (): Promise<{
   source?: MetraSource; staticPublishedAt: string; staticSource: string;

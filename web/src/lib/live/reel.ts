@@ -4,7 +4,7 @@ import { copy, labels, proofCaption } from '$lib/labels';
 import { stopPhoto } from '$lib/photo';
 import { fmtDate, fmtTime, todayInTz } from '$lib/time';
 import { reactionSummary } from './chat';
-import { stopTimings, toActivityClock } from './current';
+import { stopTimings } from './current';
 import { ALCOHOL, HELD, SPIKE_LABELS, type SpikeEvent, type SpikeKind } from './spikes';
 import { DRINK_KINDS } from './tab';
 import type { ChatMessage, DrinkEntry, DrinkKind, Leg, Media, Reaction, Stop } from '$lib/types';
@@ -34,11 +34,10 @@ export const REEL_DURATIONS: Record<Slide['kind'], number> = {
 const PHOTOS_PER_STOP = 2;
 const WON_ONCE = new Set<SpikeKind>(['pathfinder', 'triple', 'fullconsist']);
 
-/** Each stop's slice of the night, in route order: from its planned arrival to the next stop's, the last to
- *  `closedAt`. `shiftMs` (now - realNow, 0 on the event day) moves plan times onto the activity clock, as for Closing Time. */
-export function stopWindows(stops: Stop[], legs: Leg[], startAt: Date, shiftMs: number, closedAt: string): StopWindow[] {
+/** Each stop's slice of the night, in route order: from its planned arrival to the next stop's, the last to `closedAt`. */
+export function stopWindows(stops: Stop[], legs: Leg[], startAt: Date, closedAt: string): StopWindow[] {
   const timings = stopTimings(stops, legs, startAt);
-  const iso = (planMs: number) => toActivityClock(planMs, shiftMs);
+  const iso = (ms: number) => new Date(ms).toISOString();
   return timings.map((t, i) => ({
     stopId: t.stop.id,
     from: iso(t.arriveAt),

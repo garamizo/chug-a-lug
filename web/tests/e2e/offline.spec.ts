@@ -112,8 +112,8 @@ test('the route still reads when PocketBase cannot be reached', async ({ page })
   await expect(page.getByTestId('stop-row-0')).toContainText('The Whistle Stop');
   await page.goto('/live');
   await expect(page.getByTestId('mirror-notice')).toHaveText(`${copy.showingMirror} ${fmtDateTime(NOW)}.`);
-  // Off the route's date the mirrored route is a practice day, not a missing one.
-  await expect(page.getByTestId('practice-badge')).toBeVisible();
+  // Off the route's date the mirrored route is another day's, not a missing one.
+  await expect(page.getByTestId('see-you')).toBeVisible();
   await expect(page.getByTestId('no-active-route')).toHaveCount(0);
 
   await page.unroute(isPocketBase);

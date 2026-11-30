@@ -6,7 +6,7 @@ One screen tells everyone where we are, where we go next, and when we must leave
 | Phase | What it is | Status |
 |---|---|---|
 | **Planning** | Propose routes, vote, pick the favorite | Built |
-| **Live** | The day-of screen with the departure banner; practice on any other day | Built |
+| **Live** | The day-of screen with the departure banner; idle on any other day | Built |
 | **Wrap-up** | Album, scoreboard, awards | Not started (M5) |
 
 This document, the code, and our conversations use plain developer terms. The themed rail-and-bar
@@ -14,7 +14,7 @@ vocabulary is for the UI only and is defined in the [UI glossary](#ui-glossary).
 
 ## Docs
 
-- [docs/FEATURES.md](docs/FEATURES.md): how planning, Live, practice days and the Shakedown Run behave,
+- [docs/FEATURES.md](docs/FEATURES.md): how planning, Live and the Shakedown Run behave,
   and the design decisions behind them.
 - [docs/ROADMAP.md](docs/ROADMAP.md): **what is left before Dec 26**, milestones, M5 wrap-up, later ideas.
 - [docs/OPERATIONS.md](docs/OPERATIONS.md): deploy, backups, crew access, Cloudflare, recordings, rehearsals.
@@ -118,7 +118,6 @@ users see. Bars and restaurants keep their plain names.
 | Approval vote on the final plan | **Highball** | Rail all-clear signal; also the cocktail | Reference only: a show of hands for the Conductor, not a gate. Go and No go list who voted; anyone signed in may vote |
 | Like / dislike | **Cheers / Pass** | Bar | |
 | Live phase | **Live** | Plain | |
-| Practice day | **Practice** | Plain | Any day that is not the current route's date; Live runs the route's timetable at today's time |
 | Staging | **Staging** | Plain | Header badge on the staging stack (live clock the Conductor can set to any date and time); production never shows it |
 | Metra credit | **Schedule from Metra’s public feed. Not affiliated with Metra. Timetable published …** | Plain | Footer on every page; Metra's license. The date shows only when signed in, and only Metra's real publish date |
 | Current route | **Current route** | Plain | The favorite the Conductor selected ("Make current"); Live, The Route and photos follow it |

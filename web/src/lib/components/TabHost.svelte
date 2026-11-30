@@ -252,8 +252,6 @@
     font-weight: 700; }
   .toasts.floating { position: fixed; left: 50%; bottom: calc(76px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 16;
     margin: 0; width: max-content; max-width: calc(100vw - 32px); }
-  /* Live's practice banner sits on top of the tab bar; the toasts clear it too. */
-  :global(body:has(.tabbar):has(.practice-banner)) .toasts.floating { bottom: calc(100px + env(safe-area-inset-bottom)); }
   .floating .toast { box-shadow: 0 6px 20px #000a; }
   .toast button { width: auto; min-height: 36px; margin: 0; padding: 6px 14px; border-radius: 999px; background: #111; color: #ffb400; }
 </style>

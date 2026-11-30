@@ -35,7 +35,7 @@ describe('shouldAutoOpen', () => {
     ['already shown on this phone', { shown: true }],
     ['entered and left unplayed this session', { leftThisSession: true }],
     ['something on Live is open or holds unsent work', { busy: true }],
-    ['practice quiet applies', { quiet: true }]
+    ['the screen is quiet', { quiet: true }]
   ])('waits when %s', (_name, change) => {
     expect(shouldAutoOpen({ ...go, ...change })).toBe(false);
   });

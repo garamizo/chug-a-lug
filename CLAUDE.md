@@ -108,10 +108,10 @@ rebuild.
 - **Simulation has event time and wall time.** Use the shared clock for the live day, Tab, anchors,
   planning and Bulletins. Cache ages, auth, timeouts, parked-edit expiry and file capture metadata
   stay on wall time. Unknown offline Railroad Time is not today's date.
-- **Practice is a day, not a database.** On any date that is not the current route's `event_date`,
-  Live runs the route's timetable at today's time (`planClock.ts`). Everything people post is
-  stamped by the server; Live reads only the server's today (`/api/day`, `dayBounds`). Never plan
-  legs from plan time, and never filter activity by plan time.
+- **Off the event day the live day is idle; test Live on staging by setting the clock.** On any date
+  that is not the current route's `event_date`, `liveDay.here` is null: no board, banner, Closing
+  Time, trains or alerts, and Live says See you. Everything people post is stamped by the server;
+  chat and the Tab read only the server's today (`/api/day`, `dayBounds`).
 - **The current route is `crawl_settings.current_itinerary`**, falling back to the newest locked
   route. Client (`$lib/live/route.ts`) and hooks (`pb_hooks/current.js`) must agree.
 - **Capture clock context through preview/commit/recompute.** Save carries preview `clockRevision`;

@@ -4,8 +4,10 @@
   import { clientClock } from '$lib/sim/clock.svelte';
   import { afterNavigate, goto } from '$app/navigation';
   import { page } from '$app/state';
-  import { copy } from '$lib/labels';
+  import { copy, seeYou, thatWas } from '$lib/labels';
   import { mirrorSavedWhen } from '$lib/offline';
+  import { fmtDate, todayInTz } from '$lib/time';
+  import { daysUntil } from '$lib/home';
   import { auth, pb } from '$lib/pb';
   import { liveDay } from '$lib/live/day.svelte';
   import { compressForUpload, uploadBatch } from '$lib/live/upload';
@@ -28,6 +30,8 @@
   // The board retains a stop before and after the crawl, when the Tab and Freight must stay closed.
   const tabStop = $derived(liveDay.tabStop);
   const strip = $derived(stripStops(liveDay.stops, liveDay.legs, here, liveDay.startAt));
+  // Off the event day: days to the route's date on the same clock `isEventDay` reads, so never 0 here.
+  const daysLeft = $derived(liveDay.itinerary ? daysUntil(liveDay.itinerary.event_date, todayInTz(liveDay.realNow)) : 0);
 
   // Closing Time: once the train home has arrived, a card plays the night's reel, and the first time this
   // phone is on Live with the whole night's feed in, the reel opens by itself if the night has anything in
@@ -52,7 +56,7 @@
     const scope = liveDay.closingScope;
     if (!scope) return false;
     const key = closingKey(scope);
-    // Live is never quiet: practice interrupts only the screen that is practising, and this is that screen.
+    // Live is never quiet: off the event day there is no Closing Time to open anyway.
     const now = { ready: liveDay.reelReady, shown: closings.has(key), busy, quiet: false,
       leftThisSession: leftThisSession(closingSession, key, liveDay.closedAt !== null) };
     // The reel is worked out only once everything else says go.
@@ -112,6 +116,12 @@
 
 {#if !liveDay.hasRoute}
   <p data-testid="no-active-route">{copy.noActiveRoute} <a href="/plan">{copy.backToPlanner}</a></p>
+{:else if !liveDay.isEventDay && liveDay.itinerary}
+  {@const date = fmtDate(liveDay.itinerary.event_date)}
+  <section class="see-you" data-testid="see-you">
+    <h1>{liveDay.itinerary.title}</h1>
+    <p>{daysLeft > 0 ? seeYou(date, daysLeft) : thatWas(date)}</p>
+  </section>
 {:else if here?.stop}
   <AlertBubbles alerts={liveDay.alerts} onopen={() => goto('/notifications')} />
   {@const b = liveDay.boarding}
@@ -128,7 +138,6 @@
     ridingHome={h?.riding ? { arriveAt: h.arriveAt, toName: h.toName } : undefined} />
   <RouteStrip items={strip} onopen={openStop} />
 {/if}
-{#if liveDay.practice}<p class="practice-banner" data-testid="practice-badge" title={copy.practiceHint}>{copy.practiceBadge}</p>{/if}
 <!-- Bulletins are the Conductor's alone, so the crew never sees the button. -->
 {#if $auth.user?.is_admin}
   <div class="actions">
@@ -146,12 +155,9 @@
 {/if}
 
 <style>
-  /* A flat strip pinned to the foot of the screen, just above the TabBar. */
-  .practice-banner { position: fixed; left: 0; right: 0; bottom: 0; z-index: 15; margin: 0; padding: 4px 0 calc(4px + env(safe-area-inset-bottom));
-    background: #1d3440; color: #bfe3f2; text-align: center; font-size: 11px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; line-height: 1.4; }
-  :global(body:has(.practice-banner)) { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
-  :global(body:has(.tabbar)) .practice-banner { bottom: calc(64px + env(safe-area-inset-bottom)); padding-bottom: 4px; }
-  :global(body:has(.tabbar):has(.practice-banner)) { padding-bottom: calc(88px + env(safe-area-inset-bottom)); }
+  .see-you { margin: 24px 0; text-align: center; }
+  .see-you h1 { margin: 0 0 6px; overflow-wrap: anywhere; }
+  .see-you p { margin: 0; color: #cfcfcf; }
   .actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 0 0 14px; align-items: start; }
   .action { display: flex; width: 100%; margin: 0; flex-direction: row; align-items: center; justify-content: center; gap: 8px; border-radius: 16px; padding: 8px 5px; border: 1px solid #b5873b; color: #ffe3a3; background: linear-gradient(145deg, #443319, #211b13); box-shadow: 0 3px 0 #695024; font-size: 13px; }
   .action span { font-size: 22px; line-height: 1.2; }

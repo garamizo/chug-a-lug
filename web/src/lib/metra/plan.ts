@@ -289,7 +289,7 @@ function planGroup(
   } else if (toStation) {
     // The run home: last stop back to the Board at station, first train from `base`. Arriving at the
     // station is arriving at the cars, so no venue walk is added. Nothing may arrive at or after
-    // midnight: Live switches to a practice day there and a crawl still riding home would never finish.
+    // midnight: Live goes idle there and a crawl still riding home would never finish.
     const atStation = base;
     let plan = planLeg(s, last.station_id, toStation, atStation, opts.date);
     if (plan.kind !== 'impossible' && plan.arriveMin >= MINUTES_PER_DAY) {

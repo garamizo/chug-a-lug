@@ -13,7 +13,7 @@ export const closingKey = (s: ClosingScope): string => `${s.itinerary}:${s.date}
 /**
  * Open the reel on its own only when it is ready, the night has something in it, this phone has not
  * played it, the user has not already entered and left it this session, nothing on Live is open or
- * holding unsent work (`busy`) and practice is not quiet.
+ * holding unsent work (`busy`) and the screen is not quiet.
  */
 export function shouldAutoOpen(o: {
   ready: boolean; eventful: boolean; shown: boolean; leftThisSession: boolean; busy: boolean; quiet: boolean;

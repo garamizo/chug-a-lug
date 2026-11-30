@@ -24,14 +24,15 @@
   let alertsUnread = $state(0);
   // The sticky top bar's height, for anything on a page that sticks just under it (--top-bar).
   let topBar = $state(0);
-  // On a practice day a Bulletin interrupts only Live, so the dot leaves it out everywhere else.
-  const bulletinUnread = $derived(liveDay.practice && page.url.pathname !== '/live' ? 0
+  // Off the event day a Bulletin interrupts only Live, so the dot leaves it out everywhere else.
+  const offDay = $derived(liveDay.hasRoute && !liveDay.isEventDay);
+  const bulletinUnread = $derived(offDay && page.url.pathname !== '/live' ? 0
     : liveDay.bulletins.filter((b) => !liveDay.isAcked(b.id)).length);
   const unread = $derived(alertsUnread + bulletinUnread);
 
   // The dot is best-effort: a failed alerts read simply leaves that half off.
   $effect(() => {
-    if (!$auth.user || liveDay.practice) { alertsUnread = 0; return; }
+    if (!$auth.user || offDay) { alertsUnread = 0; return; }
     if (clientClock.enabled) { alertsUnread = unseenCount(liveDay.alerts, readSeen()); return; }
     const check = () => void fetchAlerts()
       .then((r) => { alertsUnread = unseenCount(r.alerts, readSeen()); })

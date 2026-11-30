@@ -19,11 +19,7 @@ export type Chip = { text: string; tone: 'go' | 'gold' | 'muted' | 'red' };
 
 export const plannerChip = (): Chip => ({ text: copy.chipBoarding, tone: 'go' });
 
-export function liveChip(s: { hasRoute: boolean; isEventDay: boolean }): Chip {
-  if (!s.hasRoute) return { text: copy.chipSoon, tone: 'muted' };
-  if (s.isEventDay) return { text: copy.chipToday, tone: 'red' };
-  // Same word as the Live practice banner (copy.practiceBadge) — one key for one piece of text.
-  return { text: copy.practiceBadge, tone: 'gold' };
-}
+export const liveChip = (s: { isEventDay: boolean }): Chip =>
+  s.isEventDay ? { text: copy.chipToday, tone: 'red' } : { text: copy.chipSoon, tone: 'muted' };
 
 export const wrapUpChip: Chip = { text: copy.chipSoon, tone: 'muted' };

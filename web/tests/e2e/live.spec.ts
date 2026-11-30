@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { clearRoutes, login, seedLockedCrawl } from './helpers';
+import { seeYou, thatWas } from '../../src/lib/labels';
+import { fmtDate } from '../../src/lib/time';
 
 const ADMIN = process.env.ADMIN_PASSWORD ?? 'admin-test-password';
 const CREW = process.env.CREW_PASSWORD ?? 'crew-test-password';
@@ -181,5 +183,32 @@ test('before the crawl on a route that boards elsewhere, the board counts down t
   await expect(board.getByRole('heading')).toHaveText('Naperville');
   await expect(board).toContainText('La Grange Road');
   await expect(board).toContainText('12:05 PM');
-  await expect(page.getByTestId('practice-badge')).toHaveCount(0);
+  await expect(page.getByTestId('see-you')).toHaveCount(0);
+});
+
+test('off the event day Live says see you, and no screen shows a board or asks for trains', async ({ page }) => {
+  await stubProxy(page);
+  await login(page, 'E2E See You Skipper', ADMIN);
+  await clearRoutes();
+  const { title } = await seedLockedCrawl({ ownerName: 'E2E See You Skipper', eventDate: DATE, startTime: '12:00', departAt: DEPART, arriveAt: ARRIVE });
+  const next: string[] = [];
+  page.on('request', (r) => { if (r.url().includes('/api/metra/next')) next.push(r.url()); });
+  await page.clock.install({ time: new Date('2026-12-23T19:00:00.000Z') });   // three days before
+  await page.goto('/live');
+  const idle = page.getByTestId('see-you');
+  await expect(idle.getByRole('heading')).toHaveText(title);
+  await expect(idle).toContainText(seeYou(fmtDate(DATE), 3));
+  await expect(page.getByTestId('departure-board')).toHaveCount(0);
+  await page.goto('/route');
+  await expect(page.getByTestId('tab-bar')).toBeVisible();
+  await expect(page.getByTestId('banner')).toHaveCount(0);
+
+  await page.clock.setFixedTime(new Date('2026-12-27T19:00:00.000Z'));       // the day after
+  await page.goto('/live');
+  await expect(idle).toContainText(thatWas(fmtDate(DATE)));
+  await expect(page.getByTestId('departure-board')).toHaveCount(0);
+  await page.goto('/route');
+  await expect(page.getByTestId('tab-bar')).toBeVisible();
+  await expect(page.getByTestId('banner')).toHaveCount(0);
+  expect(next).toEqual([]);
 });

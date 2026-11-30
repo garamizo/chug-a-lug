@@ -4,7 +4,7 @@ import { clearRoutes, login, seedLockedCrawl } from './helpers';
 const ADMIN = process.env.ADMIN_PASSWORD ?? 'admin-test-password';
 const CREW = process.env.CREW_PASSWORD ?? 'crew-test-password';
 const DATE = '2026-12-26';
-// Pinning everywhere is the event day's behaviour; on a practice day a Bulletin pins only on Live.
+// Pinning everywhere is the event day's behaviour; off it a Bulletin pins only on Live.
 const EVENT_DAY = new Date('2026-12-26T19:00:00Z');
 
 test('a plan change drafts a Bulletin Save cannot replace while its sheet is open, and the crew has to tap it away', async ({ page, context }) => {

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# just loads .env. One stack, one database: practice happens on Live on any day that is not the
-# current route's date (see README "Practice days").
+# just loads .env. One stack, one database: Live runs only on the current route's date; test it on
+# staging by setting the clock (see docs/FEATURES.md "Off the event day").
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # Runtime state lives outside every checkout, so no git operation can delete it. Create the

@@ -375,12 +375,10 @@ PocketBase hook sends it, the SvelteKit server checks it), so rotate it with
 
 ## Shakedown Run (M4)
 
-Live runs every day on the one real stack; there is no separate rehearsal deployment or
-`REHEARSAL` switch (see ["Practice days"](FEATURES.md#practice-days)). `just up` runs
-`docker compose -f compose.yml up -d --build` against the real database, `~/.chug-a-lug/pb_data`. On the
-current route's `event_date` it is the event day; any other day, Live shows the route at today's
-Chicago time against that date's timetable, with a Practice badge, and nothing people post that
-day reaches the event day.
+Production's Live runs only on the current route's `event_date`; on any other day it is idle (see
+["Off the event day"](FEATURES.md#off-the-event-day)). To rehearse Live, set the staging stack's clock
+to the event day. `just up` runs `docker compose -f compose.yml up -d --build` against the real
+database, `~/.chug-a-lug/pb_data`.
 
 
 Tests use disposable credentials/data and ports 15173/18093 (e2e) and 18090/18091 (hooks), one suite
@@ -452,7 +450,6 @@ bounds behind the append log, the complete poll rows remain authoritative. Incom
 ignored and reported; malformed complete rows are rejected.
 
 `just sim-fixture` regenerates the small [deterministic fixture](../web/tests/fixtures/sim/recording/README.md).
-The isolated recording test plays this synthetic fixture with its archived timetable. Practice days
-never use a recording; they always run on that date's published timetable, schedule-only.
+The isolated recording test plays this synthetic fixture with its archived timetable.
 
 Never re-date protobuf headers to pretend the recording is from another Saturday.

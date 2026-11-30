@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { toActivityClock } from '../../src/lib/live/current';
 import { fmtTime } from '../../src/lib/time';
 import { buildReel, slideText, stopWindows, REEL_DURATIONS, type ReelInput } from '../../src/lib/live/reel';
 import type { SpikeEvent } from '../../src/lib/live/spikes';
@@ -28,7 +27,7 @@ const cheer = (kind: 'media' | 'message', id: string, k = 1): Reaction[] =>
 const spike = (kind: SpikeEvent['kind'], h: number, m: number, id = `spike:${kind}:${++n}`): SpikeEvent =>
   ({ id, kind, user: 'u1', name: 'ANA', at: T(h, m), created: '', order: 0 });
 
-const windows = stopWindows(stops, legs, startAt, 0, CLOSED);
+const windows = stopWindows(stops, legs, startAt, CLOSED);
 const base = (o: Partial<ReelInput> = {}): ReelInput => ({
   itineraryTitle: 'The Big Night', eventDate: DATE, stops, windows,
   drinks: [], media: [], messages: [], reactions: [], spikes: [], date: DATE, closedAt: CLOSED, ...o
@@ -42,19 +41,6 @@ describe('stopWindows', () => {
       { stopId: 'B', from: T(19, 20), to: T(21, 20) },
       { stopId: 'C', from: T(21, 20), to: CLOSED }
     ]);
-  });
-  it('stopWindows applies the practice shift', () => {
-    // Practice day: plan time is the event date at today's time of day; activity is stamped with real time.
-    const now = new Date('2026-12-26T19:00:00.000Z');
-    const realNow = new Date('2027-01-02T19:00:00.000Z');
-    const shiftMs = now.getTime() - realNow.getTime(); // -7 days
-    const w = stopWindows(stops, legs, startAt, shiftMs, CLOSED);
-    expect(w[0].from).toBe('2027-01-02T18:00:00.000Z');
-    expect(w[1].from).toBe('2027-01-02T19:20:00.000Z');
-    expect(w[2].to).toBe(CLOSED);
-    // The same shift places Closing Time itself, so the two agree.
-    expect(toActivityClock(Date.parse(T(23)), shiftMs)).toBe('2027-01-02T23:00:00.000Z');
-    expect(toActivityClock(Date.parse(T(23)), 0)).toBe(T(23));
   });
 });
 

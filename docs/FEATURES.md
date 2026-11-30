@@ -94,8 +94,8 @@ Goal: nobody misses a train, nobody is lost, and the plan can change without cha
   Conductor's Bulletin button (the crew does not see it) and the crew chat, newest first under its chat
   box, which also sends photos and videos at any time. On the event day a tab bar (Live · The Route ·
   Crew Board · Tab) replaces the back links; the menu stays in the header. Opening the app lands on
-  Live, but the logo still reaches Home. On a practice day Live, The Route and the Crew Board show the
-  tab bar too (Live's sits under the Practice strip); the planner does not. The Route is read-only
+  Live, but the logo still reaches Home. Off the event day Live, The Route and the Crew Board show the
+  tab bar too; the planner does not. The Route is read-only
   for the crew: only the Conductor sees its edit button. Stop sheets and the photo viewer close with the back
   gesture and never leave the screen underneath.
 - **Crew chat** merges Tab activity, Bulletins, Freight, computed milestones (crew totals, the first photo at
@@ -119,7 +119,7 @@ Goal: nobody misses a train, nobody is lost, and the plan can change without cha
   the Golden Spikes won there and its drinks, then a finale with the crew's total, the spikes held at the end and the
   Caboose. Tap right or left to skip, hold to pause, or use the Previous, Pause and Next buttons; a screen reader
   hears each slide's words. ✕, Done or Back return to Live. Cheers are stamped by the server's clock, so a rehearsal
-  counts them too. A Golden Spike card cut short (by the reel, or by practice's quiet) comes back while it is fresh.
+  counts them too. A Golden Spike card cut short (by the reel, or by the quiet off the event day) comes back while it is fresh.
 - **The Tab** is a one-tap row of shot / cocktail / beer / non-alcoholic / food buttons in a sheet
   opened from the tab bar (over whichever screen is up, without leaving it; X, a tap outside or Escape closes
   it, and it stays open between taps), with personal counters per drink and a running total for the day. A tap opens
@@ -156,19 +156,19 @@ Sim mode has to exist before the live phase is considered done, because the real
   Record on a **Saturday in December**, since Dec 26 runs the Saturday timetable.
 - **Shared position**: rehearse the same clock-derived stop and Conductor anchor as the live day. No GPS, waypoint player or per-person tracking.
 - **Schedule-only fallback**: use scheduled departures when no recording exists; do not invent vehicle positions.
-- **Isolation**: practice happens on the one real database (see "Practice days" below), not a
-  separate deployment. Only the isolated developer harness (`compose.sim.yml`) has its own database
+- **Isolation**: Live runs only on the event day (see "Off the event day" below); to try it on another
+  date, set the staging stack's clock. Only the isolated developer harness (`compose.sim.yml`) has its own database
   and auth cookie, at its own origin. Replay uses the recording's original service date and archived
   GTFS; operational timeouts and cache ages remain on wall time.
 
-### Practice days
+### Off the event day
 
-Live runs every day; there is no separate rehearsal deployment or `REHEARSAL` switch. On the
-current route's `event_date` it is the event day; any other day is a practice day, and Live shows
-the route at today's Chicago time against that date's timetable (no realtime, no alerts), with a
-small **Practice** badge. Nothing is deleted: drinks, chat, photos and Bulletins are all
-server-stamped and visible only on the day they were posted, so practice activity never lands on
-the event day.
+The current route's `event_date` is the event day. On any other day, the day after included, the live
+day is idle: Live says "See you <date>" with the route's title and the days left (or "That was <date>"
+once it has passed), and no screen shows a Departure Board, the compact banner, Closing Time or
+celebrations, asks for trains or lists alerts. Chat, the Tab's screens and Bulletins keep working:
+everything is server-stamped and visible only on the day it was posted, so nothing posted beforehand
+lands on the event day. To try Live on another date, set the staging stack's clock to the event day.
 
 The Conductor makes any locked route current from its page in the planner with **Make current**.
 
