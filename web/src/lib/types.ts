@@ -1,9 +1,11 @@
 import type { RecordModel } from 'pocketbase';
 import type { Role } from './roles';
 
+/** One mute: `at` is event time, `created` the wall time it was recorded. */
+export type Mute = { at: string; created: string };
 export type UserRecord = RecordModel & {
   name: string; name_key: string; is_admin: boolean; share_position: boolean; home_station: string; left_early: boolean;
-  email?: string; role: Role | ''; last_seen: string;
+  email?: string; role: Role | ''; last_seen: string; muted?: boolean; mutes?: Mute[] | null;
 };
 
 export type ItineraryStatus = 'draft' | 'locked' | 'archived';

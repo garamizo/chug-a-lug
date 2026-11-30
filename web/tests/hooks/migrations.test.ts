@@ -197,7 +197,8 @@ it('crew access can be rolled back and applied again', async () => {
     const run = (...args: string[]) => execFileSync(resolve('../pocketbase/pocketbase'), ['migrate', ...args, '--dir', join(dir, 'data'),
       '--migrationsDir', migrations, '--hooksDir', hooks], { encoding: 'utf8', timeout: 15000, input: 'y\n', stdio: 'pipe', env: { ...process.env, CONDUCTOR_EMAIL: 'conductor@test.invalid' } });
     run('up');
-    const down = run('down', '8');
+    const down = run('down', '9');
+    expect(down).toContain('Reverted 1759600000_mute');
     expect(down).toContain('Reverted 1759100001_retire_boarding');
     expect(down).toContain('Reverted 1759100000_join_link');
     expect(down).toContain('Reverted 1759000000_password_sign_in');
@@ -231,7 +232,9 @@ it('password sign-in applies its settings, rolls back keeping history, and appli
     const run = (...args: string[]) => execFileSync(resolve('../pocketbase/pocketbase'), ['migrate', ...args, '--dir', join(dir, 'data'),
       '--migrationsDir', migrations, '--hooksDir', hooks], { encoding: 'utf8', timeout: 15000, input: 'y\n', stdio: 'pipe', env: { ...process.env, CONDUCTOR_EMAIL: 'conductor@test.invalid' } });
     expect(run('up')).toContain('1759000001_check_up');
-    expect(run('down', '8')).toContain('Reverted 1759000000_password_sign_in');
+    const down = run('down', '9');
+    expect(down).toContain('Reverted 1759600000_mute');
+    expect(down).toContain('Reverted 1759000000_password_sign_in');
     // An older, unapplied file runs first on the next `up`, so it sees the rolled-back state.
     await writeFile(join(migrations, '1758999999_check_down.js'), `migrate(app => {
       const u = app.findCollectionByNameOrId('users');
@@ -286,7 +289,8 @@ it('join link adds its collections and rolls back', async () => {
     const run = (...args: string[]) => execFileSync(resolve('../pocketbase/pocketbase'), ['migrate', ...args, '--dir', join(dir, 'data'),
       '--migrationsDir', migrations, '--hooksDir', hooks], { encoding: 'utf8', timeout: 15000, input: 'y\n', stdio: 'pipe', env: { ...process.env, CONDUCTOR_EMAIL: 'conductor@test.invalid' } });
     expect(run('up')).toContain('1759100000_zcheck_up');
-    const down = run('down', '7');
+    const down = run('down', '8');
+    expect(down).toContain('Reverted 1759600000_mute');
     expect(down).toContain('Reverted 1759100001_retire_boarding');
     expect(down).toContain('Reverted 1759100000_zcheck_up');
     expect(down).toContain('Reverted 1759100000_join_link');
@@ -365,7 +369,8 @@ it('retire boarding drops the queue and survives a log row pointing at a request
     const run = (...args: string[]) => execFileSync(resolve('../pocketbase/pocketbase'), ['migrate', ...args, '--dir', join(dir, 'data'),
       '--migrationsDir', migrations, '--hooksDir', hooks], { encoding: 'utf8', timeout: 15000, input: 'y\n', stdio: 'pipe', env: { ...process.env, CONDUCTOR_EMAIL: 'conductor@test.invalid' } });
     expect(run('up')).toContain('1759100001_zcheck_retire');
-    const down = run('down', '6');
+    const down = run('down', '7');
+    expect(down).toContain('Reverted 1759600000_mute');
     expect(down).toContain('Reverted 1759100001_zcheck_retire');
     expect(down).toContain('Reverted 1759100001_retire_boarding');
     // Unapplied and older than retire, so the next `up` runs it first, on the rolled-back schema.
@@ -471,7 +476,8 @@ it('photo Tab pairs a drink with its photo and rolls back', async () => {
     const run = (...args: string[]) => execFileSync(resolve('../pocketbase/pocketbase'), ['migrate', ...args, '--dir', join(dir, 'data'),
       '--migrationsDir', migrations, '--hooksDir', hooks], { encoding: 'utf8', timeout: 15000, input: 'y\n', stdio: 'pipe', env: { ...process.env, CONDUCTOR_EMAIL: 'conductor@test.invalid' } });
     expect(run('up')).toContain('1759300000_zcheck_up');
-    const down = run('down', '4');
+    const down = run('down', '5');
+    expect(down).toContain('Reverted 1759600000_mute');
     expect(down).toContain('Reverted 1759300000_zcheck_up');
     expect(down).toContain('Reverted 1759300000_photo_tab');
     // Unapplied and older than photo_tab, so the next `up` runs it first, on the rolled-back schema.
@@ -516,7 +522,8 @@ it('Cheers gain event time, backfilled from created, and roll back', async () =>
     const run = (...args: string[]) => execFileSync(resolve('../pocketbase/pocketbase'), ['migrate', ...args, '--dir', join(dir, 'data'),
       '--migrationsDir', migrations, '--hooksDir', hooks], { encoding: 'utf8', timeout: 15000, input: 'y\n', stdio: 'pipe', env: { ...process.env, CONDUCTOR_EMAIL: 'conductor@test.invalid' } });
     expect(run('up')).toContain('1759400000_zcheck_up');
-    const down = run('down', '3');
+    const down = run('down', '4');
+    expect(down).toContain('Reverted 1759600000_mute');
     expect(down).toContain('Reverted 1759400000_zcheck_up');
     expect(down).toContain('Reverted 1759400000_reaction_time');
     await writeFile(join(migrations, '1759399999_zcheck_down.js'), `migrate(app => {
@@ -575,7 +582,7 @@ it('crew roles roll back to blocked and apply again', async () => {
   try {
     const migrations = join(dir, 'migrations'), hooks = join(dir, 'hooks');
     await mkdir(migrations); await mkdir(hooks);
-    for (const name of await readdir('../pocketbase/pb_migrations')) await copyFile(`../pocketbase/pb_migrations/${name}`, join(migrations, name));
+    for (const name of await readdir('../pocketbase/pb_migrations')) if (name <= '1759500000_crew_roles.js') await copyFile(`../pocketbase/pb_migrations/${name}`, join(migrations, name));
     await writeFile(join(migrations, '1759400000_zroles_fixture.js'), ROLES_FIXTURE);
     const run = (...args: string[]) => execFileSync(resolve('../pocketbase/pocketbase'), ['migrate', ...args, '--dir', join(dir, 'data'),
       '--migrationsDir', migrations, '--hooksDir', hooks], { encoding: 'utf8', timeout: 15000, input: 'y\n', stdio: 'pipe', env: { ...process.env, CONDUCTOR_EMAIL: 'conductor@test.invalid' } });
@@ -736,7 +743,7 @@ it('crew roles refuse to run over an updateRule they do not recognise', async ()
     try {
       const migrations = join(dir, 'migrations'), hooks = join(dir, 'hooks');
       await mkdir(migrations); await mkdir(hooks);
-      for (const name of await readdir('../pocketbase/pb_migrations')) await copyFile(`../pocketbase/pb_migrations/${name}`, join(migrations, name));
+      for (const name of await readdir('../pocketbase/pb_migrations')) if (name <= '1759500000_crew_roles.js') await copyFile(`../pocketbase/pb_migrations/${name}`, join(migrations, name));
       const run = (...args: string[]) => execFileSync(resolve('../pocketbase/pocketbase'), ['migrate', ...args, '--dir', join(dir, 'data'),
         '--migrationsDir', migrations, '--hooksDir', hooks], { encoding: 'utf8', timeout: 15000, input: 'y\n', stdio: 'pipe', env: { ...process.env, CONDUCTOR_EMAIL: 'conductor@test.invalid' } });
       if (direction === 'up') {
@@ -756,4 +763,38 @@ it('crew roles refuse to run over an updateRule they do not recognise', async ()
       }
     } finally { await rm(dir, { recursive: true, force: true }); }
   }
+}, 60000);
+
+it('mute adds users.muted and users.mutes, closes them to self-updates, and rolls back', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'chugalug-mute-'));
+  try {
+    const migrations = join(dir, 'migrations'), hooks = join(dir, 'hooks');
+    await mkdir(migrations); await mkdir(hooks);
+    for (const name of await readdir('../pocketbase/pb_migrations')) await copyFile(`../pocketbase/pb_migrations/${name}`, join(migrations, name));
+    await writeFile(join(migrations, '1759600001_zcheck_mute.js'), `migrate(app => {
+      const u = app.findCollectionByNameOrId('users');
+      if (u.fields.getByName('muted').type() !== 'bool') throw new Error('users.muted');
+      if (u.fields.getByName('mutes').type() !== 'json') throw new Error('users.mutes');
+      for (const f of ['muted', 'mutes']) if (u.updateRule.indexOf('@request.body.' + f + ':isset = false') < 0) throw new Error('updateRule leaves ' + f + ' open: ' + u.updateRule);
+      const values = app.findCollectionByNameOrId('access_log').fields.getByName('event').values;
+      for (const v of ['muted', 'unmuted']) if (values.indexOf(v) < 0) throw new Error(v + ' missing');
+    }, app => {})`);
+    const run = (...args: string[]) => execFileSync(resolve('../pocketbase/pocketbase'), ['migrate', ...args, '--dir', join(dir, 'data'),
+      '--migrationsDir', migrations, '--hooksDir', hooks], { encoding: 'utf8', timeout: 15000, input: 'y\n', stdio: 'pipe', env: { ...process.env, CONDUCTOR_EMAIL: 'conductor@test.invalid' } });
+    const up = run('up');
+    expect(up).toContain('1759600000_mute');
+    expect(up).toContain('1759600001_zcheck_mute');
+    const down = run('down', '2');
+    expect(down).toContain('Reverted 1759600000_mute');
+    expect(down).not.toContain('Reverted 1759500000');
+    // Unapplied and older than mute, so the next `up` runs it first, on the rolled-back schema.
+    await writeFile(join(migrations, '1759599999_zcheck_mute_down.js'), `migrate(app => {
+      const u = app.findCollectionByNameOrId('users');
+      if (u.fields.getByName('muted') || u.fields.getByName('mutes')) throw new Error('mute fields kept');
+      if (u.updateRule.indexOf('muted') >= 0 || u.updateRule.indexOf('mutes') >= 0) throw new Error('updateRule mentions mute: ' + u.updateRule);
+    }, app => {})`);
+    const again = run('up');
+    expect(again).toContain('1759599999_zcheck_mute_down');
+    expect(again).toContain('1759600000_mute');
+  } finally { await rm(dir, { recursive: true, force: true }); }
 }, 60000);

@@ -92,7 +92,7 @@ onRecordUpdateRequest((e) => {
       e.app = tx
       const fresh = tx.findRecordById('users', e.record.id)
       if (byCrew && require(`${__hooks}/crew.js`).isPutOff(fresh)) { refusal = [403, 'Your seat was taken away. Ask the Conductor.']; return }
-      for (const k of ['role', 'is_admin', 'email', 'emailVisibility', 'verified', 'last_seen']) if (!named(k)) e.record.set(k, fresh.get(k))
+      for (const k of ['role', 'is_admin', 'email', 'emailVisibility', 'verified', 'last_seen', 'muted', 'mutes']) if (!named(k)) e.record.set(k, fresh.get(k))
       // A password this request sets (a superuser in the admin UI) stands; otherwise the stored hash
       // does, so an edit loaded before a reset never writes the old password back (password spec §3.2).
       if (!named('password')) e.record.setRaw('password', fresh.getRaw('password'))

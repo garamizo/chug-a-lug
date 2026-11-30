@@ -1,6 +1,6 @@
 // The users collection's access rules for a member. Privilege-field denials live in Task 4's tests.
 import { afterAll, expect, it } from 'vitest';
-import { PB, deleteUserByName, loginToken, post } from './setup';
+import { PB, deleteUserByName, loginToken, patch, post, superuserToken } from './setup';
 
 const names: string[] = [];
 const name = (prefix: string) => { const v = `${prefix} ${Math.floor(Math.random() * 1e6)}`; names.push(v); return v; };
@@ -25,4 +25,29 @@ it('lets a member edit their own preferences, and nothing else of the collection
   const identity = `${Buffer.from(n.toLowerCase()).toString('hex')}@test.invalid`;
   expect((await post('/api/collections/users/auth-with-password', { identity, password: 'wrong-password-1' })).status).toBe(400);
   expect((await post('/api/collections/users/auth-with-password', { identity, password: 'seed-test-password-1' })).status).toBe(200);
+});
+
+const read = async (id: string) => (await fetch(`${PB}/api/collections/users/records/${id}`, { headers: { Authorization: await superuserToken() } })).json();
+
+it('a crew member cannot set their own muted or mutes', async () => {
+  const { token, id } = await loginToken(name('Rider'));
+  const resource = `/api/collections/users/records/${id}`;
+  for (const body of [{ muted: false }, { mutes: [] }]) {
+    // A failed update rule answers 404, as for another member's row.
+    expect([400, 403, 404]).toContain((await patch(resource, body, token)).status);
+  }
+  const row = await read(id);
+  expect(row.muted).toBe(false);
+  expect(row.mutes ?? []).toEqual([]);
+});
+
+it('a stale self-save never unmutes', async () => {
+  const { token, id } = await loginToken(name('Rider'));
+  const resource = `/api/collections/users/records/${id}`;
+  const mutes = [{ at: '2026-11-29T20:00:00.000Z', created: '2026-11-29 20:00:00.000Z' }];
+  expect((await patch(resource, { muted: true, mutes }, await superuserToken())).status).toBe(200);
+  expect((await patch(resource, { share_position: true }, token)).status).toBe(200);
+  const row = await read(id);
+  expect(row.muted).toBe(true);
+  expect(row.mutes).toHaveLength(1);
 });
