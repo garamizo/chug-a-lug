@@ -210,7 +210,9 @@ In order, by Claude at the end of the work, each step checked before the next:
 
 1. `just backup` (production).
 2. Merge to `main`, `just up` (production, clock off).
-3. `just staging-up`, then `just staging-from-prod`: staging now holds today's content.
+3. Add `STAGING_INTERNAL_SECRET` and `STAGING_PB_ADMIN_PASSWORD` (fresh random values) to the main
+   checkout's `.env`, then `just staging-up` and `just staging-from-prod`: staging now holds today's
+   content.
 4. The user adds the two Cloudflare hostnames; check `https://staging.chugalug.app` loads and signs in.
 5. Check the Conductor can get mail: request a password reset for the Conductor on staging and confirm
    it arrives (the production wipe relies on the same SMTP settings).
