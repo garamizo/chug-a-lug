@@ -22,13 +22,13 @@ async function fixture(mode?: string) {
 it('up starts the real stack only', async () => {
   const f = await fixture();
   await f.run();
-  expect(await f.calls()).toBe('compose -f compose.yml up -d --build\n');
+  expect(await f.calls()).toBe('network inspect chugalug-edge\ncompose -f compose.yml up -d --build\n');
 });
 it('up ignores a leftover REHEARSAL setting and never touches data/rehearsal', async () => {
   const f = await fixture('1');
   await mkdir(join(f.root, 'data/rehearsal/pb_data'), { recursive: true });
   await writeFile(join(f.root, 'data/rehearsal/pb_data/keep'), 'x');
   await f.run();
-  expect(await f.calls()).toBe('compose -f compose.yml up -d --build\n');
+  expect(await f.calls()).toBe('network inspect chugalug-edge\ncompose -f compose.yml up -d --build\n');
   expect(await readFile(join(f.root, 'data/rehearsal/pb_data/keep'), 'utf8')).toBe('x');
 });
