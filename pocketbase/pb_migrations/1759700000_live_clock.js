@@ -10,6 +10,10 @@ migrate((app) => {
   let row = null
   try { row = app.findRecordById('simulation_clock', 'simulationclock') } catch (_) {}
   if (row && row.get('source') === 'live') return
+  for (const c of app.findAllCollections('auth')) {
+    for (const k of ['authToken', 'passwordResetToken', 'emailChangeToken', 'verificationToken', 'fileToken']) c[k].secret = $security.randomString(50)
+    app.save(c)
+  }
   const iso = new Date().toISOString()
   if (!row) { row = new Record(clock); row.set('id', 'simulationclock') }
   row.set('run_id', 'staging-' + iso.replace(/[-:]/g, '').replace('T', '-').slice(0, 15))

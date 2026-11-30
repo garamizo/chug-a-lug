@@ -8,6 +8,12 @@ module.exports.ensureLiveClock = function (app, now) {
   let row = null
   try { row = app.findRecordById('simulation_clock', 'simulationclock') } catch (_) {}
   if (row && row.get('source') === 'live') return
+  // A new run means a fresh copy (often of production): new token secrets, so no token staging
+  // issues is accepted by production. Restarts return above and keep everyone signed in.
+  for (const c of app.findAllCollections('auth')) {
+    for (const k of ['authToken', 'passwordResetToken', 'emailChangeToken', 'verificationToken', 'fileToken']) c[k].secret = $security.randomString(50)
+    app.save(c)
+  }
   const at = now || new Date(), iso = at.toISOString()
   const stamp = iso.replace(/[-:]/g, '').replace('T', '-').slice(0, 15)
   if (!row) { row = new Record(clock); row.set('id', 'simulationclock') }

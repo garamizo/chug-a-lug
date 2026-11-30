@@ -171,7 +171,9 @@ day special stays.
   `chugalug-edge` joins `cloudflared` (production) with staging's two services, which carry the aliases
   `staging-web` and `staging-pocketbase`. Production's `web`/`pocketbase` stay off that network.
   **Isolation boundary:** staging holds no credential production accepts except people's own passwords,
-  which are copies of the same people's production passwords. It can reach production's public URLs
+  which are copies of the same people's production passwords. A new run (the clock row written on a
+  fresh or copied database) rotates every auth collection's token secrets, so no token staging issues
+  verifies on production, nor the reverse. It can reach production's public URLs
   like any browser, and nothing more. Both start scripts create the network if missing. The tunnel is
   dashboard-managed (`cloudflared` runs with `TUNNEL_TOKEN`; no local ingress file) and the docs show no
   Cloudflare Access in front of the app. Two public hostnames are added (cut-over step 4; dashboard steps in `docs/OPERATIONS.md` as the fallback):
