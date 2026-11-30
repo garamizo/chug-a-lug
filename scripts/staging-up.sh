@@ -8,9 +8,8 @@ for v in STAGING_INTERNAL_SECRET STAGING_PB_ADMIN_PASSWORD; do
 done
 [ "$STAGING_INTERNAL_SECRET" != "${INTERNAL_SECRET:-}" ] || { echo "STAGING_INTERNAL_SECRET must differ from INTERNAL_SECRET" >&2; exit 1; }
 [ "$STAGING_PB_ADMIN_PASSWORD" != "${PB_ADMIN_PASSWORD:-}" ] || { echo "STAGING_PB_ADMIN_PASSWORD must differ from PB_ADMIN_PASSWORD" >&2; exit 1; }
-# Staging data never lives in production's directory, so a CHUG_DATA meant for production is ignored.
-CHUG_DATA="$HOME/.chug-a-lug-staging"
-mkdir -p "$CHUG_DATA"/pb_data "$CHUG_DATA"/gtfs "$CHUG_DATA"/places "$CHUG_DATA"/recordings
-export CHUG_DATA
+# Staging data never lives in production's directory (compose.staging.yml ignores CHUG_DATA too).
+D="$HOME/.chug-a-lug-staging"
+mkdir -p "$D"/pb_data "$D"/gtfs "$D"/places "$D"/recordings
 docker network inspect chugalug-edge >/dev/null 2>&1 || docker network create chugalug-edge >/dev/null
 docker compose -p chug-a-lug-staging -f compose.staging.yml up -d --build

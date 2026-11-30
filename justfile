@@ -41,7 +41,7 @@ staging-logs SERVICE="":
     docker compose -p chug-a-lug-staging -f compose.staging.yml logs -f {{SERVICE}}
 
 staging-backup:
-    PB_URL=http://127.0.0.1:8190 CHUG_DATA=$HOME/.chug-a-lug-staging PB_ADMIN_PASSWORD=$STAGING_PB_ADMIN_PASSWORD python3 scripts/backup.py
+    PB_URL=http://127.0.0.1:8190 CHUG_DATA=$HOME/.chug-a-lug-staging BACKUP_DIR=$HOME/.chug-a-lug-staging/backups PB_ADMIN_PASSWORD=$STAGING_PB_ADMIN_PASSWORD python3 scripts/backup.py
 
 # Replan every route from today on (after a deploy that changes how legs are planned). Re-run it to retry.
 recompute-all:

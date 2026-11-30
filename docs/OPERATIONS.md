@@ -461,7 +461,7 @@ A second stack beside production: Compose project `chug-a-lug-staging` (`compose
 (`CLOCK=1`). Production's one `cloudflared` carries it over the external Docker network `chugalug-edge`
 (both start scripts create it if missing); staging is reachable only while production's `cloudflared` runs.
 
-- `just staging-up`, `just staging-down`, `just staging-logs [SERVICE]`, `just staging-backup`.
+- `just staging-up`, `just staging-down`, `just staging-logs [SERVICE]` (services are `staging-web` and `staging-pocketbase`: never name them `web`/`pocketbase`, or production's `cloudflared` could resolve them on `chugalug-edge`), `just staging-backup`.
 - Secrets: add `STAGING_INTERNAL_SECRET` and `STAGING_PB_ADMIN_PASSWORD` (fresh random values, different
   from production's `INTERNAL_SECRET` / `PB_ADMIN_PASSWORD`) to `.env`; `staging-up.sh` refuses to start
   without them. Staging services have no `env_file`: only the allowlist in `compose.staging.yml` reaches

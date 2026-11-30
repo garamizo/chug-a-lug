@@ -1,6 +1,9 @@
 # Staging beside production: project chug-a-lug-staging, data in ~/.chug-a-lug-staging (scripts/staging-up.sh).
 # NO env_file on purpose: an explicit allowlist, so CLOUDFLARE_TUNNEL_TOKEN and any key production adds to
 # .env later never reach staging. Values come from the shell/.env by interpolation only.
+# Service names are the edge aliases (Compose aliases every service by name on every network it joins), so
+# they must never be `web`/`pocketbase`: production's cloudflared sits on chugalug-edge too.
+# Data paths ignore CHUG_DATA on purpose: it may be production's.
 # Production's cloudflared reaches these two services over the external network chugalug-edge.
 x-shared-env: &shared-env
   SIM: "0"
@@ -10,13 +13,13 @@ x-shared-env: &shared-env
   PB_ADMIN_PASSWORD: ${STAGING_PB_ADMIN_PASSWORD:?Set STAGING_PB_ADMIN_PASSWORD in .env}
 
 services:
-  pocketbase:
+  staging-pocketbase:
     build: ./pocketbase
     restart: unless-stopped
     user: "1000:1000"
     environment:
       <<: *shared-env
-      WEB_INTERNAL_URL: http://web:3000
+      WEB_INTERNAL_URL: http://staging-web:3000
       APP_URL: https://staging.chugalug.app
       CONDUCTOR_EMAIL: ${CONDUCTOR_EMAIL:-}
       MAIL_FROM: ${MAIL_FROM:-}
@@ -33,17 +36,14 @@ services:
         /pb/pocketbase superuser upsert "$$PB_ADMIN_EMAIL" "$$PB_ADMIN_PASSWORD" --dir=/pb/pb_data --migrationsDir=/pb/pb_migrations >/dev/null
         exec /pb/pocketbase serve --http=0.0.0.0:8090 --dir=/pb/pb_data --hooksDir=/pb/pb_hooks --migrationsDir=/pb/pb_migrations
     volumes:
-      - ${CHUG_DATA:-${HOME}/.chug-a-lug-staging}/pb_data:/pb/pb_data
+      - ${HOME}/.chug-a-lug-staging/pb_data:/pb/pb_data
       - ./pocketbase/pb_hooks:/pb/pb_hooks:ro
       - ./pocketbase/pb_migrations:/pb/pb_migrations:ro
     ports:
       - "127.0.0.1:8190:8090"
-    networks:
-      default:
-      chugalug-edge:
-        aliases: [staging-pocketbase]
+    networks: [default, chugalug-edge]  # the service name is the edge alias
 
-  web:
+  staging-web:
     build:
       context: ./web
       args:
@@ -57,7 +57,7 @@ services:
       ORIGIN: https://staging.chugalug.app
       PUBLIC_PB_URL: https://pb-staging.chugalug.app
       APP_URL: https://staging.chugalug.app
-      PB_URL: http://pocketbase:8090
+      PB_URL: http://staging-pocketbase:8090
       DATA_DIR: /data
       GOOGLE_PLACES_KEY: ${GOOGLE_PLACES_KEY:-}
       METRA_API_TOKEN: ${METRA_API_TOKEN:-}
@@ -66,18 +66,15 @@ services:
       GTFS_PUBLISHED_URL: ${GTFS_PUBLISHED_URL:-}
       OVERPASS_URL: ${OVERPASS_URL:-}
     volumes:
-      - ${CHUG_DATA:-${HOME}/.chug-a-lug-staging}/gtfs:/data/gtfs
-      - ${CHUG_DATA:-${HOME}/.chug-a-lug-staging}/places:/data/places
-      - ${CHUG_DATA:-${HOME}/.chug-a-lug-staging}/recordings:/data/recordings
+      - ${HOME}/.chug-a-lug-staging/gtfs:/data/gtfs
+      - ${HOME}/.chug-a-lug-staging/places:/data/places
+      - ${HOME}/.chug-a-lug-staging/recordings:/data/recordings
     depends_on:
-      pocketbase:
+      staging-pocketbase:
         condition: service_healthy
     ports:
       - "127.0.0.1:3100:3000"
-    networks:
-      default:
-      chugalug-edge:
-        aliases: [staging-web]
+    networks: [default, chugalug-edge]
 
 networks:
   chugalug-edge:
