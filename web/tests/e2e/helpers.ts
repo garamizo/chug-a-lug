@@ -12,7 +12,8 @@ function exactly(text: string): RegExp {
 }
 
 const ADMIN = process.env.ADMIN_PASSWORD ?? 'admin-test-password';
-const BASE = 'http://127.0.0.1:15173';
+// The web server's own URL, set per mode by browser-config.ts.
+const BASE = process.env.WEB_INTERNAL_URL ?? 'http://127.0.0.1:15173';
 const COOKIE = process.env.PUBLIC_SIM === '1' ? 'pb_auth_rehearsal' : 'pb_auth';
 
 /** Sets a user's role as superuser, the admin UI's path: no access-log row, no Conductor check. */
