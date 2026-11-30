@@ -24,13 +24,14 @@ const interrupt = () => stopAll('SIGINT'), terminate = () => stopAll('SIGTERM');
 process.on('SIGINT', interrupt);
 process.on('SIGTERM', terminate);
 
-// Separate disposable databases prove normal-mode isolation and simulation event hooks. The two
-// passes run at once: the SIM pass's two files use no mail, no boarding and no truncation.
-async function pass(sim, port) {
+// Separate disposable databases prove normal-mode isolation, simulation event hooks and the staging
+// clock. The three passes run at once: the SIM pass's two files use no mail, no boarding and no truncation.
+async function pass(kind, port) {
+  const sim = kind === 'sim', clock = kind === 'clock';
   const env = {
-    ...process.env, SIM: sim ? '1' : '0', SIM_RUN_ID: sim ? 'hook-fixture' : '',
+    ...process.env, SIM: sim ? '1' : '0', CLOCK: clock ? '1' : '0', SIM_RUN_ID: sim ? 'hook-fixture' : '',
     // The SIM pass's recompute hook must not reach recompute.test's listener on 18095: port 9 refuses at once.
-    WEB_INTERNAL_URL: sim ? 'http://127.0.0.1:9' : 'http://127.0.0.1:18095', INTERNAL_SECRET: 'hooks-test-secret'
+    WEB_INTERNAL_URL: sim || clock ? 'http://127.0.0.1:9' : 'http://127.0.0.1:18095', INTERNAL_SECRET: 'hooks-test-secret'
   };
   // Refuse to connect tests to any pre-existing server.
   const probe = createServer();
@@ -55,7 +56,10 @@ async function pass(sim, port) {
     }
     if (!healthy) throw new Error(`Test PocketBase on ${port} did not become healthy`);
     if (aborted) throw new Error(`Pass on ${port} stopped before its tests ran`);
-    test = spawn('npm', sim ? ['exec', '--', 'vitest', 'run', 'tests/hooks/simulationEvents.test.ts', 'tests/hooks/rehearsalLogin.test.ts'] : ['run', 'test:hooks'], {
+    const args = sim ? ['exec', '--', 'vitest', 'run', 'tests/hooks/simulationEvents.test.ts', 'tests/hooks/rehearsalLogin.test.ts']
+      : clock ? ['exec', '--', 'vitest', 'run', 'tests/hooks/stagingClock.test.ts']
+      : ['run', 'test:hooks', '--', '--exclude', 'tests/hooks/stagingClock.test.ts'];
+    test = spawn('npm', args, {
       cwd: 'web', stdio: 'inherit', detached: true, env: {
         ...env, PB_URL: `http://127.0.0.1:${port}`, PB_ADMIN_EMAIL: 'tests@chugalug.invalid',
         PB_ADMIN_PASSWORD: 'local-test-password-only', CREW_PASSWORD: 'crew-test-password', ADMIN_PASSWORD: 'admin-test-password',
@@ -74,7 +78,7 @@ try {
   // Either pass failing (to start, or its tests) stops the other at once: the run has failed anyway.
   const failFast = (p) => p.then((code) => { if (code !== 0) stopAll('SIGTERM'); return code; },
     (error) => { stopAll('SIGTERM'); throw error; });
-  const results = await Promise.allSettled([failFast(pass(false, 18090)), failFast(pass(true, 18091))]);
+  const results = await Promise.allSettled([failFast(pass('normal', 18090)), failFast(pass('sim', 18091)), failFast(pass('clock', 18092))]);
   // One pass failing to start must not leave the other running: report it, then stop everything.
   for (const r of results) if (r.status === 'rejected') console.error(r.reason);
   process.exitCode = results.every((r) => r.status === 'fulfilled' && r.value === 0) ? 0 : 1;

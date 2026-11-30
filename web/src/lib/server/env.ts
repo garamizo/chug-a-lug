@@ -5,6 +5,9 @@ import { dataHome } from './dataHome';
 export const serverEnv = {
   get simEnabled() { return env.SIM === '1'; },
   get simRunId() { return env.SIM_RUN_ID || ''; },
+  get clockEnabled() { return env.SIM === '1' || env.CLOCK === '1'; },
+  // Under CLOCK=1 alone the clock row is the run identity: null accepts whatever run id it carries.
+  get clockRunId() { return env.SIM === '1' ? (env.SIM_RUN_ID || '') : null; },
   get simRecordingsDir() { return env.SIM_RECORDINGS_DIR || ''; },
   get pbUrl() { return env.PB_URL || 'http://127.0.0.1:8090'; },
   get pbAdminEmail() { return env.PB_ADMIN_EMAIL || ''; },

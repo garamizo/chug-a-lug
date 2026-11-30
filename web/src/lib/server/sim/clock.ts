@@ -7,8 +7,8 @@ const utc = (value: unknown) => typeof value === 'string' ? value.replace(' ', '
 
 // Lazy storage access: normal mode never authenticates or reads a simulation record.
 export const simulationClock = createClockService({
-  enabled: () => serverEnv.simEnabled,
-  runId: () => serverEnv.simRunId,
+  enabled: () => serverEnv.clockEnabled,
+  runId: () => serverEnv.clockRunId,
   async read() {
     const pb = await adminPb();
     const row = await pb.collection('simulation_clock').getOne(CLOCK_RECORD_ID);

@@ -197,7 +197,7 @@ it('crew access can be rolled back and applied again', async () => {
     const run = (...args: string[]) => execFileSync(resolve('../pocketbase/pocketbase'), ['migrate', ...args, '--dir', join(dir, 'data'),
       '--migrationsDir', migrations, '--hooksDir', hooks], { encoding: 'utf8', timeout: 15000, input: 'y\n', stdio: 'pipe', env: { ...process.env, CONDUCTOR_EMAIL: 'conductor@test.invalid' } });
     run('up');
-    const down = run('down', '9');
+    const down = run('down', '10');
     expect(down).toContain('Reverted 1759600000_mute');
     expect(down).toContain('Reverted 1759100001_retire_boarding');
     expect(down).toContain('Reverted 1759100000_join_link');
@@ -232,7 +232,7 @@ it('password sign-in applies its settings, rolls back keeping history, and appli
     const run = (...args: string[]) => execFileSync(resolve('../pocketbase/pocketbase'), ['migrate', ...args, '--dir', join(dir, 'data'),
       '--migrationsDir', migrations, '--hooksDir', hooks], { encoding: 'utf8', timeout: 15000, input: 'y\n', stdio: 'pipe', env: { ...process.env, CONDUCTOR_EMAIL: 'conductor@test.invalid' } });
     expect(run('up')).toContain('1759000001_check_up');
-    const down = run('down', '9');
+    const down = run('down', '10');
     expect(down).toContain('Reverted 1759600000_mute');
     expect(down).toContain('Reverted 1759000000_password_sign_in');
     // An older, unapplied file runs first on the next `up`, so it sees the rolled-back state.
@@ -289,7 +289,7 @@ it('join link adds its collections and rolls back', async () => {
     const run = (...args: string[]) => execFileSync(resolve('../pocketbase/pocketbase'), ['migrate', ...args, '--dir', join(dir, 'data'),
       '--migrationsDir', migrations, '--hooksDir', hooks], { encoding: 'utf8', timeout: 15000, input: 'y\n', stdio: 'pipe', env: { ...process.env, CONDUCTOR_EMAIL: 'conductor@test.invalid' } });
     expect(run('up')).toContain('1759100000_zcheck_up');
-    const down = run('down', '8');
+    const down = run('down', '9');
     expect(down).toContain('Reverted 1759600000_mute');
     expect(down).toContain('Reverted 1759100001_retire_boarding');
     expect(down).toContain('Reverted 1759100000_zcheck_up');
@@ -369,7 +369,7 @@ it('retire boarding drops the queue and survives a log row pointing at a request
     const run = (...args: string[]) => execFileSync(resolve('../pocketbase/pocketbase'), ['migrate', ...args, '--dir', join(dir, 'data'),
       '--migrationsDir', migrations, '--hooksDir', hooks], { encoding: 'utf8', timeout: 15000, input: 'y\n', stdio: 'pipe', env: { ...process.env, CONDUCTOR_EMAIL: 'conductor@test.invalid' } });
     expect(run('up')).toContain('1759100001_zcheck_retire');
-    const down = run('down', '7');
+    const down = run('down', '8');
     expect(down).toContain('Reverted 1759600000_mute');
     expect(down).toContain('Reverted 1759100001_zcheck_retire');
     expect(down).toContain('Reverted 1759100001_retire_boarding');
@@ -476,7 +476,7 @@ it('photo Tab pairs a drink with its photo and rolls back', async () => {
     const run = (...args: string[]) => execFileSync(resolve('../pocketbase/pocketbase'), ['migrate', ...args, '--dir', join(dir, 'data'),
       '--migrationsDir', migrations, '--hooksDir', hooks], { encoding: 'utf8', timeout: 15000, input: 'y\n', stdio: 'pipe', env: { ...process.env, CONDUCTOR_EMAIL: 'conductor@test.invalid' } });
     expect(run('up')).toContain('1759300000_zcheck_up');
-    const down = run('down', '5');
+    const down = run('down', '6');
     expect(down).toContain('Reverted 1759600000_mute');
     expect(down).toContain('Reverted 1759300000_zcheck_up');
     expect(down).toContain('Reverted 1759300000_photo_tab');
@@ -522,7 +522,7 @@ it('Cheers gain event time, backfilled from created, and roll back', async () =>
     const run = (...args: string[]) => execFileSync(resolve('../pocketbase/pocketbase'), ['migrate', ...args, '--dir', join(dir, 'data'),
       '--migrationsDir', migrations, '--hooksDir', hooks], { encoding: 'utf8', timeout: 15000, input: 'y\n', stdio: 'pipe', env: { ...process.env, CONDUCTOR_EMAIL: 'conductor@test.invalid' } });
     expect(run('up')).toContain('1759400000_zcheck_up');
-    const down = run('down', '4');
+    const down = run('down', '5');
     expect(down).toContain('Reverted 1759600000_mute');
     expect(down).toContain('Reverted 1759400000_zcheck_up');
     expect(down).toContain('Reverted 1759400000_reaction_time');
@@ -786,7 +786,7 @@ it('mute adds users.muted and users.mutes, closes them to self-updates, and roll
     const up = run('up');
     expect(up).toContain('1759600000_mute');
     expect(up).toContain('1759600001_zcheck_mute');
-    const down = run('down', '2');
+    const down = run('down', '3');
     expect(down).toContain('Reverted 1759600000_mute');
     expect(down).not.toContain('Reverted 1759500000');
     // Unapplied and older than mute, so the next `up` runs it first, on the rolled-back schema.

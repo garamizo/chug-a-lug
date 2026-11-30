@@ -1,0 +1,20 @@
+// Staging (CLOCK=1, not SIM=1): the clock row is the run identity. Written when missing or not live.
+// The migration 1759700000_live_clock.js carries an inline copy (migrations run with an empty hooks directory).
+module.exports.ensureLiveClock = function (app, now) {
+  if ($os.getenv('CLOCK') !== '1' || $os.getenv('SIM') === '1') return
+  let clock
+  try { clock = app.findCollectionByNameOrId('simulation_clock') } catch (_) { return }
+  if (!clock.fields.getByName('source').values.includes('live')) return
+  let row = null
+  try { row = app.findRecordById('simulation_clock', 'simulationclock') } catch (_) {}
+  if (row && row.get('source') === 'live') return
+  const at = now || new Date(), iso = at.toISOString()
+  const stamp = iso.replace(/[-:]/g, '').replace('T', '-').slice(0, 15)
+  if (!row) { row = new Record(clock); row.set('id', 'simulationclock') }
+  row.set('run_id', 'staging-' + stamp)
+  row.set('source', 'live'); row.set('revision', 1); row.set('rate', 1); row.set('resume_rate', 1)
+  row.set('epoch_start', iso); row.set('wall_start', iso); row.set('service_date', iso.slice(0, 10))
+  row.set('recording_id', '')
+  row.set('window_start', '2020-01-01T00:00:00.000Z'); row.set('window_end', '2100-01-01T00:00:00.000Z')
+  app.save(row)
+}

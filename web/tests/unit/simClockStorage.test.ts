@@ -33,3 +33,13 @@ it.each(['', '0', 'true'])('SIM=%s is disabled without database access', async (
   expect(await simulationClock.readContext()).toMatchObject({ enabled: false });
   expect(mocks.adminPb).not.toHaveBeenCalled();
 });
+it('CLOCK=1 alone takes the row as run identity, whatever its run id', async () => {
+  mocks.env.SIM = '0'; mocks.env.CLOCK = '1';
+  mocks.getOne.mockResolvedValue({ ...row, run_id: 'staging-20261130-120000', source: 'live', window_start: '2020-01-01 00:00:00.000Z', window_end: '2100-01-01 00:00:00.000Z' });
+  expect(await simulationClock.readContext()).toMatchObject({ enabled: true, source: 'live', runId: 'staging-20261130-120000' });
+  delete mocks.env.CLOCK;
+});
+it('SIM=1 still refuses a row from another run', async () => {
+  mocks.getOne.mockResolvedValue({ ...row, run_id: 'other-run' });
+  await expect(simulationClock.readContext()).rejects.toMatchObject({ status: 503 });
+});

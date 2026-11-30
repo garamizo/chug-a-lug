@@ -11,7 +11,7 @@ export class ClockServiceError extends Error {
 }
 export type ClockConfig = {
   enabled: () => boolean;
-  runId: () => string;
+  runId: () => string | null;
   read: () => Promise<unknown>;
   write: (state: ClockState) => Promise<void>;
   now?: () => Date;
@@ -30,7 +30,8 @@ export function createClockService(config: ClockConfig) {
   async function state(): Promise<ClockState> {
     try {
       const value = readClockState(await config.read());
-      if (value.runId !== config.runId()) throw new Error();
+      const runId = config.runId();
+      if (runId !== null && value.runId !== runId) throw new Error();
       return value;
     } catch { throw new ClockServiceError(503, 'simUnavailable'); }
   }

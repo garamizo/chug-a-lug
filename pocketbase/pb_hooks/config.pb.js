@@ -25,4 +25,5 @@ onBootstrap((e) => {
   try { users = $app.findCollectionByNameOrId('users') } catch (_) { return }
   if (!users.fields.getByName('role')) return
   require(`${__hooks}/crew.js`).ensureConductor($app, env('CONDUCTOR_EMAIL'))
+  require(`${__hooks}/stagingClock.js`).ensureLiveClock($app)
 })
