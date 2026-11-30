@@ -136,8 +136,10 @@ day special stays.
   its date and the days left (`daysUntil` in `home.ts`), or "That was <date>" after it. With no route,
   today's `no-active-route` stays. On the event day nothing changes.
 - **Stays:** `isEventDay` and everything that keys on it for the event day itself (the planner gate, the
-  event-day redirect to Live, chat and Tab day scoping, unread dots). Chat and the Tab keep working off
-  the event day, scoped to the server's today as now.
+  event-day redirect to Live, chat and Tab day scoping, unread dots). Chat keeps working off the event
+  day, scoped to the server's today as now. The Tab shows closed off the event day ("The Tab opens when
+  the crawl does"), as it does before and after the crawl: a drink is filed under the current stop,
+  and an idle day has none.
 - On staging, "the event day" is wherever the clock says: set the clock to 2026-12-26 to test Live.
 
 ## 5. The staging stack
