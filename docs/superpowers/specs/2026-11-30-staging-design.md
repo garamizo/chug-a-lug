@@ -53,9 +53,16 @@ runs the current route's timetable at today's time. The Conductor wants:
   (`ClientClock`), `pocketbase/pb_hooks/clock.js:5`.
 - Everything else `SIM=1` turns on stays keyed to `SIM`/`PUBLIC_SIM` only: `/api/crawl/login`
   (`login.pb.js`), the rehearsal login form and `pb_auth_rehearsal` cookie (`login/+page.svelte`,
-  `pb.ts`), `no-store` fetches (`api.ts`, `pb.ts`), skipping the Conductor demotion (`crew.js:107`), the
-  launcher seed path. Staging behaves like production in all of these.
-- The run id comes from `SIM_RUN_ID` as today; staging sets `SIM_RUN_ID=staging`.
+  `pb.ts`), skipping the Conductor demotion (`crew.js:107`), the launcher seed path. Staging behaves like
+  production in all of these.
+- `no-store` on every fetch (`api.ts:20`, `pb.ts:43`) follows the clock: `PUBLIC_SIM=1 || PUBLIC_CLOCK=1`.
+  Anchor and Bulletin list reads carry no clock revision, so a Workbox-cached list from before a seek
+  could otherwise come back on a slow connection (Codex 4).
+- **Run identity under `CLOCK=1`** (Codex 3): the clock row is the identity. The server service and
+  `clock.js` accept the row's `run_id` instead of comparing it with `SIM_RUN_ID` (that comparison stays
+  for `SIM=1`). Bootstrapping (section 2) writes `run_id = staging-<UTC timestamp>` only when it creates
+  the row, so every database replacement is a new run (clients drop their revision floor and route
+  mirrors, as they already do on a run change) and an ordinary restart is not.
 - `compose.yml` pins `CLOCK=0` and `PUBLIC_CLOCK=0` next to the existing `SIM=0` pins, so a stray `.env`
   value can never turn the clock on in production.
 
@@ -77,15 +84,18 @@ runs the current route's timetable at today's time. The Conductor wants:
 - **Trains** (`web/src/lib/server/metra/provider.ts`):
   - While following real time: exactly production's path (the remote GTFS via `liveStatic`, the live
     realtime poller, alerts).
-  - Otherwise: the timetable for `eventNow`'s Chicago date, built from the same live GTFS (not a `file:`
-    URL), with empty realtime feeds (as the `timetable` source does today), source reported as
-    `timetable`. The single-identity memo becomes per service date, so moving the clock to another day
-    works without a restart (keeping the last few dates is the builder's call).
-  - `/api/metra/next`'s default date is `eventNow`'s Chicago date for `live`.
+  - Otherwise: the same `liveStatic` schedule (a GTFS schedule already holds every date; `servicesOn`
+    picks a date's trips, and planning passes the itinerary's date to `computeLegs`), with empty realtime
+    feeds and no alerts (as the `timetable` source does today), source reported as `timetable`. No
+    per-date cache and no `file:` URL. Snapshot and default-query dates come from `eventNow`'s Chicago
+    date (`/api/metra/next` defaults to it for `live`).
+  - A seek to a date the downloaded GTFS does not cover shows no trains, exactly as production would on
+    such a date; the clock page warns when the set date is outside the feed's calendar.
 - **Bootstrapping.** When `CLOCK=1` and the clock row is missing or its `run_id` differs from
   `SIM_RUN_ID`, PocketBase start (the hooks' bootstrap, next to `ensureConductor` in `config.pb.js`)
-  writes the row: `source live`, following real time, `revision` one past any previous row. This is what
-  makes a freshly copied production database usable on staging.
+  writes the row: `source live`, following real time, `revision` 1, a new `run_id` (section 1). This is
+  what makes a freshly copied production database usable on staging. Under `CLOCK=1` the row is only
+  created when missing; a row left from `SIM=1` (a different source) is replaced the same way.
 
 Backward seeks are allowed on purpose: staging is for testing. Activity stamped at a later event time
 stays in the database; Live and the Tab show a day's activity by day bounds, so after a backward seek
@@ -117,11 +127,17 @@ day special stays.
   labels `practiceBadge` and `practiceHint`; the practice e2e (`e2e/practice.spec.ts`) and practice cases
   in other tests; the README glossary row and the "Practice days" sections in `docs/FEATURES.md` and
   `docs/OPERATIONS.md`; the "Practice is a day" trap in `CLAUDE.md` (rewritten for the staging clock).
+- **Off the event day the live day is idle** (Codex 6), on every screen, the day after the event
+  included: `liveDay.here` is null, so there is no compact departure banner in the app layout, no
+  Closing Time, no celebrations and reels, no Metra polling (`fetchNext`) and no alerts. The gate is
+  `isEventDay`, in `LiveDay` itself, so no screen can forget it. The layout's quiet/tab-bar rules that
+  read `practice` read `!isEventDay` instead, with today's off-day result.
 - **Live off the event day** (with a current route): a "See you <date>" screen with the route's title,
-  its date and the days left (`daysUntil` in `home.ts`), in place of the board. With no route, today's
-  `no-active-route` stays. On the event day nothing changes.
+  its date and the days left (`daysUntil` in `home.ts`), or "That was <date>" after it. With no route,
+  today's `no-active-route` stays. On the event day nothing changes.
 - **Stays:** `isEventDay` and everything that keys on it for the event day itself (the planner gate, the
-  event-day redirect to Live, the quiet/tab-bar rules, chat and Tab day scoping, unread dots).
+  event-day redirect to Live, chat and Tab day scoping, unread dots). Chat and the Tab keep working off
+  the event day, scoped to the server's today as now.
 - On staging, "the event day" is wherever the clock says: set the clock to 2026-12-26 to test Live.
 
 ## 5. The staging stack
@@ -133,17 +149,30 @@ day special stays.
   - Ports `127.0.0.1:8190` (PocketBase) and `127.0.0.1:3100` (web). Added to the port list in
     `CLAUDE.md`.
   - `ORIGIN=https://staging.chugalug.app`, `PUBLIC_PB_URL=https://pb-staging.chugalug.app`,
-    `CLOCK=1`, `PUBLIC_CLOCK=1`, `SIM=0`, `PUBLIC_SIM=0`, `SIM_RUN_ID=staging`; every other value
-    from the shared `.env` (Metra token, Places key, SMTP, `CONDUCTOR_EMAIL`, admin credentials,
-    `INTERNAL_SECRET`).
+    `CLOCK=1`, `PUBLIC_CLOCK=1`, `SIM=0`, `PUBLIC_SIM=0`.
+  - **Own credentials** (Codex 2): `INTERNAL_SECRET` and `PB_ADMIN_PASSWORD` come from
+    `STAGING_INTERNAL_SECRET` and `STAGING_PB_ADMIN_PASSWORD` in `.env`; `staging-up.sh` refuses to start
+    when either is missing or equal to production's. PocketBase upserts the superuser from env at every
+    start, so a copied production database gets staging's password at its first start. Every other value
+    comes from the shared `.env` (Metra token, Places key, SMTP, `CONDUCTOR_EMAIL`, `PB_ADMIN_EMAIL`).
   - Staging's Places budget counters live in its own `places/`, so the shared Google key can spend up to
     the cap twice. Accepted.
-  - Staging sends real email (join codes, password resets) through the same SMTP sender.
+  - `APP_URL=https://staging.chugalug.app`: `config.pb.js` re-applies it to PocketBase's `meta.appURL` at
+    every boot, so links in staging's password-reset mail point at staging even right after a copy of
+    production's database.
+  - Staging sends real email through the same SMTP sender. The only mail the app sends goes to the person
+    who asked for it (the join code in `join.js`, PocketBase's password reset), so staging never mails
+    crew who did not act on staging. No mail guard.
+  - A feature branch run on staging applies its migrations to staging's copy of production; that is the
+    point of staging. `staging-from-prod` returns it to production's state.
 - **Tunnel.** The existing tunnel and its one `cloudflared` carry staging. An external Docker network
   `chugalug-edge` joins `cloudflared` (production) with staging's two services, which carry the aliases
-  `staging-web` and `staging-pocketbase`. Production's `web`/`pocketbase` stay off that network, so
-  staging cannot reach production. Both start scripts create the network if missing. The user adds two
-  public hostnames in the Cloudflare dashboard (exact steps in `docs/OPERATIONS.md`):
+  `staging-web` and `staging-pocketbase`. Production's `web`/`pocketbase` stay off that network.
+  **Isolation boundary:** staging holds no credential production accepts except people's own passwords,
+  which are copies of the same people's production passwords. It can reach production's public URLs
+  like any browser, and nothing more. Both start scripts create the network if missing. The tunnel is
+  dashboard-managed (`cloudflared` runs with `TUNNEL_TOKEN`; no local ingress file) and the docs show no
+  Cloudflare Access in front of the app. The user adds two public hostnames in the Cloudflare dashboard (exact steps in `docs/OPERATIONS.md`):
   `staging.chugalug.app → http://staging-web:3000`, `pb-staging.chugalug.app →
   http://staging-pocketbase:8090`. Staging is reachable only while production's `cloudflared` runs.
 - **Recipes** (`justfile`):
@@ -160,12 +189,16 @@ day special stays.
 1. Back up staging (skipped, with a message, when staging has never run).
 2. Back up production with `scripts/backup.py` (a consistent PocketBase backup, never a copy of a live
    SQLite file).
-3. Stop staging's `web` and `pocketbase`.
-4. Replace `~/.chug-a-lug-staging/pb_data` with that snapshot's `pocketbase.zip`, and `gtfs/` and
-   `places/` with the snapshot's copies (the old ones are already in step 1's backup).
-5. Start staging. Bootstrapping (section 2) resets the clock to follow real time; `ensureConductor` keeps
-   the Conductor.
-6. Print both snapshot paths.
+3. Extract the snapshot's `pocketbase.zip` into a new directory beside staging's data and check it
+   (`data.db` present, the zip's own integrity test), before touching anything live.
+4. Stop staging's `web` and `pocketbase`. Rename the current `pb_data`, `gtfs`, `places` to
+   `*.previous` and the prepared copies into place (renames on one disk). Staging's `recordings/` is
+   left alone (`SIM=0` never reads it).
+5. Start staging and wait for PocketBase's health check and the web server to answer. Bootstrapping
+   (section 2) creates a new clock run following real time; `ensureConductor` keeps the Conductor.
+6. On success, delete the `*.previous` directories and print both snapshot paths. On any failure in
+   steps 4–5, stop staging, rename the `*.previous` directories back, start it again and exit non-zero
+   with the reason.
 
 It refuses to run if the staging and production data paths resolve to the same place or either lies
 inside the other or inside a checkout. Production is only read (through its backup API). The same people
@@ -179,16 +212,30 @@ In order, by Claude at the end of the work, each step checked before the next:
 2. Merge to `main`, `just up` (production, clock off).
 3. `just staging-up`, then `just staging-from-prod`: staging now holds today's content.
 4. The user adds the two Cloudflare hostnames; check `https://staging.chugalug.app` loads and signs in.
-5. Wipe production: stop production's `pocketbase` and `web`, move `~/.chug-a-lug/pb_data` and
-   `~/.chug-a-lug/places` into `~/.chug-a-lug/backups/wiped-<timestamp>/` (moved, not deleted), start
-   again. PocketBase starts on an empty database, runs every migration, upserts the superuser and the
+5. Check the Conductor can get mail: request a password reset for the Conductor on staging and confirm
+   it arrives (the production wipe relies on the same SMTP settings).
+6. Wipe production: stop production's `pocketbase` and `web`, move `~/.chug-a-lug/pb_data` and
+   `~/.chug-a-lug/places` into `~/.chug-a-lug/backups/wiped-<timestamp>/` (moved, not deleted), copy
+   `places/budget.json` back (the Google spend counters survive the wipe), start again. PocketBase starts on an empty database, runs every migration, upserts the superuser and the
    Conductor. `gtfs/` (Metra's public timetable) and `recordings/` stay.
-6. The Conductor signs in on production through the password-reset email and makes a new join link.
+7. The Conductor signs in on production through the password-reset email and makes a new join link. If
+   mail fails, the PocketBase superuser sets the Conductor's password in the admin UI
+   (`http://127.0.0.1:8090/_/` from this machine).
+
+## Tests the plan must include
+
+- Unit: the `live` source transitions (seek either way, while running, `follow`), run identity under
+  `CLOCK=1`, provider selection (following vs moved), the idle live day off the event day.
+- Hooks: bootstrap creates the row once with a new run id and keeps it across restarts; hook timestamps
+  (`clock.js eventNow`) follow the moved clock under `CLOCK=1, SIM=0`; `/api/crawl/login` stays 404.
+- One integrated e2e project with `CLOCK=1, SIM=0` and normal sign-in (Codex 7): rehearsal login refused,
+  only the Conductor can move the clock, a cross-day seek makes Live show the event day, `follow` returns
+  to real time, an open page survives a run change.
+- E2E: the "See you" screen and the idle layout off the event day, the day after included.
+- The replacement script (Python, `scripts/`): path refusals, a corrupt zip leaves staging untouched,
+  a failed start rolls back to `*.previous`.
 
 ## Left to the builder
 
-- How the provider caches per-date schedules, and how the clock page lays out its inputs.
-- Test shape: unit tests for the `live` transitions and provider selection, a hooks test for
-  bootstrapping, e2e for the "See you" screen; whether the e2e harness gets a `CLOCK=1` variant or the
-  clock page is covered by unit tests only.
+- How the clock page lays out its inputs.
 - Exact label wording, within the README glossary rules (the glossary gets a **Staging** row).
