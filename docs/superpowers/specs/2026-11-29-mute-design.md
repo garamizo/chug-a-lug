@@ -133,7 +133,11 @@ mute (loses data).
   `e.auth` is loaded from the database when the request starts. **A request already admitted when the
   mute commits may finish**: the window is milliseconds, the row's `at` is before the mute so the
   forfeit discounts it anyway, and the only visible effect is one more message or photo in chat.
-  Superusers are not affected. Deletes stay allowed.
+  For **chat messages and photos**, the rows spikes count, a save-time re-read of the author closes
+  that window too (added after plan review: under a paused rehearsal clock such a row would share the
+  mute's `at` and escape the forfeit). Superusers are not affected. Deletes stay allowed.
+- `ensureConductor` clears `muted` when it promotes or repairs the Conductor, so a muted rider made
+  Conductor through `CONDUCTOR_EMAIL` is never stuck muted.
 - The drink transaction in `live.pb.js` (`onRecordCreate` for media) already re-reads the owner's role
   inside the transaction; it also refuses a fresh owner who is muted, since that re-read is already there.
 - **Planner writes are blocked too** (user's decision, 2026-11-29: "can't post anything" means
