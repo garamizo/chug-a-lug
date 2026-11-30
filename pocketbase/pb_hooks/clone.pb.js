@@ -6,6 +6,7 @@
 // next. Helpers live inside the callback: top-level consts are not visible in hook callbacks.
 
 routerAdd('POST', '/api/crawl/clone', (e) => {
+  if (require(`${__hooks}/crew.js`).isMuted(e.auth)) throw new BadRequestError('muted')
   const ID = /^[a-z0-9]{15}$/
   // What a stop means for planning. Legs are recomputed by the stop hook after commit; votes,
   // comments, crew photos and anything from the day itself stay with the original.

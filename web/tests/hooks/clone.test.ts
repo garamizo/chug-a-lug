@@ -151,3 +151,15 @@ describe('POST /api/crawl/clone', () => {
     expect(await list('stops', `itinerary="${id}"`, su)).toHaveLength(0);
   });
 });
+
+describe('a muted rider', () => {
+  it('cannot clone: refused before anything is written', async () => {
+    const muted = await loginToken('Clone Muted');
+    expect((await patch(`/api/collections/users/records/${muted.id}`, { muted: true }, await superuserToken())).status).toBe(200);
+    const id = newId();
+    const res = await clone(muted.token, { source: source.id, id, title: 'Copy of Loop Crawl' });
+    expect(res.status).toBe(400);
+    expect((await res.json()).message).toBe('Muted.');
+    expect((await get(`/api/collections/itineraries/records/${id}`, await superuserToken())).status).toBe(404);
+  });
+});

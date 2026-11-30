@@ -73,6 +73,7 @@ onRecordCreate((e) => {
       try { owner = tx.findRecordById('users', m.getString('user')) } catch (_) {}
       const role = owner ? require(`${__hooks}/crew.js`).roleOf(owner) : 'crew'
       if (role === 'trainspotter' || role === 'put_off') throw new BadRequestError(role)
+      if (owner && require(`${__hooks}/crew.js`).isMuted(owner)) throw new BadRequestError('muted')
       const drink = new Record(tx.findCollectionByNameOrId('drink_entries'))
       drink.set('id', m.id)
       drink.set('user', m.getString('user'))

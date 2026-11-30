@@ -73,6 +73,7 @@ exports.roleOf = function (record) {
 }
 
 exports.isPutOff = function (record) { return exports.roleOf(record) === 'put_off' }
+exports.isMuted = function (record) { return !!record && record.getBool('muted') }
 
 // The single Conductor path at serve time; the migration carries an identical copy (it must run
 // with an empty hooks directory). Idempotent: reuse by email, else mint under the first free name.
