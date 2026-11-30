@@ -1,6 +1,8 @@
 import io
+import os
 import tempfile
 import unittest
+from unittest import mock
 import zipfile
 from pathlib import Path
 
@@ -171,3 +173,29 @@ class FromProd(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Credentials(unittest.TestCase):
+    GOOD = {"PB_ADMIN_EMAIL": "a@x", "PB_ADMIN_PASSWORD": "prod-pw", "INTERNAL_SECRET": "prod-secret",
+            "STAGING_PB_ADMIN_PASSWORD": "staging-pw", "STAGING_INTERNAL_SECRET": "staging-secret"}
+
+    def refused(self, **changes):
+        env = {k: v for k, v in {**self.GOOD, **changes}.items() if v is not None}
+        with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(sfp, "from_prod") as from_prod, \
+                mock.patch.object(sfp, "run_backup") as backup, mock.patch.object(sfp.subprocess, "run") as run:
+            with self.assertRaises(RuntimeError) as caught:
+                sfp.main()
+        for touched in (from_prod, backup, run):
+            touched.assert_not_called()
+        return str(caught.exception)
+
+    def test_missing_or_shared_staging_credentials_refuse_before_anything(self):
+        self.assertIn("STAGING_INTERNAL_SECRET", self.refused(STAGING_INTERNAL_SECRET=None))
+        self.assertIn("STAGING_INTERNAL_SECRET", self.refused(STAGING_INTERNAL_SECRET=""))
+        self.assertIn("STAGING_PB_ADMIN_PASSWORD", self.refused(STAGING_PB_ADMIN_PASSWORD=None))
+        self.assertIn("must differ", self.refused(STAGING_INTERNAL_SECRET="prod-secret"))
+        self.assertIn("must differ", self.refused(STAGING_PB_ADMIN_PASSWORD="prod-pw"))
+        self.assertIn("PB_ADMIN_EMAIL", self.refused(PB_ADMIN_EMAIL=None))
+
+    def test_own_credentials_pass(self):
+        sfp.check_credentials(self.GOOD)

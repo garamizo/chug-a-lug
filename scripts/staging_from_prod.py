@@ -121,12 +121,21 @@ def _poll(timeout=90):
     return healthy
 
 
+def check_credentials(env):
+    """The same refusal as staging-up.sh: staging must not hold anything production accepts."""
+    for name in ("PB_ADMIN_EMAIL", "PB_ADMIN_PASSWORD", "STAGING_INTERNAL_SECRET", "STAGING_PB_ADMIN_PASSWORD"):
+        if not env.get(name):
+            raise RuntimeError(f"Set {name} in .env.")
+    for staging, prod in (("STAGING_INTERNAL_SECRET", "INTERNAL_SECRET"), ("STAGING_PB_ADMIN_PASSWORD", "PB_ADMIN_PASSWORD")):
+        if env[staging] == env.get(prod, ""):
+            raise RuntimeError(f"{staging} must differ from {prod}.")
+
+
 def main():
     os.umask(0o077)
-    email = os.environ.get("PB_ADMIN_EMAIL")
-    prod_password, staging_password = os.environ.get("PB_ADMIN_PASSWORD"), os.environ.get("STAGING_PB_ADMIN_PASSWORD")
-    if not (email and prod_password and staging_password):
-        raise RuntimeError("Set PB_ADMIN_EMAIL, PB_ADMIN_PASSWORD and STAGING_PB_ADMIN_PASSWORD in .env.")
+    check_credentials(os.environ)
+    email = os.environ["PB_ADMIN_EMAIL"]
+    prod_password, staging_password = os.environ["PB_ADMIN_PASSWORD"], os.environ["STAGING_PB_ADMIN_PASSWORD"]
     prod_home = Path(os.environ.get("CHUG_DATA") or Path.home() / ".chug-a-lug")
     staging_home = Path.home() / ".chug-a-lug-staging"  # never CHUG_DATA
     root = Path(__file__).resolve().parent.parent
@@ -139,7 +148,9 @@ def main():
         pass
 
     def compose(args):
-        if args[0] == "up":  # staging-up.sh makes the network; this path skips it
+        if args[0] == "up":  # staging-up.sh makes these; this path skips it
+            for name in ("pb_data", "gtfs", "places", "recordings", "backups"):  # else Docker makes them as root
+                (staging_home / name).mkdir(parents=True, exist_ok=True)
             if subprocess.run(["docker", "network", "inspect", "chugalug-edge"], capture_output=True).returncode:
                 subprocess.run(["docker", "network", "create", "chugalug-edge"], capture_output=True, check=True)
         subprocess.run(["docker", "compose", "-p", "chug-a-lug-staging", "-f", str(root / "compose.staging.yml"), *args],
