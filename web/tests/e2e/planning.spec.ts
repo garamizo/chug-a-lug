@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { clearRoutes, expectRaisedClose, login, openSheetFromScrolledPage, seedLockedCrawl, openHome } from './helpers';
+import { clearRoutes, expectRaisedClose, login, openSheetFromScrolledPage, seedDraftRoute, seedLockedCrawl, openHome } from './helpers';
 import { copy } from '../../src/lib/labels';
 
 // Titles are unique: a Playwright retry must not collide with its own first attempt's draft.
@@ -104,8 +104,9 @@ test('draft with real train times, layover change, card edits, votes, comments, 
   await expect(page.getByTestId('stop-row-3')).toHaveCount(0);
 
   // The departure is chosen by train: arrive 12:07, 2 min walk, so the 2:05 PM train is a 1 h 56 min layover.
-  await expect(page.getByTestId('dwell-0').locator('option')).toContainText(['1 h layover (current)', '2:05 PM · 1 h 56 min layover']);
-  await page.getByTestId('dwell-0').selectOption('116');
+  // The planner snaps to it on its own: it is the only train toward La Grange after 12:09.
+  await expect(page.getByTestId('dwell-0').locator('option')).toHaveText(['2:05 PM · 1 h 56 min layover']);
+  await expect(page.getByTestId('dwell-0')).toHaveValue('116');
   await expect(page.getByTestId('leg-0')).toContainText('2:05 PM');
   await expect(page.getByTestId('stop-row-0')).toContainText('Leave 2:03 PM');
 
@@ -186,6 +187,28 @@ test('draft with real train times, layover change, card edits, votes, comments, 
   await expect(page.getByTestId('station-dot-LAGRANGE')).toHaveCount(0);
   await expect(page.getByTestId('remove-0')).toHaveCount(0);
   await expect(page.getByTestId('dwell-0')).toHaveCount(0);
+});
+
+test('only the last card at a station picks the train', async ({ page }) => {
+  await login(page, 'E2E Skipper', ADMIN);
+  // Two bars at La Grange (30 min each, 5 min walks), then Naperville; no Board at.
+  const { itineraryId } = await seedDraftRoute({ ownerName: 'E2E Skipper', eventDate: '2026-12-26', startTime: '12:00', stops: [
+    { name: 'Grange Tap', station_id: 'LAGRANGE', station_name: 'La Grange Road', direction: 'out' },
+    { name: 'Grange Cellar', station_id: 'LAGRANGE', station_name: 'La Grange Road', direction: 'out' },
+    { name: 'Naperville Wine Bar', station_id: 'NAPERVILLE', station_name: 'Naperville', direction: 'back' }
+  ] });
+  await page.goto(`/plan/${itineraryId}/edit`);
+  const dwell = page.getByTestId('dwell-1');
+  await expect(dwell).toBeVisible();
+  await expect(page.getByTestId('dwell-0')).toHaveCount(0);
+  // The station's 60 min plus its walks snaps to BN1 at 12:55 PM (40 min of bars); BN3 at 1:55 PM is the other train.
+  await expect(dwell.locator('option')).toHaveText(['12:55 PM · 40 min layover', '1:55 PM · 1 h 40 min layover']);
+  await expect(dwell).toHaveValue('40');
+  await expect(page.getByTestId('stop-row-1')).toContainText('Arrive 12:00 PM');
+  await expect(page.getByTestId('stop-row-2')).toContainText('Arrive 1:25 PM');
+  await dwell.selectOption({ index: 1 });
+  await expect(page.getByTestId('stop-row-2')).toContainText('Arrive 2:25 PM');
+  await expect(dwell).toHaveValue('100');
 });
 
 test('a new route boards at Aurora and runs home to it', async ({ page }) => {

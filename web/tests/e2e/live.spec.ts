@@ -110,9 +110,7 @@ test('a Conductor-saved position change refreshes the board train immediately, n
     extraVenueAtFirstStation: true
   });
 
-  // Only the board's own query (feed.ts always asks with `limit=3`) is mocked here: the editor
-  // also renders StopRow, which asks the *real* backend for layover alternatives with `limit=6`,
-  // and must keep doing so untouched or the editor itself would fail to render.
+  // Only the board's own query (feed.ts always asks with `limit=3`) is mocked here.
   let calls = 0;
   await page.route('**/api/metra/next?**limit=3', (r) => {
     calls += 1;
@@ -140,13 +138,14 @@ test('a Conductor-saved position change refreshes the board train immediately, n
 
   // Move the crawl the way the app does: the editor's own controls, then Save — not a check-in
   // written straight to PocketBase behind the app's back. Setting the position is the Conductor's
-  // real action; shortening the first stop's layover is what makes that move land on the *clock*
+  // real action; shortening La Grange's layover (its two bars share one, picked on the second card:
+  // the 12:30 PM train, 15 min of bars) is what makes that move land on the *clock*
   // the board itself reads (the check-in's own timestamp is written by the server's real clock,
   // which this frozen page clock cannot reach, so `currentStop`'s correction path never fires in
   // this harness — the dwell change is what actually pulls the crawl's clock-picked position to
   // the second stop, deterministically, well before the 30 s poll would have).
   await page.getByTestId('set-here-1').click();
-  await page.getByTestId('dwell-0').selectOption('0');
+  await page.getByTestId('dwell-1').selectOption('15');
   await page.getByTestId('save-plan').click();
   await page.getByTestId('bulletin-skip').click();
   // Save's own goto() is a client-side navigation: the same liveDay instance (and its

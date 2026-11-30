@@ -22,7 +22,7 @@ test('Save waits until the Conductor says where the crew is, and while the stage
   const seeded = await openEditor(page, 'E2E Editor Conductor', ADMIN);
 
   // The editor says up front that this is a live route, before anything is touched.
-  await expect(page.getByTestId('live-route-warning')).toContainText('The Route');
+  await expect(page.getByTestId('live-route-warning')).toContainText('The Favorite Route');
   // The start time is fixed once the crew is riding it: no live control for it, even for the
   // Conductor (contrast the draft screen, which does show one).
   await expect(page.getByTestId('start-time')).toHaveCount(0);
@@ -153,10 +153,11 @@ test('edits made before adding a stop survive the trip to the venue picker', asy
 test('a stop opens in the sheet over the editor, and closing it keeps the staged change', async ({ page }) => {
   await openEditor(page, 'E2E Sheet Conductor', ADMIN);
   await page.getByTestId('set-here-0').click();
-  const dwell = page.getByTestId('dwell-0');
-  // A shorter layover than the seeded 1 h 30 min: a longer one misses the last train on.
-  await expect(dwell).toHaveValue('90');
-  const other = '60';
+  // La Grange's two bars share one layover, picked on the station's last card: the 2:30 PM train
+  // (2 h 15 min of bars). The other train is the earlier 12:30 PM.
+  const dwell = page.getByTestId('dwell-1');
+  await expect(dwell).toHaveValue('135');
+  const other = '15';
   await dwell.selectOption(other);
   await expect(page.getByTestId('save-plan')).toBeEnabled();
 
@@ -167,6 +168,29 @@ test('a stop opens in the sheet over the editor, and closing it keeps the staged
   await page.getByTestId('sheet-close').click();
   await expect(page.getByTestId('stop-sheet')).toBeHidden();
   await expect(page).toHaveURL(/\/edit$/);
-  await expect(page.getByTestId('dwell-0')).toHaveValue(other);
+  await expect(page.getByTestId('dwell-1')).toHaveValue(other);
   await expect(page.getByTestId('save-plan')).toBeEnabled();
+});
+
+test('staged reorder at a station keeps the station total and re-lists trains', async ({ page }) => {
+  await openEditor(page, 'E2E Reorder Conductor', ADMIN);
+  // The Whistle Stop (90 min) then The Second Round (45 min) at La Grange: 2 h 15 min, the 2:30 PM train.
+  await expect(page.getByTestId('dwell-1')).toHaveValue('135');
+  await expect(page.getByTestId('dwell-0')).toHaveCount(0);
+  await page.getByTestId('up-1').click();
+  // Swapped: the dropdown moves with "last at the station", the total and its train stay.
+  await expect(page.getByTestId('stop-row-0')).toContainText('The Second Round');
+  await expect(page.getByTestId('dwell-0')).toHaveCount(0);
+  await expect(page.getByTestId('dwell-1')).toHaveValue('135');
+  await expect(page.getByTestId('dwell-1').locator('option:checked')).toHaveText('2:30 PM · 2 h 15 min layover');
+  // Removing the last bar takes its 90 min with it: 45 min snaps to the 12:30 PM train (25 min).
+  page.once('dialog', (d) => d.accept());
+  await page.getByTestId('remove-1').click();
+  await expect(page.getByTestId('stop-row-2')).toHaveCount(0);
+  await expect(page.getByTestId('dwell-0')).toHaveValue('25');
+  await expect(page.getByTestId('dwell-0').locator('option:checked')).toHaveText('12:30 PM · 25 min layover');
+  // All staged: nothing reached the database without Save.
+  await page.reload();
+  await expect(page.getByTestId('stop-row-0')).toContainText('The Whistle Stop');
+  await expect(page.getByTestId('dwell-1')).toHaveValue('135');
 });

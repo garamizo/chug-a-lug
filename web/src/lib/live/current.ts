@@ -2,6 +2,7 @@
 // Conductor's check-in as the floor the clock moves on from. No GPS:
 // browsers cannot track location with the screen off, and a clock is something everyone can check.
 import type { Leg, Stop } from '$lib/types';
+import { stationGroups } from '$lib/dwell';
 
 export type CurrentSource = 'override' | 'clock' | 'before' | 'after';
 export type Current = {
@@ -54,10 +55,7 @@ export function crawlEnd(stops: Stop[], legs: Leg[], startAt: Date): CrawlEnd {
 export function closingFresh(stops: Stop[], legs: Leg[], anchor: { stopId: string; at: string } | null): boolean {
   const last = lastStop(stops);
   if (!anchor || !last) return true;
-  const sorted = [...stops].sort((a, b) => a.order - b.order);
-  let first = sorted.length - 1;
-  while (first > 0 && sorted[first - 1].station_id === last.station_id) first--;
-  const group = sorted.slice(first);
+  const group = stationGroups(stops).at(-1)!;
   const idx = group.findIndex((s) => s.id === anchor.stopId);
   const closing = closingLeg(stops, legs);
   if (idx < 0 || !closing) return true;

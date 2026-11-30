@@ -26,7 +26,7 @@
   import BulletinSheet from '$lib/components/BulletinSheet.svelte';
   import StopSheet from '$lib/components/StopSheet.svelte';
   import { openStop } from '$lib/nav';
-  import type { Leg, Line, Stop } from '$lib/types';
+  import type { DwellChoice, Leg, Line, Stop } from '$lib/types';
   import IconLink from '$lib/components/IconLink.svelte';
   import IconButton from '$lib/components/IconButton.svelte';
 
@@ -40,6 +40,9 @@
   let before = $state<PlanSnapshot | null>(null);
   let previewRevision = $state<number | undefined>();
   let previewLegs = $state<Leg[]>([]);
+  // The planner's trains out of each station, from the same preview (staged) or a draft-only one.
+  let previewChoices = $state<Record<string, DwellChoice[]>>({});
+  let draftChoices = $state<Record<string, DwellChoice[]>>({});
   // Wait for an in-flight preview, but treat a failed check as a warning: the server validates Save.
   let previewPending = $state(false);
   let previewFailed = $state(false);
@@ -177,7 +180,7 @@
   });
 
   $effect(() => {
-    draft = null; error = ''; saveError = ''; plan = null; before = null; previewLegs = [];
+    draft = null; error = ''; saveError = ''; plan = null; before = null; previewLegs = []; previewChoices = {}; draftChoices = {};
     renaming = null; renamedTitle = null; renameRefused = false; saveQueued = false;
     void load(draftFrom(data.early, data.id));
     // A staged edit must not be clobbered by the realtime reload, so on The Route only the first
@@ -196,6 +199,7 @@
     const revision = clientClock.revision;
     previewRevision = undefined;
     previewLegs = [];
+    previewChoices = {};
     if (!current || !draft) { previewPending = false; previewFailed = false; return; }
     let alive = true;
     let first = true;
@@ -204,13 +208,28 @@
       const id = ++request;
       previewPending = true;
       void previewPlan(current, data.id)
-        .then((result) => { if (!alive || id !== request) return; if (clientClock.enabled && (revision !== clientClock.revision || result.clockRevision !== revision)) throw new Error(copy.simClockConflict); previewLegs = result.legs; previewRevision = result.clockRevision; previewFailed = false; })
-        .catch(() => { if (!alive || id !== request) return; previewFailed = true; if (first) previewLegs = []; })
+        .then((result) => { if (!alive || id !== request) return; if (clientClock.enabled && (revision !== clientClock.revision || result.clockRevision !== revision)) throw new Error(copy.simClockConflict); previewLegs = result.legs; previewChoices = result.choices; previewRevision = result.clockRevision; previewFailed = false; })
+        .catch(() => { if (!alive || id !== request) return; previewFailed = true; if (first) { previewLegs = []; previewChoices = {}; } })
         .finally(() => { if (!alive || id !== request) return; previewPending = false; first = false; });
     };
     run();
     const timer = setInterval(run, 60_000);
     return () => { alive = false; clearInterval(timer); };
+  });
+
+  // A draft keeps rendering its own legs; it previews only for the trains each station can pick.
+  // Debounced, and only the newest answer lands.
+  let draftPreview = 0;
+  $effect(() => {
+    const d = draft;
+    const seq = ++draftPreview;
+    if (!d || live || !d.stops.length) { draftChoices = {}; return; }
+    const timer = setTimeout(() => {
+      previewPlan(stagePlan(d.stops, null), d.itinerary.id)
+        .then((r) => { if (seq === draftPreview) draftChoices = r.choices; })
+        .catch(() => { if (seq === draftPreview) draftChoices = {}; });
+    }, 300);
+    return () => clearTimeout(timer);
   });
 
   const blockers = $derived(plan && draft
@@ -401,6 +420,7 @@
       stops={live && plan ? plan.stops : draft.stops}
       photos={live && plan ? stopPhotos(draft.stops) : undefined}
       legs={live ? previewLegs : draft.legs}
+      choices={live ? previewChoices : draftChoices}
       {editable} {canManage} {selectTitle}
       actions={live ? stagedActions : withTrackedRename(recordActions(draft.itinerary.id, (m) => (error = m)))}
       onerror={(m) => (error = m)} onopenstop={openStop} />

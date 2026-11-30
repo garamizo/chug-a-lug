@@ -1,23 +1,38 @@
-// Layover choices for a stop card. With trains to pick from, each option is the layover that puts
-// the crawl on that train (departure minus arrival minus the walk to the station); otherwise plain
-// half-hour steps. The stop's current layover is always one of the options so the select never
-// shows something the database does not hold.
+// One layover per station: consecutive stops at one station share a total, and the last card at the
+// station picks it. With trains to pick from (the planner's choices), each option is the total that
+// lands the crawl on that train; otherwise plain half-hour steps. The group's current total is
+// always one of the options so the select never shows something the database does not hold.
+import type { DwellChoice } from '$lib/types';
 
 export type DwellOption = { value: number; depart?: Date; current?: boolean };
 
 export const GENERIC_DWELL = [0, 30, 60, 90, 120, 150, 180, 240];
+/** The schema's cap on one stop's `dwell_min` (`1758400000_planning.js`). */
+const MAX_DWELL = 600;
 
-export function dwellOptions(arrive: Date | null, walkMin: number, trips: { schedDepart: string }[], current: number): DwellOption[] {
-  const out: DwellOption[] = [];
-  if (arrive && trips.length) {
-    for (const t of trips) {
-      const depart = new Date(t.schedDepart);
-      const value = Math.max(0, Math.floor((depart.getTime() - arrive.getTime()) / 60_000) - walkMin);
-      if (!out.some((o) => o.value === value)) out.push({ value, depart });
-    }
-  } else {
-    for (const value of GENERIC_DWELL) out.push({ value });
+/** Stops in crawl order, cut into runs of consecutive stops at one station. */
+export function stationGroups<T extends { id: string; order: number; station_id: string }>(stops: T[]): T[][] {
+  const groups: T[][] = [];
+  for (const s of [...stops].sort((a, b) => a.order - b.order)) {
+    const g = groups.at(-1);
+    if (g && g[0].station_id === s.station_id) g.push(s); else groups.push([s]);
   }
+  return groups;
+}
+
+/** A group total spread evenly over its stops (floor, remainder on the last); only the changed ones. */
+export function spreadTotal(group: { id: string; dwell_min: number }[], total: number): { id: string; dwell_min: number }[] {
+  if (total < 0 || total > MAX_DWELL * group.length) throw new RangeError(`layover ${total} out of range`);
+  const share = Math.floor(total / group.length);
+  return group
+    .map((s, i) => ({ id: s.id, dwell_min: i === group.length - 1 ? total - share * (group.length - 1) : share }))
+    .filter((s, i) => s.dwell_min !== group[i].dwell_min);
+}
+
+export function dwellOptions(choices: DwellChoice[], groupSize: number, current: number): DwellOption[] {
+  const out: DwellOption[] = choices.length
+    ? choices.filter((c) => c.total <= MAX_DWELL * groupSize).map((c) => ({ value: c.total, depart: new Date(c.departAt) }))
+    : GENERIC_DWELL.map((value) => ({ value }));
   const hit = out.find((o) => o.value === current);
   if (hit) hit.current = true; else out.push({ value: current, current: true });
   return out.sort((a, b) => a.value - b.value);

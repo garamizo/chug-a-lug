@@ -5,7 +5,8 @@
   import { fmtDate, fmtTime, fmtWeekday, localToUtc, parseHm } from '$lib/time';
   import { PLANNER_ROUTE, placeStops, plannerStations, type Side } from '$lib/lineMap';
   import { routeFinish } from '$lib/routeStats';
-  import type { Itinerary, Leg, Line, Station, Stop, StopLike } from '$lib/types';
+  import type { DwellChoice, Itinerary, Leg, Line, Station, Stop, StopLike } from '$lib/types';
+  import { spreadTotal, stationGroups } from '$lib/dwell';
   import { stopPhoto } from '$lib/photo';
   import type { PlanActions } from '$lib/planActions';
   import LineMap from './LineMap.svelte';
@@ -13,8 +14,10 @@
   import LegRow from './LegRow.svelte';
   import { runHomeReason } from '$lib/runHome';
 
-  let { itinerary, stops, legs, editable, canManage, actions, onerror, onopenstop, photos, builder, current, belowHeader, selectTitle }: {
+  let { itinerary, stops, legs, editable, canManage, actions, onerror, onopenstop, photos, builder, current, belowHeader, selectTitle, choices = {} }: {
     itinerary: Itinerary; stops: StopLike[]; legs: Leg[]; editable: boolean; canManage: boolean; actions: PlanActions; onerror?: (message: string) => void;
+    /** The planner's trains out of each station's last stop, by stop id (from a preview). */
+    choices?: Record<string, DwellChoice[]>;
     /** Card photos by stop id, for staged stops that carry no place; otherwise read off each stop. */
     photos?: Record<string, string>;
     /** When set, stop links open the stop sheet in place of navigating to the planning page. */
@@ -52,6 +55,30 @@
     const a = arriveAt(i);
     return a ? new Date(a.getTime() + sorted[i].dwell_min * 60_000) : null;
   };
+
+  // One layover per station: each stop's run of consecutive stops at its station. The last card
+  // shows the group's arrival (its first venue's) and picks the group's total.
+  const groupOf = $derived(new Map(stationGroups(sorted).flatMap((g) => g.map((s) => [s.id, g] as const))));
+  const legOut = (i: number) => (i === sorted.length - 1 ? closing : legAfter(i));
+  const groupTotal = (g: StopLike[]) => g.reduce((m, s) => m + s.dwell_min, 0);
+  // The choice the planner picked is the one boarding at the leg's ready time plus the walk to the
+  // station. The run home is not snapped, so it always shows the stored total.
+  const selectedTotal = (i: number, g: StopLike[]): number => {
+    const out = legOut(i);
+    if (i === sorted.length - 1 || !out) return groupTotal(g);
+    const board = new Date(out.ready_at).getTime() + sorted[i].walk_min * 60_000;
+    return (choices[sorted[i].id] ?? []).find((c) => new Date(c.boardAt).getTime() === board)?.total ?? groupTotal(g);
+  };
+  // The read-only layover, from legs (never stored minutes): leaving minus arriving, minus the walks between venues.
+  const layover = (i: number, g: StopLike[]): number | null => {
+    const out = legOut(i), start = arriveAt(sorted.indexOf(g[0]));
+    if (!out || !start) return null;
+    const walks = g.slice(1).reduce((m, s, k) => m + g[k].walk_min + s.walk_min, 0);
+    return Math.max(0, Math.round((new Date(out.ready_at).getTime() - start.getTime()) / 60_000) - walks);
+  };
+  async function setGroup(g: StopLike[], total: number) {
+    for (const s of spreadTotal(g, total)) await actions.setDwell(s.id, s.dwell_min);
+  }
 
   // The planner line, top to bottom. null while loading; [] when the schedule could not be
   // fetched, in which case the stops are listed without the map.
@@ -144,17 +171,20 @@
 
 {#snippet card(i: number)}
   {@const stop = sorted[i]}
+  {@const group = groupOf.get(stop.id) ?? [stop]}
+  {@const inner = group.at(-1)?.id !== stop.id}
   {#if i === 0 && opening}
     <div class="opening" data-testid="opening-leg">
       <p class="meta">{copy.boardAt} {itinerary.start_station_name || itinerary.start_station} · {fmtTime(localToUtc(itinerary.event_date, parseHm(itinerary.start_time)))}</p>
       <LegRow leg={opening} index={-1} {names} />
     </div>
   {/if}
-  <StopRow {stop} photo={photos ? photos[stop.id] ?? null : stopPhoto(stop as Stop)} index={i} arriveAt={arriveAt(i)} leaveAt={leaveAt(i)} {editable} last={i === sorted.length - 1}
-    side={placement.side[i]} leg={legAfter(i)} legReason={legReason(i)} {names} nextStationId={sorted[i + 1]?.station_id} date={itinerary.event_date}
+  <StopRow {stop} photo={photos ? photos[stop.id] ?? null : stopPhoto(stop as Stop)} index={i} arriveAt={arriveAt(inner ? i : sorted.indexOf(group[0]))} leaveAt={leaveAt(i)} {editable} last={i === sorted.length - 1}
+    side={placement.side[i]} leg={legAfter(i)} legReason={legReason(i)} {names}
     canUp={sameStation(i, i - 1)} canDown={sameStation(i, i + 1)}
     href="/plan/{itinerary.id}/stops/{stop.id}" onopen={onopenstop}
-    onupdate={(patch) => { if (patch.dwell_min !== undefined) return actions.setDwell(stop.id, patch.dwell_min); }}
+    {inner} choices={inner ? [] : choices[stop.id] ?? []} groupSize={group.length}
+    selected={inner ? 0 : selectedTotal(i, group)} layover={inner ? null : layover(i, group)} ongroup={(total) => setGroup(group, total)}
     onmove={(dir) => actions.move(stop.id, dir)} onremove={() => actions.remove(stop.id)} />
   {#if i === sorted.length - 1 && closing}
     <div class="closing" data-testid="closing-leg">

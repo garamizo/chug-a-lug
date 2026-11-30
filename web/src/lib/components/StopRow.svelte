@@ -1,56 +1,43 @@
 <script lang="ts">
-  // One stop card on the line map: number, name, times, either the departure (which train to
-  // catch, on the last stop at a station) or a plain layover, and the train leg that leaves this
-  // stop. Order is fixed by the line; only stops at the same station can be swapped, with the
-  // small arrows in the corner next to the ×.
-  import { api } from '$lib/api';
+  // One stop card on the line map: number, name, times and the train leg that leaves this stop.
+  // Stops at one station share one layover: only the station's last card has the select (which
+  // train out, from the planner's choices) or, read-only, the layover line. Order is fixed by the
+  // line; only stops at the same station can be swapped, with the small arrows in the corner.
   import { copy } from '$lib/labels';
-  import { dwellOptions } from '$lib/dwell';
+  import { dwellOptions, type DwellOption } from '$lib/dwell';
   import { fmtDur, fmtTime } from '$lib/time';
-  import type { Leg, NextTrip, Stop, StopLike } from '$lib/types';
+  import type { DwellChoice, Leg, StopLike } from '$lib/types';
   import type { Side } from '$lib/lineMap';
   import LegRow from './LegRow.svelte';
   import IconButton from './IconButton.svelte';
 
-  let { stop, photo = null, index, arriveAt, leaveAt, editable, last, href, side = 'left', leg, legReason, names, nextStationId, date, canUp = false, canDown = false, onupdate, onmove, onremove, onopen }: {
+  let { stop, photo = null, index, arriveAt, leaveAt, editable, last, href, side = 'left', leg, legReason, names, canUp = false, canDown = false,
+    inner, choices, groupSize, selected, layover, ongroup, onmove, onremove, onopen }: {
     stop: StopLike; photo?: string | null; index: number; arriveAt: Date | null; leaveAt: Date | null; editable: boolean; last: boolean;
     href: string; side?: Side; leg: Leg | undefined; legReason?: string; names: Record<string, string>;
-    /** Where the crawl goes next, so the departure options are that day's trains toward it. */
-    nextStationId?: string; date: string;
     /** Whether the previous / next stop is at the same station (the only moves allowed). */
     canUp?: boolean; canDown?: boolean;
-    onupdate: (patch: Partial<Stop>) => void | Promise<void>; onmove?: (dir: -1 | 1) => void; onremove: () => void;
+    /** Not the station's last stop: no select and no layover line. */
+    inner: boolean;
+    /** The planner's trains out of the station (empty without a preview, walk-only, or feed down). */
+    choices: DwellChoice[]; groupSize: number;
+    /** The station total the select shows; picking another calls `ongroup` with it. */
+    selected: number; ongroup: (total: number) => void | Promise<void>;
+    /** The station's layover from the legs, for the read-only line; null when it cannot be told. */
+    layover: number | null;
+    onmove?: (dir: -1 | 1) => void; onremove: () => void;
     /** When set, tapping the name opens the stop sheet in place of the planning page link. */
     onopen?: (id: string) => void;
   } = $props();
 
   const kind = $derived(copy[`kind_${stop.kind ?? 'other'}`]);
-  // The last stop at a station picks the train out; earlier stops at the same station (and the
-  // crawl's last stop) just pick how long to stay.
-  const byTrain = $derived(editable && !!nextStationId && nextStationId !== stop.station_id);
+  const options = $derived(dwellOptions(choices, groupSize, selected));
+  const optionLabel = (o: DwellOption) =>
+    o.depart ? `${fmtTime(o.depart)} · ${fmtDur(o.value)} ${copy.layoverLower}` : o.current && choices.length ? `${fmtDur(o.value)} ${copy.layoverLower} (${copy.current})` : fmtDur(o.value);
 
-  // Trains from this station toward the next stop, departing after the crawl could be at the
-  // platform with no layover at all. Refetched when the arrival, the walk, or the next stop changes.
-  let trips = $state<NextTrip[]>([]);
-  $effect(() => {
-    const from = stop.station_id, to = nextStationId, at = arriveAt, walk = stop.walk_min;
-    trips = [];
-    if (!editable || !to || to === from || !at) return;
-    // (byTrain, spelled out so the effect tracks exactly these.)
-    const after = new Date(at.getTime() + walk * 60_000).toISOString();
-    let live = true;
-    api<{ trips: NextTrip[] }>(`/api/metra/next?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&date=${date}&after=${encodeURIComponent(after)}&limit=6`)
-      .then((r) => { if (live) trips = r.trips; })
-      .catch(() => { /* the select falls back to plain steps */ });
-    return () => { live = false; };
-  });
-  const options = $derived(dwellOptions(arriveAt, stop.walk_min, trips, stop.dwell_min));
-  const optionLabel = (o: { value: number; depart?: Date; current?: boolean }) =>
-    o.depart ? `${fmtTime(o.depart)} · ${fmtDur(o.value)} ${copy.layoverLower}` : o.current && trips.length ? `${fmtDur(o.value)} ${copy.layoverLower} (${copy.current})` : fmtDur(o.value);
-
-  async function pickDwell(event: Event) {
+  async function pick(event: Event) {
     const v = Number((event.target as HTMLSelectElement).value);
-    if (Number.isFinite(v) && v !== stop.dwell_min) await onupdate({ dwell_min: v });
+    if (Number.isFinite(v) && v !== selected) await ongroup(v);
   }
 </script>
 
@@ -68,14 +55,14 @@
     {#if arriveAt}<span>{copy.arrive} <strong>{fmtTime(arriveAt)}</strong></span>{/if}
     {#if leaveAt}<span>{copy.leave} <strong>{fmtTime(leaveAt)}</strong></span>{/if}
   </p>
-  {#if editable}
-    <label class="inline">{byTrain ? copy.departure : copy.layover}
-      <select value={String(stop.dwell_min)} onchange={pickDwell} data-testid="dwell-{index}">
+  {#if !inner && editable}
+    <label class="inline">{choices.length ? copy.departure : copy.layover}
+      <select value={String(selected)} onchange={pick} data-testid="dwell-{index}">
         {#each options as o (o.value)}<option value={String(o.value)}>{optionLabel(o)}</option>{/each}
       </select>
     </label>
-  {:else}
-    <p class="meta">{fmtDur(stop.dwell_min)} {copy.layoverLower}</p>
+  {:else if !inner && layover !== null}
+    <p class="meta">{fmtDur(layover)} {copy.layoverLower}</p>
   {/if}
   {#if !last}<LegRow {leg} {index} {names} reason={legReason} />{/if}
 </article>

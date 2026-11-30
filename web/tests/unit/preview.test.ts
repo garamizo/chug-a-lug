@@ -7,7 +7,11 @@ vi.mock('$lib/api', () => ({
     return { clockRevision: 12, anchorAt: '2026-12-26T18:00:00.000Z', legs: [{
       fromStopId: 'a', toStopId: 'b', kind: 'train',
       readyAt: '2026-12-26T18:00:00.000Z', departAt: '2026-12-26T18:30:00.000Z', arriveAt: '2026-12-26T18:59:00.000Z',
-      segments: [{ kind: 'train', tripId: 'BN4', routeId: 'BNSF', headsign: 'Chicago', from: 'LAGRANGE', to: 'CUS', dep: '2026-12-26T18:30:00.000Z', arr: '2026-12-26T18:55:00.000Z' }]
+      segments: [{ kind: 'train', tripId: 'BN4', routeId: 'BNSF', headsign: 'Chicago', from: 'LAGRANGE', to: 'CUS', dep: '2026-12-26T18:30:00.000Z', arr: '2026-12-26T18:55:00.000Z' }],
+      choices: [{ total: 55, boardAt: '2026-12-26T18:30:00.000Z', departAt: '2026-12-26T18:30:00.000Z' }]
+    }, {
+      fromStopId: 'b', toStopId: null, kind: 'walk',
+      readyAt: '2026-12-26T20:00:00.000Z', departAt: '2026-12-26T20:00:00.000Z', arriveAt: '2026-12-26T20:10:00.000Z', segments: []
     }] };
   }
 }));
@@ -51,6 +55,11 @@ describe('previewPlan', () => {
       ready_at: '2026-12-26T18:00:00.000Z', depart_at: '2026-12-26T18:30:00.000Z', arrive_at: '2026-12-26T18:59:00.000Z'
     });
     expect(legs[0].segments[0]).toMatchObject({ kind: 'train', tripId: 'BN4' });
+  });
+
+  it('keys each leg\'s train choices by the stop it leaves', async () => {
+    const { choices } = await previewPlan(plan, 'itinerary000001');
+    expect(choices).toEqual({ a: [{ total: 55, boardAt: '2026-12-26T18:30:00.000Z', departAt: '2026-12-26T18:30:00.000Z' }] });
   });
 });
 

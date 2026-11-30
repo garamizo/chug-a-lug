@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { dwellOptions, GENERIC_DWELL } from '../../src/lib/dwell';
+import { dwellOptions, GENERIC_DWELL, spreadTotal, stationGroups } from '../../src/lib/dwell';
 import { fmtDur } from '../../src/lib/time';
-
-const arrive = new Date('2026-12-26T17:00:00.000Z'); // 11:00 AM Chicago
-const trip = (hm: string) => ({ schedDepart: `2026-12-26T${hm}:00.000Z` });
 
 describe('fmtDur', () => {
   it('prints minutes, whole hours, and hours with minutes', () => {
@@ -14,23 +11,52 @@ describe('fmtDur', () => {
   });
 });
 
+describe('stationGroups', () => {
+  it('groups consecutive stops at one station only, in crawl order', () => {
+    const s = (id: string, order: number, station_id: string) => ({ id, order, station_id });
+    const groups = stationGroups([s('d', 4, 'A'), s('a', 1, 'A'), s('c', 3, 'B'), s('b', 2, 'A')]);
+    expect(groups.map((g) => g.map((x) => x.id))).toEqual([['a', 'b'], ['c'], ['d']]);
+    expect(stationGroups([])).toEqual([]);
+  });
+});
+
+describe('spreadTotal', () => {
+  it('splits a total evenly, remainder on the last, and returns only the stops that change', () => {
+    expect(spreadTotal([{ id: 'a', dwell_min: 60 }, { id: 'b', dwell_min: 60 }], 30)).toEqual([{ id: 'a', dwell_min: 15 }, { id: 'b', dwell_min: 15 }]);
+    expect(spreadTotal([{ id: 'a', dwell_min: 15 }, { id: 'b', dwell_min: 15 }], 30)).toEqual([]);
+    expect(spreadTotal([{ id: 'a', dwell_min: 0 }, { id: 'b', dwell_min: 0 }, { id: 'c', dwell_min: 0 }], 100))
+      .toEqual([{ id: 'a', dwell_min: 33 }, { id: 'b', dwell_min: 33 }, { id: 'c', dwell_min: 34 }]);
+    expect(spreadTotal([{ id: 'a', dwell_min: 33 }, { id: 'b', dwell_min: 20 }], 66)).toEqual([{ id: 'b', dwell_min: 33 }]);
+  });
+  it('refuses a total no stop share can hold', () => {
+    expect(() => spreadTotal([{ id: 'a', dwell_min: 60 }, { id: 'b', dwell_min: 60 }], 1300)).toThrow(RangeError);
+    expect(() => spreadTotal([{ id: 'a', dwell_min: 60 }], -1)).toThrow(RangeError);
+    expect(spreadTotal([{ id: 'a', dwell_min: 60 }, { id: 'b', dwell_min: 60 }], 1200)).toHaveLength(2);
+  });
+});
+
 describe('dwellOptions', () => {
-  it('turns each train into the layover that catches it, minus the walk to the station', () => {
-    // Trains at 12:55 PM and 1:55 PM Chicago; a 2-minute walk.
-    const out = dwellOptions(arrive, 2, [trip('18:55'), trip('19:55')], 60);
-    expect(out.map((o) => o.value)).toEqual([60, 113, 173]);
-    expect(out[0]).toMatchObject({ value: 60, current: true });
-    expect(out[1].depart?.toISOString()).toBe('2026-12-26T18:55:00.000Z');
+  const choice = (total: number, hm: string) => ({ total, boardAt: `2026-12-26T${hm}:00.000Z`, departAt: `2026-12-26T${hm}:00.000Z` });
+  const three = [choice(53, '18:55'), choice(113, '19:55'), choice(173, '20:55')];
+
+  it('offers one option per planner choice and marks the current one', () => {
+    const out = dwellOptions(three, 1, 113);
+    expect(out.map((o) => o.value)).toEqual([53, 113, 173]);
+    expect(out.filter((o) => o.current)).toEqual([expect.objectContaining({ value: 113 })]);
+    expect(out[0].depart?.toISOString()).toBe('2026-12-26T18:55:00.000Z');
   });
-  it('does not repeat the current layover when a train already matches it, and never goes negative', () => {
-    const out = dwellOptions(arrive, 10, [trip('17:05'), trip('18:55')], 105);
-    expect(out.map((o) => o.value)).toEqual([0, 105]);
-    expect(out.filter((o) => o.current)).toHaveLength(1);
+  it('appends a current total that matches no train', () => {
+    const out = dwellOptions(three, 1, 60);
+    expect(out.map((o) => o.value)).toEqual([53, 60, 113, 173]);
+    expect(out.find((o) => o.value === 60)).toEqual({ value: 60, current: true });
   });
-  it('falls back to half-hour steps when there are no trains to pick from', () => {
-    const out = dwellOptions(arrive, 2, [], 60);
-    expect(out.map((o) => o.value)).toEqual(GENERIC_DWELL);
-    expect(dwellOptions(arrive, 2, [], 75).map((o) => o.value)).toEqual([0, 30, 60, 75, 90, 120, 150, 180, 240]);
-    expect(dwellOptions(null, 2, [], 75).map((o) => o.value)).toContain(75);
+  it('falls back to half-hour steps plus the current total without choices', () => {
+    expect(dwellOptions([], 1, 60).map((o) => o.value)).toEqual(GENERIC_DWELL);
+    expect(dwellOptions([], 2, 75).map((o) => o.value)).toEqual([0, 30, 60, 75, 90, 120, 150, 180, 240]);
+    expect(dwellOptions([], 2, 75).every((o) => !o.depart)).toBe(true);
+  });
+  it('drops choices whose total the stops cannot hold', () => {
+    expect(dwellOptions([choice(590, '18:55'), choice(650, '19:55')], 1, 590).map((o) => o.value)).toEqual([590]);
+    expect(dwellOptions([choice(590, '18:55'), choice(650, '19:55')], 2, 590).map((o) => o.value)).toEqual([590, 650]);
   });
 });
