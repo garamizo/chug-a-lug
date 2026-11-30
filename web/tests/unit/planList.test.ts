@@ -11,7 +11,7 @@ describe('planList', () => {
     expect(routeChip({ id: 'x', status: 'draft', vote_open: false }, null)).toEqual({ text: 'Draft', tone: 'go' });
     expect(routeChip({ id: 'x', status: 'draft', vote_open: true }, null)).toEqual({ text: 'Vote open', tone: 'go' });
     expect(routeChip({ id: 'x', status: 'locked', vote_open: false }, 'x')).toEqual({ text: 'Current', tone: 'gold' });
-    expect(routeChip({ id: 'x', status: 'locked', vote_open: false }, 'y')).toEqual({ text: 'Locked', tone: 'gold' });
+    expect(routeChip({ id: 'x', status: 'locked', vote_open: false }, 'y')).toEqual({ text: 'Favorite', tone: 'gold' });
     expect(routeChip({ id: 'x', status: 'archived', vote_open: false }, null)).toEqual({ text: 'Archived', tone: 'muted' });
   });
   it('drafts first, then newest', () => {

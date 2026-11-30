@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { labels, label, copy, proofCaption, accessEventLabels, signInMethodLabels } from '../../src/lib/labels';
+import { labels, label, copy, proofCaption, accessEventLabels, signInMethodLabels, simSetup, recordingCopy, authCopy } from '../../src/lib/labels';
 
 describe('labels', () => {
   it('names the Crew Board and its Bulletin statuses', () => {
@@ -114,5 +114,11 @@ describe('labels', () => {
     expect(copy.closingNext).toBe('Next');
     expect(copy.closingPause).toBe('Pause');
     expect(copy.closingResume).toBe('Resume');
+  });
+  it('says no "lock" to people', () => {
+    const bad = Object.entries({ ...labels, ...copy, ...simSetup, ...recordingCopy, ...authCopy })
+      .filter(([, v]) => typeof v === 'string' && /\block/i.test(v))
+      .map(([k]) => k);
+    expect(bad).toEqual([]);
   });
 });

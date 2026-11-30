@@ -5,7 +5,7 @@ One screen tells everyone where we are, where we go next, and when we must leave
 
 | Phase | What it is | Status |
 |---|---|---|
-| **Planning** | Propose routes, vote, lock the plan | Built |
+| **Planning** | Propose routes, vote, pick the favorite | Built |
 | **Live** | The day-of screen with the departure banner; practice on any other day | Built |
 | **Wrap-up** | Album, scoreboard, awards | Not started (M5) |
 
@@ -114,13 +114,13 @@ users see. Bars and restaurants keep their plain names.
 |---|---|---|---|
 | Planning phase | **Route Planner** | Plain | |
 | Itinerary draft | **Draft** | Plain | |
-| Locked itinerary | **The Route** | Plain | |
+| Favorite route | **The Favorite Route** | Plain | The bottom tab and its page stay **The Route** |
 | Approval vote on the final plan | **Highball** | Rail all-clear signal; also the cocktail | Reference only: a show of hands for the Conductor, not a gate. Go and No go list who voted; anyone signed in may vote |
 | Like / dislike | **Cheers / Pass** | Bar | |
 | Live phase | **Live** | Plain | |
 | Practice day | **Practice** | Plain | Any day that is not the current route's date; Live runs the route's timetable at today's time |
 | Metra credit | **Schedule from Metra’s public feed. Not affiliated with Metra. Timetable published …** | Plain | Footer on every page; Metra's license. The date shows only when signed in, and only Metra's real publish date |
-| Current route | **Current route** | Plain | The locked route the Conductor selected ("Make current"); Live, The Route and photos follow it |
+| Current route | **Current route** | Plain | The favorite the Conductor selected ("Make current"); Live, The Route and photos follow it |
 | Wrap-up phase | **Closing Time** | Bar | The highlight reel that plays when the train home arrives |
 | Admin | **Conductor** | Rail | |
 | Users | **Crew** | Rail | |
