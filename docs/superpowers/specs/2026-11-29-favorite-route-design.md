@@ -161,9 +161,12 @@ before it had their even share `share = floor(T / n)` and the inner walks betwee
 - `S_eff = M − k·share − Wpre(k)`; `target = S_eff + T + W + walk_l`
   (`= M + (T − k·share) + W_rest + walk_l`, `W_rest` = inner walks from `k` on);
   `earliest = M + W_rest + walk_l`. `k = 0` is exactly the first-venue rule (`S = M`).
-- Choices' `total = board − S_eff − W − walk_l`, which is at least `k·share ≥ 0` for every board at
-  or after `earliest`. Choices whose board is before `earliest` are dropped, and the snap picks only
-  among the kept ones. Venues `k..l` share the remaining `board − M − W_rest − walk_l`.
+- Choices' `total`: writing a total `X` sets `T = X`, which also moves `S_eff` by `k·floor(X / n)`.
+  So a choice's `total` is the smallest integer `X ≥ 0` with `X − k·floor(X / n) = R`, where
+  `R = board − M − W_rest − walk_l` (≥ 0 for every board at or after `earliest`); picking it re-plans
+  onto exactly that board. `k = 0` gives `X = R = board − S − W − walk_l`, the first-venue rule.
+  Choices whose board is before `earliest` are dropped, and the snap picks only among the kept ones.
+  Venues `k..l` share the remaining `board − M − W_rest − walk_l`.
 - Venues before `k` are history: their legs keep the unanchored plan.
 - So a crew late at bar 1 that checks in at bar 2 keeps the later train its bar-1 check-in gave it,
   instead of snapping back to the earlier one.

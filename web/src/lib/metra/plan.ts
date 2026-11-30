@@ -254,10 +254,18 @@ function planGroup(
   const earliest = startAt + W(kk) + walkL;
   const base = Math.max(target, earliest);
   const toStation = next ? next.station_id : opts.startStation ?? null;
-  const totalOf = (board: number) => board - S - W(0) - walkL;
+  // The station total that lands exactly on `board`. Anchored, writing total X also moves S by the
+  // shares counted back (k·floor(X/n)), so solve X − k·floor(X/n) = R for the smallest X; it exists
+  // and is ≥ R because that function never steps up by more than 1. Boards from `earliest` give R ≥ 0.
+  const totalOf = (board: number) => {
+    if (!anchored) return board - S - W(0) - walkL;
+    const R = board - anchorAt - W(kk) - walkL;
+    let X = R;
+    while (X - kk * Math.floor(X / g.length) !== R) X++;
+    return X;
+  };
   const choose = (keep: (j: Journey) => boolean = () => true) => {
-    const cands = journeysByBoard(s, last.station_id, toStation!, earliest, target + CHOICE_WINDOW_MIN, opts.date)
-      .filter((c) => totalOf(c.boardMin) >= 0 && keep(c));
+    const cands = journeysByBoard(s, last.station_id, toStation!, earliest, target + CHOICE_WINDOW_MIN, opts.date).filter(keep);
     const { kept, pick } = nearTarget(cands, target);
     // A choice shows the first train's departure, even when a downtown walk comes first.
     const firstDep = (c: Journey) => c.segments.find((seg) => seg.kind === 'train')!.dep;

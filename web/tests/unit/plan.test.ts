@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { journeysByBoard, nextTrips, planLeg, recomputeLegs, type StopInput } from '../../src/lib/metra/plan';
 import { fixtureSchedule } from '../fixtures/loadFixture';
+import { spreadTotal } from '../../src/lib/dwell';
 
 const s = fixtureSchedule();
 const D = '2026-12-26';
@@ -388,7 +389,8 @@ describe('recomputeLegs: one layover per station', () => {
     // share = 120 / 2 = 60: S = 640 - 60 = 580, target 700 snaps to 670.
     const legs = recomputeLegs(s, { date: D, startMin: 600, anchor: { stopId: 'a2', atMin: 640 } }, pair);
     expect(legs[1]).toMatchObject({ fromStopId: 'a2', departMin: 670, readyMin: 670 }); // a2's share 30
-    expect(legs[1].choices!.map((c) => c.total)).toEqual([90, 210]); // measured from S = 580
+    // A total X lands on its board once S moves with it: X - floor(X / 2) = board - 640.
+    expect(legs[1].choices!.map((c) => c.total)).toEqual([59, 299]);
   });
   it('late at bar 1, then check-in at bar 2 keeps the later train', () => {
     const svc = { days: [true, true, true, true, true, true, true], start: '20260101', end: '20271231' };
@@ -406,13 +408,34 @@ describe('recomputeLegs: one layover per station', () => {
     // An hour at bar 1 later: S = 690 - 60 = 630, target 750, not back to 690.
     const inner = out({ stopId: 'a2', atMin: 690 });
     expect(inner).toMatchObject({ departMin: 750 });
-    expect(inner.choices!.find((c) => c.boardMin === 750)!.total).toBe(120);
+    expect(inner.choices!.find((c) => c.boardMin === 750)!.total).toBe(119); // 119 - 59 = 750 - 690
   });
   it('history before an inner anchor is the unanchored plan', () => {
     const plain = recomputeLegs(s, { date: D, startMin: 600 }, pair);
     const anchored = recomputeLegs(s, { date: D, startMin: 600, anchor: { stopId: 'a2', atMin: 700 } }, pair);
     expect(anchored[0]).toEqual(plain[0]);
     expect(anchored[1]).toMatchObject({ departMin: 790 }); // 670 is gone by 700
+  });
+  it('a pick after an inner check-in is honoured', () => {
+    const svc = { days: [true, true, true, true, true, true, true], start: '20260101', end: '20271231' };
+    const trip = (id: string, dep: number) => ({ id, routeId: 'R', serviceId: 'X', directionId: 0, headsign: 'B',
+      stops: [{ stopId: 'A', arr: dep, dep, seq: 1 }, { stopId: 'B', arr: dep + 20, dep: dep + 20, seq: 2 }] });
+    const hourly: typeof s = { ...s, services: new Map([['X', svc]]), exceptions: new Map(), trips: [630, 690, 750, 810, 870].map((d) => trip(`T${d}`, d)) };
+    const group = (n: number, walk: number): StopInput[] => [
+      ...Array.from({ length: n }, (_, i) => ({ id: `a${i + 1}`, order: i + 1, station_id: 'A', dwell_min: 60, walk_min: walk })),
+      { id: 'b', order: n + 1, station_id: 'B', dwell_min: 60, walk_min: 0 }
+    ];
+    for (const [n, walk, anchor] of [[2, 0, { stopId: 'a2', atMin: 690 }], [3, 2, { stopId: 'a3', atMin: 700 }], [3, 2, { stopId: 'a2', atMin: 640 }]] as const) {
+      const bars = group(n, walk);
+      const out = (b: StopInput[]) => recomputeLegs(hourly, { date: D, startMin: 570, anchor }, b).find((l) => l.fromStopId === `a${n}`)!;
+      const choices = out(bars).choices!;
+      expect(choices.length).toBeGreaterThan(1);
+      for (const c of choices) {
+        const spread = new Map(spreadTotal(bars.slice(0, n), c.total).map((x) => [x.id, x.dwell_min]));
+        const picked = bars.map((b) => ({ ...b, dwell_min: spread.get(b.id) ?? b.dwell_min }));
+        expect([anchor.stopId, c.total, out(picked).departMin]).toEqual([anchor.stopId, c.total, c.boardMin]);
+      }
+    }
   });
   it('early check-in never offers a negative total', () => {
     // S = 640, W = 10, walk_l = 5: a train boarding before 655 would be a negative total. The anchor
@@ -422,11 +445,11 @@ describe('recomputeLegs: one layover per station', () => {
       { id: 'a2', order: 2, station_id: 'WHEATON', dwell_min: 30, walk_min: 5 },
       { id: 'b', order: 3, station_id: 'ELMHURST', dwell_min: 60, walk_min: 0 }
     ]);
-    // S = 630 - 30 - 10 = 590: every total is at least a1's share (30), never negative.
+    // S = 630 - 30 - 10 = 590, target 665. 645 lands at total 19 (19 - 9 = 645 - 630 - 5).
     const out = legs.find((l) => l.fromStopId === 'a2')!;
     expect(out.choices!.length).toBeGreaterThan(0);
-    for (const c of out.choices!) expect(c.total).toBeGreaterThanOrEqual(30);
-    expect(out.choices!.find((c) => c.boardMin === 645)!.total).toBe(40);
+    for (const c of out.choices!) expect(c.total).toBeGreaterThanOrEqual(0);
+    expect(out.choices!.find((c) => c.boardMin === 645)!.total).toBe(19);
     expect(out).toMatchObject({ departMin: 645, readyMin: 640 }); // target 665
   });
   it('a late inner anchor never leaves before the check-in', () => {
