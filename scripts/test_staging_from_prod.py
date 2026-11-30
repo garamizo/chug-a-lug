@@ -103,6 +103,35 @@ class Replace(Base):
         self.assertEqual(tree(self.staging), before)
 
 
+class Failures(Base):
+    def test_rename_failing_mid_swap_rolls_back(self):
+        before = tree(self.staging)
+        real = Path.rename
+
+        def flaky(path, target):
+            if path.name == "gtfs.new":  # pb_data swapped, gtfs.previous made, then this fails
+                raise OSError("disk says no")
+            return real(path, target)
+        Path.rename = flaky
+        self.addCleanup(setattr, Path, "rename", real)
+        with self.assertRaises(RuntimeError):
+            self.replace(lambda: True)
+        Path.rename = real
+        self.assertEqual(tree(self.staging), before)
+
+    def test_compose_up_failing_after_swap_rolls_back(self):
+        before = tree(self.staging)
+
+        def compose(args):
+            self.calls.append(args[0])
+            if args[0] == "up" and self.calls.count("up") == 1:
+                raise OSError("docker failed")
+        with self.assertRaises(RuntimeError):
+            sfp.replace_staging(self.snap, self.staging, compose, lambda: True)
+        self.assertEqual(self.calls, ["stop", "up", "stop", "up"])
+        self.assertEqual(tree(self.staging), before)
+
+
 class FromProd(Base):
     def run_all(self, backup_prod, healthy, staging_home=None):
         self.staged = []

@@ -52,28 +52,33 @@ def replace_staging(prod_snapshot, staging_home, compose, healthy):
         for name in SWAPPED:
             shutil.rmtree(home / f"{name}.new", ignore_errors=True)
         raise
-    compose(["stop"])
-    moved = []  # names whose live directory now holds the new copy
+    placed = []  # names whose live directory is the new copy (so, with no .previous, to be removed)
 
     def roll_back(reason):
+        for name in SWAPPED:
+            previous = home / f"{name}.previous"
+            if previous.exists():  # also catches a swap that died between its two renames
+                shutil.rmtree(home / name, ignore_errors=True)
+                previous.rename(home / name)
+            elif name in placed:
+                shutil.rmtree(home / name, ignore_errors=True)
+            shutil.rmtree(home / f"{name}.new", ignore_errors=True)
         compose(["stop"])
-        for name in moved:
-            shutil.rmtree(home / name, ignore_errors=True)
-            if (home / f"{name}.previous").exists():
-                (home / f"{name}.previous").rename(home / name)
         compose(["up", "-d"])
         raise RuntimeError(f"{reason}; staging rolled back to its previous data.")
 
     try:
+        compose(["stop"])
         for name in SWAPPED:
             if (home / name).exists():
                 (home / name).rename(home / f"{name}.previous")
             (home / f"{name}.new").rename(home / name)
-            moved.append(name)
-    except OSError as error:
-        roll_back(f"Swapping {name} failed: {error}")
-    compose(["up", "-d"])
-    if not healthy():
+            placed.append(name)
+        compose(["up", "-d"])
+        ok = healthy()
+    except Exception as error:
+        roll_back(f"Replacing staging failed ({error})")
+    if not ok:
         roll_back("Staging did not become healthy within 90 seconds")
     for name in SWAPPED:
         shutil.rmtree(home / f"{name}.previous", ignore_errors=True)
@@ -134,6 +139,9 @@ def main():
         pass
 
     def compose(args):
+        if args[0] == "up":  # staging-up.sh makes the network; this path skips it
+            if subprocess.run(["docker", "network", "inspect", "chugalug-edge"], capture_output=True).returncode:
+                subprocess.run(["docker", "network", "create", "chugalug-edge"], capture_output=True, check=True)
         subprocess.run(["docker", "compose", "-p", "chug-a-lug-staging", "-f", str(root / "compose.staging.yml"), *args],
                        check=True)
 
