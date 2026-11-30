@@ -3,13 +3,20 @@ export const CLOCK_RATES = [1, 5, 10, 30, 60] as const;
 export type ClockState = {
   runId: string; revision: number; epochStart: string; wallStart: string;
   rate: number; resumeRate: number; serviceDate: string;
-  source: 'recording' | 'timetable'; recordingId: string | null;
+  source: 'recording' | 'timetable' | 'live'; recordingId: string | null;
   windowStart: string; windowEnd: string;
 };
 export type ClockCommand =
   | { action: 'pause' | 'resume' }
   | { action: 'rate'; rate: number }
-  | { action: 'seek'; at: string };
+  | { action: 'seek'; at: string }
+  | { action: 'follow' };
+
+/** The staging clock may sit anywhere in this window. */
+export const LIVE_WINDOW = { start: '2020-01-01T00:00:00.000Z', end: '2100-01-01T00:00:00.000Z' };
+/** A live clock that is running at 1x from the wall instant it started. */
+export const isFollowing = (state: ClockState): boolean =>
+  state.source === 'live' && state.rate === 1 && state.epochStart === state.wallStart;
 
 export class ClockValidationError extends Error {
   constructor() { super('invalid_clock'); }
@@ -42,9 +49,9 @@ export function readClockState(value: unknown): ClockState {
   if (typeof row.serviceDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(row.serviceDate)) return invalid();
   utcInstant(`${row.serviceDate}T00:00:00Z`);
   const source = row.source;
-  if (source !== 'recording' && source !== 'timetable') return invalid();
+  if (source !== 'recording' && source !== 'timetable' && source !== 'live') return invalid();
   const recordingId = source === 'recording' ? slug(row.recordingId) : null;
-  if (source === 'timetable' && row.recordingId !== null) return invalid();
+  if (source !== 'recording' && row.recordingId !== null) return invalid();
   return { runId, revision, epochStart, wallStart, rate, resumeRate, serviceDate: row.serviceDate,
     source, recordingId, windowStart, windowEnd };
 }
@@ -63,6 +70,7 @@ export function readClockCommand(value: unknown): ClockCommand {
     case 'pause': case 'resume': return { action: row.action };
     case 'rate': return { action: 'rate', rate: speed(row.rate) };
     case 'seek': return { action: 'seek', at: utcInstant(row.at) };
+    case 'follow': return { action: 'follow' };
     default: return invalid();
   }
 }
@@ -87,8 +95,14 @@ export function transitionClock(state: ClockState, value: unknown, wallNow: Date
       if (next.rate > 0) next.rate = command.rate;
       break;
     case 'seek':
-      if (next.rate !== 0 || command.at < current || command.at > next.windowEnd) return invalid();
+      if (state.source === 'live'
+        ? command.at < next.windowStart || command.at > next.windowEnd
+        : next.rate !== 0 || command.at < current || command.at > next.windowEnd) return invalid();
       next.epochStart = command.at;
+      break;
+    case 'follow':
+      if (state.source !== 'live') return invalid();
+      next.epochStart = next.wallStart; next.rate = next.resumeRate = 1;
       break;
   }
   return next;
