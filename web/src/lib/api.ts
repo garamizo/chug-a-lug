@@ -17,7 +17,7 @@ async function request<T>(path: string, init: RequestInit & { json?: unknown }):
     headers.set('content-type', 'application/json');
     body = JSON.stringify(init.json);
   }
-  const res = await fetch(path, { ...init, ...(env.PUBLIC_SIM === '1' ? { cache: 'no-store' as const } : {}), headers, body });
+  const res = await fetch(path, { ...init, ...((env.PUBLIC_SIM === '1' || env.PUBLIC_CLOCK === '1') ? { cache: 'no-store' as const } : {}), headers, body });
   if (!res.ok) {
     let message = `${res.status} ${res.statusText}`;
     try { message = (await res.json()).message ?? message; } catch { /* not json */ }

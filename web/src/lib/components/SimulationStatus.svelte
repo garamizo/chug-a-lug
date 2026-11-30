@@ -2,19 +2,22 @@
   // The rehearsal marker in the app header: one line with Railroad Time. The run's details (source,
   // speed, state, sync) ride along as the tooltip so the header stays a single line on a phone.
   import { clientClock } from '$lib/sim/clock.svelte';
+  import { isFollowing } from '$lib/sim/clock';
   import { liveDay } from '$lib/live/day.svelte';
   import { copy } from '$lib/labels';
+  import { env } from '$env/dynamic/public';
   import { fmtTime } from '$lib/time';
+  const staging = env.PUBLIC_CLOCK === '1' && env.PUBLIC_SIM !== '1';
   const sample = $derived(clientClock.sample);
   const status = $derived(!sample ? copy.simUnavailable : [
-    sample.source === 'recording' ? copy.simRecorded : copy.simTimetable,
+    sample.source === 'recording' ? copy.simRecorded : sample.source === 'live' && isFollowing(sample) ? copy.clockFollowing : copy.simTimetable,
     `${sample.rate || sample.resumeRate}×`,
     liveDay.realNow.getTime() >= Date.parse(sample.windowEnd) ? copy.simEnded : sample.rate === 0 ? copy.simPaused : copy.simRunning,
     clientClock.synchronized ? copy.simSynced : copy.simUnsynced
   ].join(' · '));
 </script>
 {#if clientClock.enabled}
-  <small data-testid="rehearsal-badge">{copy.rehearsalTitle}{#if sample}{' — '}<time datetime={liveDay.realNow.toISOString()} data-testid="simulation-status" data-status={status} title={status}>{fmtTime(liveDay.realNow)}{#if !clientClock.synchronized} <span class="warn" aria-label={copy.simUnsynced}>⚠</span>{/if}</time>{/if}</small>
+  <small data-testid="rehearsal-badge">{staging ? copy.stagingBadge : copy.rehearsalTitle}{#if sample}{' — '}<time datetime={liveDay.realNow.toISOString()} data-testid="simulation-status" data-status={status} title={status}>{fmtTime(liveDay.realNow)}{#if !clientClock.synchronized} <span class="warn" aria-label={copy.simUnsynced}>⚠</span>{/if}</time>{/if}</small>
 {/if}
 <style>
   small { display: block; color: #ffb400; font-size: 12px; line-height: 16px; overflow: hidden; text-overflow: ellipsis; }

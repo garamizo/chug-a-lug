@@ -2,7 +2,7 @@ import { env } from '$env/dynamic/public';
 import { pb } from '$lib/pb';
 import { copy } from '$lib/labels';
 import { readClockState, type ClockCommand, type ClockState } from './clock';
-export type ClockSample = ClockState & { enabled: true; eventNow: string; serverWallNow: string; ended: boolean };
+export type ClockSample = ClockState & { enabled: true; covered?: boolean; eventNow: string; serverWallNow: string; ended: boolean };
 export class ClientClock {
   sample = $state<ClockSample | null>(null);
   synchronized = $state(false);
@@ -82,4 +82,4 @@ export class ClientClock {
     return stop;
   }
 }
-export const clientClock = new ClientClock(env.PUBLIC_SIM === '1');
+export const clientClock = new ClientClock(env.PUBLIC_SIM === '1' || env.PUBLIC_CLOCK === '1');

@@ -40,7 +40,7 @@ export const pb = new PocketBase(env.PUBLIC_PB_URL || 'http://127.0.0.1:8090', n
 pb.autoCancellation(false);
 // A full load (the version switch) waits for every write, so none is cut between its steps.
 trackWrites(pb as unknown as Parameters<typeof trackWrites>[0], track);
-if (env.PUBLIC_SIM === '1') pb.beforeSend = (url, options) => ({ url, options: { ...options, cache: 'no-store' } });
+if ((env.PUBLIC_SIM === '1' || env.PUBLIC_CLOCK === '1')) pb.beforeSend = (url, options) => ({ url, options: { ...options, cache: 'no-store' } });
 
 export const auth = writable<{ user: UserRecord | null }>({
   user: pb.authStore.isValid ? (pb.authStore.record as UserRecord) : null
