@@ -45,6 +45,13 @@ export function nextTrips(s: Schedule, from: string, to: string, afterMin: numbe
   return out.slice(0, limit);
 }
 
+/** The catchable connection that arrives first (a later express can beat the first local); a tie keeps the earlier train. */
+function soonest(s: Schedule, from: string, to: string, afterMin: number, date: string): Connection | undefined {
+  let best: Connection | undefined;
+  for (const c of nextTrips(s, from, to, afterMin, date, Infinity)) if (!best || c.arr < best.arr) best = c;
+  return best;
+}
+
 function walk(from: string, to: string, minutes: number, atStationMin: number): LegPlan {
   return { kind: 'walk', segments: [{ kind: 'walk', minutes, from, to }], departMin: atStationMin, arriveMin: atStationMin + minutes };
 }
@@ -60,6 +67,7 @@ function walk(from: string, to: string, minutes: number, atStationMin: number): 
  *  - train, downtown walk, train: a transfer between two lines.
  * `atStationMin` is the minute you are physically at (or ready to leave from) `from` — callers
  * such as recomputeLegs pass the venue's ready time plus its walk-to-station time.
+ * Keep these shapes in step with `journeysByBoard`'s.
  */
 export function planLeg(s: Schedule, from: string, to: string, atStationMin: number, date: string): LegPlan {
   if (from === to) return walk(from, to, 0, atStationMin);
@@ -104,7 +112,7 @@ export function planLeg(s: Schedule, from: string, to: string, atStationMin: num
       const c1 = nextTrips(s, from, d1, atStationMin, date, 1)[0];
       if (!c1) continue;
       const hop = d1 === d2 ? 0 : DOWNTOWN_WALK_MIN;
-      const c2 = nextTrips(s, d2, to, c1.arr + hop, date, 1)[0];
+      const c2 = soonest(s, d2, to, c1.arr + hop, date);
       if (!c2) continue;
       const segments: PlanSegment[] = [{ kind: 'train', ...c1 }];
       if (hop) segments.push({ kind: 'walk', minutes: hop, from: d1, to: d2 });
@@ -121,7 +129,7 @@ const walkOnly = (from: string, to: string) => from === to || (DOWNTOWN.has(from
  * Every journey of `planLeg`'s train shapes boarding `from` in [fromMin, toMin], sorted by board
  * minute: one per board minute (earliest arrival, a tie keeps the simpler plan), minus any journey
  * a later-boarding one (inside the window or not) arrives no later than, such as a backtrack via
- * downtown. Walk-only pairs have none.
+ * downtown. Walk-only pairs have none. Keep these shapes in step with `planLeg`'s.
  */
 export function journeysByBoard(s: Schedule, from: string, to: string, fromMin: number, toMin: number, date: string): Journey[] {
   if (walkOnly(from, to)) return [];
@@ -153,7 +161,7 @@ export function journeysByBoard(s: Schedule, from: string, to: string, fromMin: 
       if (d1 === from || d2 === to) continue;
       const hop = d1 === d2 ? 0 : DOWNTOWN_WALK_MIN;
       for (const c1 of all(from, d1, fromMin)) {
-        const c2 = nextTrips(s, d2, to, c1.arr + hop, date, 1)[0];
+        const c2 = soonest(s, d2, to, c1.arr + hop, date);
         if (!c2) continue;
         const segments: PlanSegment[] = [{ kind: 'train', ...c1 }];
         if (hop) segments.push({ kind: 'walk', minutes: hop, from: d1, to: d2 });
@@ -233,13 +241,15 @@ function planGroup(
   arrival: number, anchorAt: number, k: number
 ): { legs: ComputedLeg[]; arrival: number } {
   const anchored = !Number.isNaN(anchorAt);
-  const S = anchored && k === 0 ? anchorAt : arrival;
   const kk = anchored ? k : 0;
-  const startAt = anchored ? anchorAt : S;
   const last = g[g.length - 1];
   const walkL = last.walk_min;
   const T = g.reduce((n, v) => n + v.dwell_min, 0);
   const W = (from: number) => { let w = 0; for (let j = from; j + 1 < g.length; j++) w += g[j].walk_min + g[j + 1].walk_min; return w; };
+  // A check-in at venue k means the k venues before it had their even share and the walks between
+  // them: the station start is counted back from the check-in, so a late crew keeps its later train.
+  const S = anchored ? anchorAt - kk * Math.floor(T / g.length) - (W(0) - W(kk)) : arrival;
+  const startAt = anchored ? anchorAt : S;
   const target = S + T + W(0) + walkL;
   const earliest = startAt + W(kk) + walkL;
   const base = Math.max(target, earliest);

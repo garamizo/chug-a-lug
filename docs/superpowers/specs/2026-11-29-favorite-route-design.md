@@ -138,8 +138,9 @@ edits them.
   the destination, to the other downtown terminal, to a downtown transfer station) and, from a
   downtown terminal, every walk-then-train boarding `train.dep − DOWNTOWN_WALK_MIN` — keeping per
   board minute the journey with the earliest arrival, and dropping any journey a later-boarding one
-  arrives no later than (a backtrack via downtown is never an "earlier train"). `planLeg` itself is unchanged and still
-  answers "first journey from m". The window is `[earliest, target + 180 min]`; the choices kept
+  arrives no later than (a backtrack via downtown is never an "earlier train"). `planLeg` still
+  answers "first journey from m". In both, a transfer's second train is the catchable connection
+  that arrives first, not the first one to leave (a later express can beat the local; final review). The window is `[earliest, target + 180 min]`; the choices kept
   are the up-to-4 boards before `target` and up-to-4 at/after it (nearest first). A candidate's
   **board minute** is when the crew must be at `l`'s station: the first train's `dep`, or for
   walk-then-train the train's `dep` minus the leading walk.
@@ -153,24 +154,28 @@ edits them.
   distance 0) and `departAt` = the first train's departure (shown to people). The list rides on the
   computed leg out of `l` as `choices` (not persisted: `recompute.ts` writes explicit fields only).
 
-**Anchor** (Codex 2): today the anchored stop's arrival becomes the anchor minute `M`. With groups:
-- Anchor at `f`: `S = M`. Everything above applies.
-- Anchor at an inner venue `k` (or at `l`): venues before `k` are history; `S` stays the planned
-  arrival at `f`; the snap target is unchanged (`S + T + W + walk_l`) and `earliest` becomes
-  `M + W_rest + walk_l` (`W_rest` = walks from `k` on). Venues `k..l` share the remaining
-  `board − M − W_rest − walk_l`. Choices' `total` stays measured from `S`, so the dropdown means
-  the same thing before and after a check-in. Choices whose board is before `earliest`, or whose `total` would be negative (an early check-in;
-  second pass 3), are dropped, and the snap picks only among the kept ones.
+**Anchor** (Codex 2; final review ruling): today the anchored stop's arrival becomes the anchor
+minute `M`. With groups, an anchor at venue `k` (0 = the first venue `f`) means the `k` venues
+before it had their even share `share = floor(T / n)` and the inner walks between them
+(`Wpre(k)`), so the station start is counted back from the check-in:
+- `S_eff = M − k·share − Wpre(k)`; `target = S_eff + T + W + walk_l`
+  (`= M + (T − k·share) + W_rest + walk_l`, `W_rest` = inner walks from `k` on);
+  `earliest = M + W_rest + walk_l`. `k = 0` is exactly the first-venue rule (`S = M`).
+- Choices' `total = board − S_eff − W − walk_l`, which is at least `k·share ≥ 0` for every board at
+  or after `earliest`. Choices whose board is before `earliest` are dropped, and the snap picks only
+  among the kept ones. Venues `k..l` share the remaining `board − M − W_rest − walk_l`.
+- Venues before `k` are history: their legs keep the unanchored plan.
+- So a crew late at bar 1 that checks in at bar 2 keeps the later train its bar-1 check-in gave it,
+  instead of snapping back to the earlier one.
 - The client never derives arrival itself: choices arrive from the planner already in `total`
   terms.
 
 **Run home** (last group → Board at; Codex 7): not snapped. It keeps today's rule (next train after
 `target`, then the midnight fallback), measured with the group rules above: at-station minute
-`max(target, earliest)`, `readyMin = that − walk_l`. With the anchor at the last group, the target
-does not move unless the crew is late, so `closingFresh` (`web/src/lib/live/current.ts`) changes to
-"fresh iff `closing.ready_at ≥ anchor.at − 60 s`" (the planner rounds the anchor to a minute,
-second pass 6): a leg planned from the check-in is never earlier than
-it, and a stale leg that is earlier is exactly the late case that needs the recompute.
+`max(target, earliest)`, `readyMin = that − walk_l`. With the anchor at venue `k` of the last group,
+`closingFresh` (`web/src/lib/live/current.ts`) is one rule: fresh iff
+`|closing.ready_at − (anchor.at + T − k·share + W_rest)| ≤ 60 s` (the planner rounds the anchor to a
+minute, second pass 6); no anchor, or one outside the last group, is fresh.
 Choices are still computed for it (same
 enumeration toward `start_station`), so the dropdown lists trains home; a pick lands exactly on one.
 If the stored `T` matches no choice, the select shows it as "(current)".

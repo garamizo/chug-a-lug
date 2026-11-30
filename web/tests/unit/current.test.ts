@@ -251,9 +251,11 @@ describe('currentStop', () => {
       // First venue: ready = anchor + 120 dwell + 10 inner walks (5 + 5) = anchor + 130 min.
       expect(closingFresh(two, home2('2026-12-26T22:10:00.000Z'), o('2026-12-26T20:00:00.000Z', 'C'))).toBe(true);
       expect(closingFresh(two, home2('2026-12-26T22:15:00.000Z'), o('2026-12-26T20:00:00.000Z', 'C'))).toBe(false);
-      // Inner venue: ready may not precede the check-in by more than 60 s.
-      expect(closingFresh(two, home2('2026-12-26T21:59:40.000Z'), o('2026-12-26T22:00:00.000Z', 'D'))).toBe(true);
-      expect(closingFresh(two, home2('2026-12-26T21:55:00.000Z'), o('2026-12-26T22:00:00.000Z', 'D'))).toBe(false);
+      // Inner venue (k = 1, share 60): ready = anchor + 120 - 60 + 0 walks after it = anchor + 60 min.
+      expect(closingFresh(two, home2('2026-12-26T23:00:40.000Z'), o('2026-12-26T22:00:00.000Z', 'D'))).toBe(true);
+      expect(closingFresh(two, home2('2026-12-26T22:58:00.000Z'), o('2026-12-26T22:00:00.000Z', 'D'))).toBe(false);
+      expect(closingFresh(two, home2('2026-12-26T23:02:00.000Z'), o('2026-12-26T22:00:00.000Z', 'D'))).toBe(false);
+      expect(closingFresh(two, home2('2026-12-26T21:59:40.000Z'), o('2026-12-26T22:00:00.000Z', 'D'))).toBe(false);
     });
     it('crawlEnd falls back without a closing leg, and with no stops', () => {
       expect(closingLeg(stops, legs)).toBeNull();
