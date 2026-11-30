@@ -45,15 +45,27 @@ export function crawlEnd(stops: Stop[], legs: Leg[], startAt: Date): CrawlEnd {
   return { at: arrive ? new Date(arrive) : startAt };
 }
 
-/** True when the closing leg was planned from this check-in: its ready_at is no earlier than the
- *  check-in minus 60 s (the planner rounds the anchor to a whole minute, and the run home is never
- *  ready before the crew is). Always true with no anchor or an anchor at another stop. */
+/** True when the closing leg was planned from this check-in (what `recomputeLegs` produces from that
+ *  anchor). Always true with no anchor, no closing leg, or an anchor outside the last station group
+ *  (the trailing run of stops sharing the last stop's station). At the group's first venue the
+ *  planner starts the group's dwells and inner walks from the anchor, so ready_at must be within
+ *  60 s of anchor + their sum. At an inner venue the target stays put, so ready_at must only not
+ *  precede the check-in by more than 60 s. */
 export function closingFresh(stops: Stop[], legs: Leg[], anchor: { stopId: string; at: string } | null): boolean {
   const last = lastStop(stops);
-  if (!anchor || !last || anchor.stopId !== last.id) return true;
+  if (!anchor || !last) return true;
+  const sorted = [...stops].sort((a, b) => a.order - b.order);
+  let first = sorted.length - 1;
+  while (first > 0 && sorted[first - 1].station_id === last.station_id) first--;
+  const group = sorted.slice(first);
+  const idx = group.findIndex((s) => s.id === anchor.stopId);
   const closing = closingLeg(stops, legs);
-  if (!closing) return true;
-  return new Date(closing.ready_at).getTime() >= new Date(anchor.at).getTime() - 60_000;
+  if (idx < 0 || !closing) return true;
+  const ready = new Date(closing.ready_at).getTime();
+  const at = new Date(anchor.at).getTime();
+  if (idx > 0) return ready >= at - 60_000;
+  const min = group.reduce((m, s, i) => m + s.dwell_min + (i > 0 ? group[i - 1].walk_min + s.walk_min : 0), 0);
+  return Math.abs(ready - (at + min * 60_000)) <= 60_000;
 }
 
 /** A plan-clock instant on the activity clock. `shiftMs` is `now - realNow` (0 on the event day), and activity
