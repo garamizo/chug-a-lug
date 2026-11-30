@@ -53,10 +53,11 @@
   // The name box renames on blur, asynchronously (a title-check round trip). Save and Clone both
   // read the staged/record title, so both have to wait for that check to land before they act on
   // it — otherwise a slow "taken" answer can lose a rename silently (Save commits the old name)
-  // or Clone can copy the old name (see `askToTell` and `clone`). One tracker covers both: the
-  // live editor's Save button only exists when `live`, Clone only when `!live`, so the two never
-  // race each other. `renamedTitle` is the last title a tracked rename actually committed, so
-  // Clone need not wait on `draft`'s realtime reload to see it.
+  // or Clone can copy the old name (see `askToTell` and `clone`). One tracker covers both: on The
+  // Favorite Route before its day Save (`live`) and Clone (`!liveDay.isEventDay`) show together,
+  // and each awaits the same in-flight rename, so neither acts on a title the other has not seen.
+  // `renamedTitle` is the last title a tracked rename actually committed (on the live editor, the
+  // staged one), so Clone need not wait on `draft`'s realtime reload to see it.
   let renaming = $state<Promise<void> | null>(null);
   let renamedTitle = $state<string | null>(null);
   // `renaming` only covers the check while it is in flight — `trackRename`'s `finally` clears it

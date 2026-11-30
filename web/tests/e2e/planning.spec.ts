@@ -212,6 +212,26 @@ test('only the last card at a station picks the train', async ({ page }) => {
   await expect(dwell).toHaveValue('100');
 });
 
+test('the last card leaves when the run home is ready, not after its own stored layover', async ({ page }) => {
+  await login(page, 'E2E Skipper', ADMIN);
+  // Boards and runs home at La Grange, so every hop is a walk: arrive 12:05 PM, then two bars.
+  const { itineraryId, stopIds } = await seedDraftRoute({ ownerName: 'E2E Skipper', eventDate: '2026-12-26', startTime: '12:00',
+    startStation: { id: 'LAGRANGE', name: 'La Grange Road' }, stops: [
+      { name: 'Grange Tap', station_id: 'LAGRANGE', station_name: 'La Grange Road', direction: 'out' },
+      { name: 'Grange Cellar', station_id: 'LAGRANGE', station_name: 'La Grange Road', direction: 'out' }
+    ] });
+  const token = await superuserToken();
+  await fetch(`${PB}/api/collections/stops/records/${stopIds[1]}`, { method: 'PATCH', headers: { 'content-type': 'application/json', Authorization: token }, body: JSON.stringify({ dwell_min: 90 }) });
+  // Stored 30 + 90, shared 60/60: ready 12:05 + 120 + 10 walks = 2:15 PM. The stored 90 after
+  // arriving at 1:15 PM would claim 2:45 PM.
+  await expect.poll(async () => {
+    const res = await fetch(`${PB}/api/collections/legs/records?filter=${encodeURIComponent(`itinerary="${itineraryId}" && to_stop=""`)}`, { headers: { Authorization: token } });
+    return (await res.json()).items[0]?.ready_at;
+  }).toBe('2026-12-26 20:15:00.000Z');
+  await page.goto(`/plan/${itineraryId}/edit`);
+  await expect(page.getByTestId('stop-row-1')).toContainText('Leave 2:15 PM');
+});
+
 test('a new route boards at Aurora and runs home to it', async ({ page }) => {
   await login(page, 'E2E Skipper', ADMIN);
   await openHome(page, 'E2E Skipper');

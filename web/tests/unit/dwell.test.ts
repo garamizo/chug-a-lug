@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dwellOptions, GENERIC_DWELL, spreadTotal, stationGroups } from '../../src/lib/dwell';
+import { dwellOptions, GENERIC_DWELL, groupWriter, spreadTotal, stationGroups } from '../../src/lib/dwell';
 import { fmtDur } from '../../src/lib/time';
 
 describe('fmtDur', () => {
@@ -58,5 +58,23 @@ describe('dwellOptions', () => {
   it('drops choices whose total the stops cannot hold', () => {
     expect(dwellOptions([choice(590, '18:55'), choice(650, '19:55')], 1, 590).map((o) => o.value)).toEqual([590]);
     expect(dwellOptions([choice(590, '18:55'), choice(650, '19:55')], 2, 590).map((o) => o.value)).toEqual([590, 650]);
+  });
+});
+
+describe('groupWriter', () => {
+  it('a second quick pick spreads over what the first one wrote, not the stale stops', async () => {
+    const db: Record<string, number> = { a: 60, b: 60 };
+    const write = groupWriter((id, m) => new Promise<void>((r) => setTimeout(() => { db[id] = m; r(); }, 5)));
+    const stale = [{ id: 'a', dwell_min: 60 }, { id: 'b', dwell_min: 60 }];
+    await Promise.all([write(stale, 180), write(stale, 120)]);
+    expect(db).toEqual({ a: 60, b: 60 });
+  });
+  it('keeps going after a failed write', async () => {
+    const db: Record<string, number> = {};
+    let fail = true;
+    const write = groupWriter(async (id, m) => { if (fail) { fail = false; throw new Error('boom'); } db[id] = m; });
+    await expect(write([{ id: 'a', dwell_min: 60 }], 30)).rejects.toThrow('boom');
+    await write([{ id: 'a', dwell_min: 60 }], 90);
+    expect(db).toEqual({ a: 90 });
   });
 });

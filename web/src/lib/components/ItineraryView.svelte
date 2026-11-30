@@ -6,7 +6,7 @@
   import { PLANNER_ROUTE, placeStops, plannerStations, type Side } from '$lib/lineMap';
   import { routeFinish } from '$lib/routeStats';
   import type { DwellChoice, Itinerary, Leg, Line, Station, Stop, StopLike } from '$lib/types';
-  import { spreadTotal, stationGroups } from '$lib/dwell';
+  import { groupWriter, stationGroups } from '$lib/dwell';
   import { stopPhoto } from '$lib/photo';
   import type { PlanActions } from '$lib/planActions';
   import LineMap from './LineMap.svelte';
@@ -49,8 +49,9 @@
     const leg = legAfter(i - 1);
     return leg ? new Date(leg.arrive_at) : null;
   };
+  // The planner's leave time (the run home's for the last stop) beats the stored dwell: it shares the station's layover evenly.
   const leaveAt = (i: number): Date | null => {
-    const leg = legAfter(i);
+    const leg = legOut(i);
     if (leg) return new Date(leg.ready_at);
     const a = arriveAt(i);
     return a ? new Date(a.getTime() + sorted[i].dwell_min * 60_000) : null;
@@ -76,9 +77,7 @@
     const walks = g.slice(1).reduce((m, s, k) => m + g[k].walk_min + s.walk_min, 0);
     return Math.max(0, Math.round((new Date(out.ready_at).getTime() - start.getTime()) / 60_000) - walks);
   };
-  async function setGroup(g: StopLike[], total: number) {
-    for (const s of spreadTotal(g, total)) await actions.setDwell(s.id, s.dwell_min);
-  }
+  const setGroup = groupWriter((id, dwellMin) => actions.setDwell(id, dwellMin));
 
   // The planner line, top to bottom. null while loading; [] when the schedule could not be
   // fetched, in which case the stops are listed without the map.
