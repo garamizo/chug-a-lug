@@ -229,7 +229,7 @@ describe('currentStop', () => {
       const a = [stop('A', 'AURORA', 1), stop('C', 'CUS', 2)];
       const arr = '2026-12-26T20:00:00.000Z';
       const stale = [leg('A', 'C', '2026-12-26T19:40:00.000Z', arr),
-        closing('2026-12-26T21:00:00.000Z', '2026-12-26T21:10:00.000Z', '2026-12-26T21:40:00.000Z')];
+        closing('2026-12-26T20:00:00.000Z', '2026-12-26T20:10:00.000Z', '2026-12-26T20:40:00.000Z')];
       const fresh = [stale[0], closing('2026-12-26T21:30:00.000Z', '2026-12-26T21:40:00.000Z', '2026-12-26T22:10:00.000Z')];
       const o = { stopId: 'C', at: '2026-12-26T20:30:00.000Z' };
       const go = (ls: Leg[], iso: string) => currentStop(a, ls, new Date(iso), { startAt, override: o }).source;
@@ -241,8 +241,8 @@ describe('currentStop', () => {
       const o = (at: string, stopId = 'C') => ({ stopId, at });
       expect(closingFresh(stops, withHome, null)).toBe(true);
       expect(closingFresh(stops, withHome, o('2026-12-26T21:00:00.000Z', 'A'))).toBe(true);
-      expect(closingFresh(stops, withHome, o('2026-12-26T21:20:30.000Z'))).toBe(true);
-      expect(closingFresh(stops, withHome, o('2026-12-26T20:50:00.000Z'))).toBe(false);
+      expect(closingFresh(stops, withHome, o('2026-12-26T22:20:20.000Z'))).toBe(true);
+      expect(closingFresh(stops, withHome, o('2026-12-26T22:25:00.000Z'))).toBe(false);
     });
     it('crawlEnd falls back without a closing leg, and with no stops', () => {
       expect(closingLeg(stops, legs)).toBeNull();

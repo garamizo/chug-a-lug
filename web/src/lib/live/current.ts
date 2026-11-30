@@ -45,16 +45,15 @@ export function crawlEnd(stops: Stop[], legs: Leg[], startAt: Date): CrawlEnd {
   return { at: arrive ? new Date(arrive) : startAt };
 }
 
-/** True when the closing leg was planned from this check-in: its ready_at is within 60 s of
- *  check-in + last.dwell_min (what `recomputeLegs` produces from that anchor). Always true with no
- *  anchor or an anchor at another stop. */
+/** True when the closing leg was planned from this check-in: its ready_at is no earlier than the
+ *  check-in minus 60 s (the planner rounds the anchor to a whole minute, and the run home is never
+ *  ready before the crew is). Always true with no anchor or an anchor at another stop. */
 export function closingFresh(stops: Stop[], legs: Leg[], anchor: { stopId: string; at: string } | null): boolean {
   const last = lastStop(stops);
   if (!anchor || !last || anchor.stopId !== last.id) return true;
   const closing = closingLeg(stops, legs);
   if (!closing) return true;
-  const expected = new Date(anchor.at).getTime() + last.dwell_min * 60_000;
-  return Math.abs(new Date(closing.ready_at).getTime() - expected) <= 60_000;
+  return new Date(closing.ready_at).getTime() >= new Date(anchor.at).getTime() - 60_000;
 }
 
 /** A plan-clock instant on the activity clock. `shiftMs` is `now - realNow` (0 on the event day), and activity
