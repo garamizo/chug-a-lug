@@ -172,7 +172,7 @@ day special stays.
   which are copies of the same people's production passwords. It can reach production's public URLs
   like any browser, and nothing more. Both start scripts create the network if missing. The tunnel is
   dashboard-managed (`cloudflared` runs with `TUNNEL_TOKEN`; no local ingress file) and the docs show no
-  Cloudflare Access in front of the app. The user adds two public hostnames in the Cloudflare dashboard (exact steps in `docs/OPERATIONS.md`):
+  Cloudflare Access in front of the app. Two public hostnames are added (cut-over step 4; dashboard steps in `docs/OPERATIONS.md` as the fallback):
   `staging.chugalug.app → http://staging-web:3000`, `pb-staging.chugalug.app →
   http://staging-pocketbase:8090`. Staging is reachable only while production's `cloudflared` runs.
 - **Recipes** (`justfile`):
@@ -213,7 +213,11 @@ In order, by Claude at the end of the work, each step checked before the next:
 3. Add `STAGING_INTERNAL_SECRET` and `STAGING_PB_ADMIN_PASSWORD` (fresh random values) to the main
    checkout's `.env`, then `just staging-up` and `just staging-from-prod`: staging now holds today's
    content.
-4. The user adds the two Cloudflare hostnames; check `https://staging.chugalug.app` loads and signs in.
+4. Claude adds the two hostnames: the tunnel routes through the Cloudflare API with the wrangler sign-in
+   (it can read the `chugalug` tunnel's configuration; the update keeps the existing rules and the final
+   404 rule last), and the two DNS records with `cloudflared tunnel route dns chugalug <hostname>` after
+   the user's one-time `cloudflared tunnel login` (the wrangler sign-in cannot read or write DNS). Then
+   check `https://staging.chugalug.app` loads and signs in.
 5. Check the Conductor can get mail: request a password reset for the Conductor on staging and confirm
    it arrives (the production wipe relies on the same SMTP settings).
 6. Wipe production: stop production's `pocketbase` and `web`, move `~/.chug-a-lug/pb_data` and
