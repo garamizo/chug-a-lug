@@ -380,7 +380,7 @@
 <nav class="bar">
   {#if draft}<IconLink href="/plan/{draft.itinerary.id}" icon="back" label={copy.doneEditing} testid="done-editing" />{:else}<IconLink href="/plan" icon="back" label={copy.backToPlanner} />{/if}
   <span class="sp"></span>
-  {#if draft && !live && $auth.user}<IconButton icon="copy" label={copy.cloneRoute} onclick={() => void clone()} disabled={cloning || muted} testid="clone-route" />{/if}
+  {#if draft && $auth.user}<IconButton icon="copy" label={copy.cloneRoute} onclick={() => void clone()} disabled={cloning || muted} testid="clone-route" />{/if}
   {#if mayDelete}<IconButton icon="delete" tone="danger" label={copy.deleteRoute} onclick={() => void removeRoute()} testid="delete-route" />{/if}
 </nav>
 {#if error}<p class="error" role="alert">{error}</p>{/if}

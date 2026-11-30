@@ -71,7 +71,7 @@
 
   const muted = $derived(isMuted($auth.user, liveDay.roster));
   const currentId = $derived(liveDay.itinerary?.id ?? null);
-  const hrefFor = (it: Row) => (it.status === 'locked' && it.id === currentId ? '/route' : `/plan/${it.id}`);
+  const hrefFor = (it: Row) => `/plan/${it.id}`;
   const subtitle = (it: Row) => `${copy.byBuilder} ${it.expand?.created_by?.name ?? '…'} · ${stops.get(it.id) ?? 0} ${copy.stopsShort} · 🍻 ${cheers.get(it.id) ?? 0}`;
 
   async function remove(it: Row) {

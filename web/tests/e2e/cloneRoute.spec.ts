@@ -83,7 +83,7 @@ test('the Conductor renames The Route through Save', async ({ page }) => {
   const { itineraryId } = await seedLockedCrawl({ ownerName: 'E2E Rename Conductor', eventDate: '2026-12-26', startTime: '12:00',
     departAt: '2026-12-26T20:34:00.000Z', arriveAt: '2026-12-26T20:49:00.000Z', extraVenueAtFirstStation: true });
   await page.goto(`/plan/${itineraryId}/edit`);
-  await expect(page.getByTestId('clone-route')).toHaveCount(0);
+  await expect(page.getByTestId('clone-route')).toBeVisible();
   const name = `Renamed Route ${RUN}`;
   await page.getByTestId('route-title').fill(name);
   await page.getByTestId('route-title').press('Enter');
@@ -92,6 +92,20 @@ test('the Conductor renames The Route through Save', async ({ page }) => {
   await page.getByTestId('bulletin-skip').click();
   await expect(page).toHaveURL(new RegExp(`/plan/${itineraryId}$`));
   await expect(page.getByTestId('note-renamed')).toContainText(name);
+});
+
+test('a Crew member clones The Favorite Route from the planner list', async ({ page }) => {
+  await clearRoutes();
+  await login(page, 'E2E Fav Cloner', CREW);
+  const { itineraryId } = await seedLockedCrawl({ ownerName: 'E2E Fav Cloner', eventDate: '2026-12-26', startTime: '12:00',
+    departAt: '2026-12-26T20:34:00.000Z', arriveAt: '2026-12-26T20:49:00.000Z', extraVenueAtFirstStation: true });
+  await page.goto('/plan');
+  const row = page.getByTestId(`route-link-${itineraryId}`);
+  await row.click();
+  await expect(page).toHaveURL(new RegExp(`/plan/${itineraryId}$`));
+  await page.getByTestId('clone-route').click();
+  await expect(page).toHaveURL(/\/plan\/[a-z0-9]{15}\/edit$/); // the named flag is dropped once used
+  await expect(page.getByTestId('route-title')).toHaveValue(new RegExp(`^${copy.cloneTitlePrefix} E2E Live Crawl `));
 });
 
 test('Save waits for a pending rename: a refusal keeps the Conductor on the editor, a slow but accepted one still lands', async ({ page }) => {
