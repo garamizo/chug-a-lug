@@ -11,6 +11,7 @@
   import type { BroadcastAck, ChatMessage, DrinkEntry, Media, UserRecord } from '$lib/types';
   import IconLink from '$lib/components/IconLink.svelte';
   import RoleWindow from '$lib/components/RoleWindow.svelte';
+  import { countingMutes, forfeited, latestCutoffs } from '$lib/live/mutes';
   import { riderFilter, ridersOnly, roleOf, type Role } from '$lib/roles';
 
   let crew = $state<UserRecord[]>([]);
@@ -28,12 +29,13 @@
   // Only riders are ranked and win Golden Spikes; Trainspotters are listed by name, and put-off people
   // only for the Conductor.
   const isRider = $derived(riderFilter(crew));
-  const riderDrinks = $derived(ridersOnly(drinks, isRider));
+  const cutoffs = $derived(latestCutoffs(countingMutes(crew, date, liveDay.closedAt)));
+  const riderDrinks = $derived(forfeited(ridersOnly(drinks, isRider), cutoffs));
   const ranked = $derived(crew.filter((p) => isRider(p.id)).map(person => ({ person, score: crewScore(riderDrinks, person.id, date) })).sort((a, b) => compareScores(a.score, b.score) || a.person.name.localeCompare(b.person.name)));
   const trainspotters = $derived(crew.filter((p) => roleOf(p) === 'trainspotter'));
   const conductor = $derived(!!$auth.user?.is_admin);
   const putOff = $derived(conductor ? crew.filter((p) => roleOf(p) === 'put_off') : []);
-  const tally = $derived(spikeTally(spikes({ drinks: riderDrinks, media: ridersOnly(media, isRider), messages: ridersOnly(messages, isRider), stops: liveDay.stops, date, closedAt: liveDay.closedAt })));
+  const tally = $derived(spikeTally(spikes({ drinks: riderDrinks, media: forfeited(ridersOnly(media, isRider), cutoffs), messages: forfeited(ridersOnly(messages, isRider), cutoffs), stops: liveDay.stops, date, closedAt: liveDay.closedAt })));
   // The Conductor taps a name to set a role; never their own, nor another Conductor's.
   const canEdit = (person: UserRecord) => conductor && !person.is_admin && person.id !== $auth.user?.id;
   const edit = (person: UserRecord) => { editing = { id: person.id, name: person.name, role: roleOf(person) }; };

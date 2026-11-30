@@ -142,7 +142,7 @@ describe('live feed', () => {
     expect([...mocks.fullLists].sort()).toEqual(['chat_messages', 'drink_entries', 'media', 'reactions', 'users']);
     expect(opts).toHaveLength(5);
     for (const o of opts) expect(o).toMatchObject({ cache: 'no-store' });
-    expect(opts[mocks.fullLists.indexOf('users')]).toMatchObject({ fields: 'id,name,role,is_admin' });
+    expect(opts[mocks.fullLists.indexOf('users')]).toMatchObject({ fields: 'id,name,role,is_admin,muted,mutes' });
     expect(day.roster.map((u) => u.id)).toEqual(['u1']);
     expect(day.feed.messages).toHaveLength(1);
     expect(day.drinks.map(d => d.id)).toEqual(['d1']);

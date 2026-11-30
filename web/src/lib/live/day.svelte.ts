@@ -15,7 +15,10 @@ import { isEventDay as onEventDate, planNow } from './planClock';
 import { resolveCurrentRoute } from './route';
 import { riderFilter, ridersOnly } from '$lib/roles';
 import { spikes, type SpikeEvent } from './spikes';
+import { countingMutes, forfeited, latestCutoffs } from './mutes';
 import type { Alert, Broadcast, BroadcastAck, ChatMessage, Checkin, DrinkEntry, FeedMode, Itinerary, Leg, Media, NextTrip, Reaction, Stop, UserRecord } from '$lib/types';
+
+const ROSTER_FIELDS = 'id,name,role,is_admin,muted,mutes';
 
 export class LiveDay {
   itinerary = $state<Itinerary | null>(null);
@@ -43,6 +46,12 @@ export class LiveDay {
    * milestones, the reel and the Tab's crew count. Cheers stay unfiltered: anyone's counts toward the reel.
    */
   riderFeed = $derived.by(() => {
+    const { drinks, media, messages, reactions } = this.riderRows;
+    const cut = latestCutoffs(countingMutes(this.roster, this.today, this.closedAt));
+    return { drinks: forfeited(drinks, cut), media: forfeited(media, cut), messages: forfeited(messages, cut), reactions };
+  });
+  /** `riderFeed` before the mute forfeit: the role-only riders' rows. */
+  riderRows = $derived.by(() => {
     const isRider = riderFilter(this.roster), { drinks, media, messages, reactions } = this.feed;
     return { drinks: ridersOnly(drinks, isRider), media: ridersOnly(media, isRider), messages: ridersOnly(messages, isRider), reactions };
   });
@@ -381,7 +390,13 @@ export class LiveDay {
   async loadFeed() {
     const request = ++this.feedRead, scope = this.scopeKey;
     const id = this.itinerary?.id;
-    if (!id) { this.feed = { drinks: [], media: [], messages: [], reactions: [] }; return; }
+    if (!id) {
+      this.feed = { drinks: [], media: [], messages: [], reactions: [] };
+      // No route, but a rider muted while planning drafts must still see it.
+      const roster = await pb.collection('users').getFullList<UserRecord>({ fields: ROSTER_FIELDS, cache: 'no-store' }).catch(() => null);
+      if (roster && request === this.feedRead && scope === this.scopeKey && !this.itinerary?.id) { this.roster = roster; this.rosterOk = request; }
+      return;
+    }
     const { start, end } = this.window();
     const byStop = pb.filter('stop.itinerary = {:id} && at >= {:start} && at < {:end}', { id, start, end });
     const byRoute = pb.filter('itinerary = {:id} && at >= {:start} && at < {:end}', { id, start, end });
@@ -396,7 +411,7 @@ export class LiveDay {
         pb.collection('chat_messages').getFullList<ChatMessage>({ filter: byRoute, expand: 'user', sort: 'at,created,id', cache: 'no-store' }),
         pb.collection('reactions').getFullList<Reaction>({ filter: reactionsToday, cache: 'no-store' }),
         // The roster rides along but never fails the round: without it the last roster stands.
-        pb.collection('users').getFullList<UserRecord>({ fields: 'id,name,role,is_admin', cache: 'no-store' }).catch(() => null)
+        pb.collection('users').getFullList<UserRecord>({ fields: ROSTER_FIELDS, cache: 'no-store' }).catch(() => null)
       ]);
       if (request !== this.feedRead || scope !== this.scopeKey || id !== this.itinerary?.id) return;
       this.feed = { drinks, media, messages, reactions };
