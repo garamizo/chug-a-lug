@@ -20,7 +20,7 @@
   let media = $state<Media[]>([]);
   let messages = $state<ChatMessage[]>([]);
   let error = $state('');
-  let editing = $state<{ id: string; name: string; role: Role } | null>(null);
+  let editing = $state<{ id: string; name: string; role: Role; muted: boolean } | null>(null);
   // The live effect's read, so a role save need not wait for the users subscription.
   let reloadNow: (() => void) | null = null;
 
@@ -38,7 +38,7 @@
   const tally = $derived(spikeTally(spikes({ drinks: riderDrinks, media: forfeited(ridersOnly(media, isRider), cutoffs), messages: forfeited(ridersOnly(messages, isRider), cutoffs), stops: liveDay.stops, date, closedAt: liveDay.closedAt })));
   // The Conductor taps a name to set a role; never their own, nor another Conductor's.
   const canEdit = (person: UserRecord) => conductor && !person.is_admin && person.id !== $auth.user?.id;
-  const edit = (person: UserRecord) => { editing = { id: person.id, name: person.name, role: roleOf(person) }; };
+  const edit = (person: UserRecord) => { editing = { id: person.id, name: person.name, role: roleOf(person), muted: person.muted ?? false }; };
   // "Pathfinder ×2": a Pathfinder is won once per Tab kind, so a person can hold several.
   const laurelNames = (kinds: SpikeKind[]) => [...new Set(kinds)].map((k) => {
     const n = kinds.filter((x) => x === k).length;

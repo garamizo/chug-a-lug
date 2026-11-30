@@ -105,6 +105,11 @@ Goal: nobody misses a train, nobody is lost, and the plan can change without cha
   Tab kind), Big Boy (most drinks, from 3), Caboose (fewest, at Closing Time), Triple Header, Full Consist, Whistle Stop
   (most messages, from 5) and Railfan (most photos, from 3). They post to Crew chat, the winner sees a card once, and the
   Crew Board shows a laurel and count by each name.
+- **Mute** is a flag the Conductor ticks in the Role window (Crew Board or Manifest), on Crew or Trainspotter. A muted
+  person can read along but cannot post, run a Tab, Cheer or edit routes, and the server refuses it; their phone shows
+  a notice at once, without a reload. Their Golden Spikes pass to the next in line and don't come back, and Crew chat
+  gets a mute line: `🔇 Joe was muted by the Conductor · 🏅 Pathfinder (🍺 Beer) passes to Ana`. Unmuting starts
+  from zero: earlier rows stay uncounted. After Closing Time a mute forfeits nothing.
 - **Closing Time** starts when the train home arrives. Live then shows a card that plays the night's highlight
   reel. The reel opens by itself once on each phone, as soon as the whole night's feed has loaded and only if the
   night had any drinks, photos or messages. It never opens over an open sheet, photo, Tab or Bulletin, over a Golden

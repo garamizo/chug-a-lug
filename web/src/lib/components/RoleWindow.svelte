@@ -6,7 +6,7 @@
   import { pb } from '$lib/pb';
   import type { Role } from '$lib/roles';
   let { person, onclose, onsaved }: {
-    person: { id: string; name: string; role: Role }; onclose: () => void; onsaved: (role: Role) => void;
+    person: { id: string; name: string; role: Role; muted: boolean }; onclose: () => void; onsaved: (role: Role, muted: boolean) => void;
   } = $props();
   const options: { role: Role; name: string; hint: string }[] = [
     { role: 'crew', name: copy.roleCrew, hint: copy.roleCrewHint },
@@ -16,6 +16,8 @@
   // Each caller keys the window by person id, so the starting choice is read once per person.
   // svelte-ignore state_referenced_locally
   let chosen = $state<Role>(person.role);
+  // svelte-ignore state_referenced_locally
+  let muted = $state(person.muted);
   let busy = $state(false), error = $state('');
   // A native modal: focus moves in, the page behind is inert, and Escape (the cancel event) closes it.
   let dialog = $state<HTMLDialogElement>();
@@ -24,17 +26,24 @@
   async function save() {
     // Putting someone off signs them out everywhere: ask once.
     if (chosen === 'put_off' && person.role !== 'put_off' && !confirm(copy.rolePutOffConfirm)) return;
+    // Put off has no Mute box; whatever the person was stays as it was.
+    const wantMuted = chosen === 'put_off' ? person.muted : muted;
+    const body: { role?: Role; muted?: boolean } = {};
+    if (chosen !== person.role) body.role = chosen;
+    if (wantMuted !== person.muted) body.muted = wantMuted;
+    if (!Object.keys(body).length) { onclose(); return; }
+    if (body.muted && !confirm(copy.muteConfirm.replace('{name}', person.name))) return;
     busy = true;
     error = '';
     try {
-      await pb.send(`/api/crawl/users/${person.id}/role`, { method: 'POST', body: { role: chosen } });
+      await pb.send(`/api/crawl/users/${person.id}/role`, { method: 'POST', body });
     } catch (e) {
       error = e instanceof ClientResponseError && e.status && e.response?.message ? e.response.message : copy.noSignal;
       busy = false;
       return;
     }
     busy = false;
-    onsaved(chosen);
+    onsaved(chosen, wantMuted);
     onclose();
   }
 </script>
@@ -54,6 +63,12 @@
         </label>
       {/each}
     </fieldset>
+    {#if chosen !== 'put_off'}
+      <label class="option">
+        <input type="checkbox" bind:checked={muted} data-testid="role-option-mute" />
+        <span><strong>{copy.muteOption}</strong><small>{copy.muteHint}</small></span>
+      </label>
+    {/if}
     {#if error}<p class="error" role="alert" data-testid="role-error">{error}</p>{/if}
     <div class="actions">
       <button type="button" class="secondary" onclick={onclose} data-testid="role-cancel">{copy.roleCancel}</button>

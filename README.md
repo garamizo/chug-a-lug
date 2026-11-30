@@ -125,7 +125,9 @@ users see. Bars and restaurants keep their plain names.
 | Admin | **Conductor** | Rail | |
 | Users | **Crew** | Rail | |
 | Trainspotter role | **Trainspotter** | Rail | Signed up, not riding: plans routes, Cheers, Highball and chat; no Tab, no Golden Spikes, not in Closing Time. The 🍻 Tab button shows disabled |
-| Role window | **Role** | Plain | Conductor only, opened from a name on the Crew Board or the Manifest: Crew / Trainspotter / Put off |
+| Role window | **Role** | Plain | Conductor only, opened from a name on the Crew Board or the Manifest: Crew / Trainspotter / Put off, plus a Mute box |
+| Muted | **Muted** | Rail | A flag on Crew or Trainspotter, set from the Role window (not on Put off): can read along; no posts, no Tab, no Cheers, no route edits; loses their Golden Spikes. The Manifest status reads `Crew · Muted`; their phone shows the muted notice |
+| Mute line | **🔇 {name} was muted by the Conductor** | Rail | Crew chat line when someone is muted, with each Golden Spike that passes (`🏅 Pathfinder (🍺 Beer) passes to Ana`, or `is open again`) |
 | Sign-in page `/login` | **Sign in** | Plain | "Welcome back"; email and password, with a reset link by email |
 | Sign-up page `/join` | **Sign up** | Plain | Name, email, password, then an emailed code; needs a join link |
 | Join link | **Join link** | Plain | The one link the Conductor shares; it has seats and an end date |

@@ -4,12 +4,12 @@
   import { fmtDateTime } from '$lib/time';
   import { roleOf, type Role } from '$lib/roles';
   import RoleWindow from '$lib/components/RoleWindow.svelte';
-  type Person = { id: string; name: string; email: string; is_admin: boolean; role: Role; last_seen: string; created: string };
+  type Person = { id: string; name: string; email: string; is_admin: boolean; role: Role; muted?: boolean; last_seen: string; created: string };
   type Row = { id: string; created: string; event: string; method: string; name: string; email: string; user: string; actor: string; ip: string; country: string; city: string; user_agent: string; detail: string };
   let data = $state<{ people: Person[]; log: Row[] } | null>(null);
   // A failed load hides nothing; a failed role save shows in the role window.
   let filter = $state(''), error = $state('');
-  let editing = $state<{ id: string; name: string; role: Role } | null>(null);
+  let editing = $state<{ id: string; name: string; role: Role; muted: boolean } | null>(null);
   const load = async () => { try { data = await pb.send('/api/crawl/manifest', {}); error = ''; } catch { error = copy.loadError; } };
   $effect(() => { if ($auth.user?.is_admin) void load(); });
   const roleNames: Record<Role, string> = { crew: copy.roleCrew, trainspotter: copy.roleTrainspotter, put_off: copy.rolePutOff };
@@ -27,9 +27,9 @@
       <div class="row" data-testid="manifest-person">
         <strong>{p.name}{#if p.is_admin}<small> · {labels.admin}</small>{/if}</strong>
         <span class="email">{p.email}</span>
-        <small data-testid="person-status">{copy.personStatus}: {p.is_admin ? labels.admin : roleNames[roleOf(p)]} · {copy.personSince}: {when(p.created)}</small>
+        <small data-testid="person-status">{copy.personStatus}: {p.is_admin ? labels.admin : roleNames[roleOf(p)]}{p.muted ? ' · ' + copy.mutedStatus : ''} · {copy.personSince}: {when(p.created)}</small>
         <small>{copy.lastSeen}: {when(p.last_seen)}</small>
-        {#if !p.is_admin}<button type="button" class="secondary" onclick={() => (editing = { id: p.id, name: p.name, role: roleOf(p) })} data-testid="open-role-window">{copy.changeRole}</button>{/if}
+        {#if !p.is_admin}<button type="button" class="secondary" onclick={() => (editing = { id: p.id, name: p.name, role: roleOf(p), muted: p.muted ?? false })} data-testid="open-role-window">{copy.changeRole}</button>{/if}
       </div>
     {/each}
     <h2>{copy.accessLog}</h2>

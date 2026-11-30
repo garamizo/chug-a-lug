@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { clearRoutes, login, PB, seedLockedCrawl, sessionFor } from './helpers';
+import { clearRoutes, login, openTab, PB, seedLockedCrawl, sessionFor, tapDrink } from './helpers';
 import { copy } from '../../src/lib/labels';
 
 const CREW = process.env.CREW_PASSWORD ?? 'crew-test-password';
@@ -78,4 +78,79 @@ test('a phone whose roster is stale gets the muted notice, not no signal', async
   await page.getByTestId('chat-input').fill('Still here');
   await page.getByTestId('chat-input').press('Enter');
   await expect(page.getByTestId('crew-chat').getByRole('status')).toHaveText(copy.mutedNotice);
+});
+
+/** The Conductor's Crew Board on a fresh event-day route, with the role window opened on `name`. */
+async function openRoleWindow(page: Page, name: string) {
+  await login(page, 'E2E Mute Conductor', ADMIN);
+  await clearRoutes();
+  await seedLockedCrawl({ ownerName: 'E2E Mute Conductor', eventDate: '2026-12-26', startTime: '12:00',
+    departAt: '2026-12-26T20:34:00.000Z', arriveAt: '2026-12-26T20:49:00.000Z' });
+  await stubMetra(page);
+  await page.clock.install({ time: EVENT_DAY });
+  await page.goto('/crew');
+  await page.getByTestId('crew-row').filter({ hasText: name }).getByTestId('crew-name-button').click();
+}
+
+test('the Conductor mutes from the Crew Board and the spikes pass', async ({ page, browser }) => {
+  await login(page, 'E2E Mute Conductor', ADMIN);
+  await clearRoutes();
+  await seedLockedCrawl({ ownerName: 'E2E Mute Conductor', eventDate: '2026-12-26', startTime: '12:00',
+    departAt: '2026-12-26T20:34:00.000Z', arriveAt: '2026-12-26T20:49:00.000Z' });
+  const context = await browser.newContext();
+  const joe = await context.newPage();
+  const join = async (p: Page, name: string) => {
+    await stubMetra(p);
+    await p.clock.install({ time: EVENT_DAY });
+    await login(p, name, CREW);
+    await p.goto('/live');
+    await expect(p.getByTestId('departure-board')).toBeVisible();
+  };
+  try {
+    await join(joe, 'Joe');
+    await openTab(joe);
+    await tapDrink(joe, 'beer');
+    await expect(joe.getByTestId('spike-celebration')).toBeVisible();
+    await joe.getByTestId('spike-card').click();
+    // Ana gets a context of her own, so her session does not clobber Joe's.
+    const anaCtx = await browser.newContext();
+    const anaPage = await anaCtx.newPage();
+    try {
+      await join(anaPage, 'Ana');
+      await openTab(anaPage);
+      await tapDrink(anaPage, 'beer');
+      await expect(anaPage.getByTestId('spike-celebration')).toHaveCount(0);
+
+      await stubMetra(page);
+      await page.clock.install({ time: EVENT_DAY });
+      await page.goto('/crew');
+      await page.getByTestId('crew-row').filter({ hasText: 'Joe' }).getByTestId('crew-name-button').click();
+      await page.getByTestId('role-option-mute').check();
+      page.once('dialog', (d) => { expect(d.message()).toBe(copy.muteConfirm.replace('{name}', 'Joe')); void d.accept(); });
+      await page.getByTestId('role-save').click();
+      await expect(page.getByTestId('role-window')).toHaveCount(0);
+
+      await expect(anaPage.getByTestId('crew-chat')).toContainText('🔇 Joe was muted by the Conductor · 🏅 Pathfinder (🍺 Beer) passes to Ana');
+      await expect(anaPage.getByTestId('spike-celebration')).toHaveCount(1);
+      // The muted phone changes without a reload.
+      await expect(joe.getByTestId('muted-notice')).toHaveText(copy.mutedNotice);
+    } finally { await anaCtx.close(); }
+  } finally { await context.close(); }
+});
+
+test('the Mute box is hidden for Put off', async ({ page }) => {
+  await sessionFor('E2E Mute Hidden Rider');
+  await openRoleWindow(page, 'E2E Mute Hidden Rider');
+  await expect(page.getByTestId('role-option-mute')).toBeVisible();
+  await page.getByTestId('role-option-put_off').check();
+  await expect(page.getByTestId('role-option-mute')).toHaveCount(0);
+});
+
+test('the Manifest shows Muted', async ({ page }) => {
+  await login(page, 'E2E Mute Conductor', ADMIN);
+  const rider = (await sessionFor('E2E Mute Manifest Rider')).record.id as string;
+  await setMuted('E2E Mute Conductor', rider, true);
+  await page.goto('/crew/access');
+  await expect(page.getByTestId('manifest-person').filter({ hasText: 'E2E Mute Manifest Rider' }).getByTestId('person-status')).toContainText('Crew · Muted');
+  await setMuted('E2E Mute Conductor', rider, false);
 });
