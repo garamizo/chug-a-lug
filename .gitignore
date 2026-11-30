@@ -22,3 +22,4 @@ playwright-report/
 
 .simulations/
 !.env.sim.example
+__pycache__/

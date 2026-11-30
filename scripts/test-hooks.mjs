@@ -4,7 +4,7 @@ import { setTimeout } from 'node:timers/promises';
 import { createServer } from 'node:net';
 import { existsSync } from 'node:fs';
 
-// Both passes start PocketBase at once: fetch the binary first so they never download it together.
+// The three passes start PocketBase at once: fetch the binary first so they never download it together.
 if (!existsSync('pocketbase/pocketbase') && spawnSync('bash', ['scripts/pb-download.sh'], { stdio: 'inherit' }).status !== 0) {
   throw new Error('PocketBase download failed');
 }
@@ -75,11 +75,11 @@ async function pass(kind, port) {
 }
 
 try {
-  // Either pass failing (to start, or its tests) stops the other at once: the run has failed anyway.
+  // Any pass failing (to start, or its tests) stops the others at once: the run has failed anyway.
   const failFast = (p) => p.then((code) => { if (code !== 0) stopAll('SIGTERM'); return code; },
     (error) => { stopAll('SIGTERM'); throw error; });
   const results = await Promise.allSettled([failFast(pass('normal', 18090)), failFast(pass('sim', 18091)), failFast(pass('clock', 18092))]);
-  // One pass failing to start must not leave the other running: report it, then stop everything.
+  // One pass failing to start must not leave the others running: report it, then stop everything.
   for (const r of results) if (r.status === 'rejected') console.error(r.reason);
   process.exitCode = results.every((r) => r.status === 'fulfilled' && r.value === 0) ? 0 : 1;
 } finally {

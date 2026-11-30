@@ -54,9 +54,9 @@ place. So:
 The harnesses bind fixed ports, so two worktrees cannot run them simultaneously:
 
 - e2e (`npm run test:e2e`): **15173** for the web server, **18093** for its PocketBase.
-- Hooks (`bash scripts/test-hooks.sh`): **18090** for the normal pass's PocketBase, **18091** for the
-  simulation pass's (the two run at once), **18095** for `recompute.test.ts`'s listener,
-  **18092** for the clock pass's.
+- Hooks (`bash scripts/test-hooks.sh`): three passes run at once, each with its own PocketBase:
+  **18090** for the normal pass's, **18091** for the simulation pass's, **18092** for the clock pass's;
+  **18095** for `recompute.test.ts`'s listener.
 - Clock e2e (`npm run test:clock`): **15175** for the web server, **18097** for its PocketBase.
 - The production stack (`just up`): **8090** for PocketBase, **3000** for the web server.
 - The staging stack (`just staging-up`): **8190** for PocketBase, **3100** for the web server.
@@ -129,7 +129,9 @@ rebuild.
 - User-visible strings live only in `web/src/lib/labels.ts`. The README's UI glossary is the source
   of truth for the names.
 - Tests are written before the code they cover, and each task ends with everything green:
-  `cd web && npm test && npm run check && npm run test:e2e`, plus `bash scripts/test-hooks.sh`.
+  `cd web && npm test && npm run check && npm run test:e2e && npm run test:clock`, then from the root
+  `bash scripts/test-hooks.sh`, `python3 -m unittest discover -s scripts -p 'test_*.py'` and
+  `bash scripts/check-compose.sh`.
 - A new page or page state gets one line in `web/tests/e2e/layoutSweep.spec.ts`, which checks generic
   layout rules (`layoutRules.ts`) at phone width. `login()` in the e2e helpers only signs in: open the
   page you want next (`openHome()` for the home screen).

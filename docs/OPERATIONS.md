@@ -242,7 +242,7 @@ out would apply the destructive migrations again):
 2. Check out the code from before the join link in the production checkout, and put the removed
    `.env` keys back.
 3. Restore the backup from step 1 (step 2 of Restore from backup below).
-4. `docker compose up -d`, then `just up` to rebuild the web image from the old code.
+4. `just up`, which also rebuilds the web image from the old code.
 
 ## Deploying crew access
 
@@ -336,7 +336,7 @@ page; Cloudflare renames menus often, so re-check the page if a label is missing
 
 ## Deploy a change
     git pull
-    just up                                  # docker compose up -d --build
+    just up                                  # makes the edge network, then docker compose up -d --build
     docker compose logs -f web
 
 A new version takes over on each phone at the next tap of a link in the app (a tab, the logo), once
@@ -354,11 +354,12 @@ Migrations apply automatically when the `pocketbase` container starts. Environme
 1. `docker compose down`
 2. Either unzip a `pb_backup_*.zip` into a fresh `~/.chug-a-lug/pb_data/`, or copy `~/.chug-a-lug/backups/snapshot-<ts>/pocketbase.zip`
    and unzip it there; copy `places/`, `gtfs/`, `recordings/` from the snapshot back under `~/.chug-a-lug/`.
-3. `docker compose up -d`
+3. `just up`, or `docker network create chugalug-edge` then `docker compose up -d`. `compose.yml` joins the
+   external `chugalug-edge` network, and Compose starts nothing on a machine that lacks it.
 
 ## Disaster fallback (home internet or power is out on event day)
 1. On any Linux VPS: install Docker, `git clone` the repo, copy `.env` and the latest `~/.chug-a-lug/backups/snapshot-*` over.
-2. Restore as above and `docker compose up -d`. The tunnel token in `.env` moves with it; Cloudflare routes
+2. Restore as above, step 3 included: a new machine has no `chugalug-edge` network. The tunnel token in `.env` moves with it; Cloudflare routes
    to whichever `cloudflared` is connected, so `docker compose stop cloudflared` at home first if that box
    is still alive.
 3. About 15 minutes; rehearse once before December.
@@ -461,7 +462,7 @@ A second stack beside production: Compose project `chug-a-lug-staging` (`compose
 (`CLOCK=1`). Production's one `cloudflared` carries it over the external Docker network `chugalug-edge`
 (both start scripts create it if missing); staging is reachable only while production's `cloudflared` runs.
 
-- `just staging-up`, `just staging-down`, `just staging-logs [SERVICE]` (services are `staging-web` and `staging-pocketbase`: never name them `web`/`pocketbase`, or production's `cloudflared` could resolve them on `chugalug-edge`), `just staging-backup`, `just staging-from-prod` (backs staging up, takes a fresh production backup through its API, then swaps staging's `pb_data`, `gtfs` and `places` for it and waits up to 90 s for PocketBase and web; on failure the `*.previous` directories are renamed back; `recordings/` is untouched; refuses overlapping data paths or paths inside a checkout).
+- `just staging-up`, `just staging-down`, `just staging-logs [SERVICE]` (services are `staging-web` and `staging-pocketbase`: never name them `web`/`pocketbase`, or production's `cloudflared` could resolve them on `chugalug-edge`), `just staging-backup`, `just staging-from-prod` (backs staging up, takes a fresh production backup through its API, then swaps staging's `pb_data`, `gtfs` and `places` for it and waits up to 90 s for PocketBase and web; on failure the `*.previous` directories are renamed back; `recordings/` is untouched; refuses overlapping data paths, paths inside a checkout, and staging credentials that are missing or equal to production's). Staging's first start on the copy rotates every auth collection's token secrets, so no token from one stack works on the other: everyone signs in to staging again.
 - Secrets: add `STAGING_INTERNAL_SECRET` and `STAGING_PB_ADMIN_PASSWORD` (fresh random values, different
   from production's `INTERNAL_SECRET` / `PB_ADMIN_PASSWORD`) to `.env`; `staging-up.sh` refuses to start
   without them. Staging services have no `env_file`: only the allowlist in `compose.staging.yml` reaches

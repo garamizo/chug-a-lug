@@ -60,7 +60,8 @@ test('off the event day Live says see you and its chat shows only today’s acti
   // Live carries the tab bar so the Tab can be opened; with no stop to file a drink under, it takes none.
   await expect(page.getByTestId('tab-bar')).toBeVisible();
   await openTab(page);
-  await expect(page.getByTestId('drink-beer')).toBeVisible();
+  await expect(page.getByTestId('drink-beer')).toBeDisabled();
+  await expect(page.getByText(copy.tabClosed)).toBeVisible();
   // The planner carries no tab bar.
   await page.goto('/plan');
   await expect(page.getByTestId('tab-bar')).toHaveCount(0);
