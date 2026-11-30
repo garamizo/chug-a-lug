@@ -133,17 +133,20 @@ edits them.
   reached). `walk_l` = `l.walk_min`.
 - Planned at-station minute `target = S + T + W + walk_l`; earliest possible `earliest = S + W + walk_l`
   (zero venue time).
-- **Candidates** (Codex 3, 6): journeys from `l.station_id` to the next group's station, enumerated
-  by repeatedly calling `planLeg(m)` from `m = earliest`, each time advancing `m` past the previous
-  candidate's *board minute*, until the list holds every candidate with board ≤ `target` plus at
-  least 3 after it (cap 16 iterations, stop at end of service). A candidate's **board minute** is
-  the minute the crew must be at `l`'s station: the first train segment's `dep`, minus a leading walk
-  segment's `minutes` for walk-then-train shapes. Dedupe by board minute.
+- **Candidates** (Codex 3, 6; second pass 1): a new planner helper lists journeys of all five
+  `planLeg` shapes **by board minute** — every first-segment train from `l.station_id` (direct to
+  the destination, to the other downtown terminal, to a downtown transfer station) and, from a
+  downtown terminal, every walk-then-train boarding `train.dep − DOWNTOWN_WALK_MIN` — keeping per
+  board minute the journey with the earliest arrival. `planLeg` itself is unchanged and still
+  answers "first journey from m". The window is `[earliest, target + 180 min]`; the choices kept
+  are the up-to-4 boards before `target` and up-to-4 at/after it (nearest first). A candidate's
+  **board minute** is when the crew must be at `l`'s station: the first train's `dep`, or for
+  walk-then-train the train's `dep` minus the leading walk.
 - **Pick**: the candidate whose board minute is closest to `target`; tie → the later one. No
   candidates → today's impossible leg at `target`. Walk-only legs (OTC↔Union) are not snapped.
 - **Effective venue time** `V = board − S − W − walk_l` (≥ 0 by construction). The venues share `V`.
-  The leg out of `l` gets `readyMin = board − walk_l`, `departMin`/`arriveMin`/`segments` from the
-  picked journey.
+  The leg out of `l` gets `readyMin = board − walk_l`, `departMin = board` (for walk-then-train the
+  leading walk starts at board, second pass 2), `arriveMin`/`segments` from the picked journey.
 - **Choices** (Codex 8): each candidate becomes a choice `{ total, boardAt, departAt }` with
   `total = board − S − W − walk_l` (the `T` that lands exactly on it, so a pick is honoured at
   distance 0) and `departAt` = the first train's departure (shown to people). The list rides on the
@@ -155,7 +158,8 @@ edits them.
   arrival at `f`; the snap target is unchanged (`S + T + W + walk_l`) and `earliest` becomes
   `M + W_rest + walk_l` (`W_rest` = walks from `k` on). Venues `k..l` share the remaining
   `board − M − W_rest − walk_l`. Choices' `total` stays measured from `S`, so the dropdown means
-  the same thing before and after a check-in. Choices whose board is before `earliest` are dropped.
+  the same thing before and after a check-in. Choices whose board is before `earliest`, or whose `total` would be negative (an early check-in;
+  second pass 3), are dropped, and the snap picks only among the kept ones.
 - The client never derives arrival itself: choices arrive from the planner already in `total`
   terms.
 
@@ -163,7 +167,8 @@ edits them.
 `target`, then the midnight fallback), measured with the group rules above: at-station minute
 `max(target, earliest)`, `readyMin = that − walk_l`. With the anchor at the last group, the target
 does not move unless the crew is late, so `closingFresh` (`web/src/lib/live/current.ts`) changes to
-"fresh iff `closing.ready_at ≥ anchor.at`": a leg planned from the check-in is never earlier than
+"fresh iff `closing.ready_at ≥ anchor.at − 60 s`" (the planner rounds the anchor to a minute,
+second pass 6): a leg planned from the check-in is never earlier than
 it, and a stale leg that is earlier is exactly the late case that needs the recompute.
 Choices are still computed for it (same
 enumeration toward `start_station`), so the dropdown lists trains home; a pick lands exactly on one.
@@ -185,10 +190,13 @@ maps `choices` to ISO times.
   choices as "<departAt> · <total> layover"; plain half-hour steps of `T` only when the leg has no
   choices (walk-only, feed down, preview failed). Selected value: the snapped `V`'s `total` (the
   choice the planner picked); for the run home, `T` (with "(current)" if off-train).
-- **Picking** a value `X` sets the group's total to `X`: the last card's `dwell_min` becomes
-  `X − (sum of the other cards' dwell_min)` when that is ≥ 0; otherwise the other cards are set to 0
-  and the last card to `X`. Writes go through the `actions` prop (`setDwell`), so the staged editor
-  stages them and drafts write them, as today.
+- **Picking** a value `X` sets the group's total to `X` by spreading it evenly over the group's
+  stops (floor, remainder on the last; second pass 4, 5), so stored shares match the planner's
+  estimates and deleting a bar removes about its estimated share. Each `dwell_min` stays within
+  the schema's 0–600 (`1758400000_planning.js`); choices with `total > 600 × n` are not offered.
+  Only changed stops are written, through the `actions` prop (`setDwell`), so the staged editor
+  stages them and drafts write them, as today. A newly added stop's default 60 joins the sum
+  unevenly until the next pick; that is accepted.
 - **Read-only view**: the station-last card shows "<V> layover" for the group (from legs:
   `ready_at` of the leg out minus the group's arrival, minus walks); inner cards show nothing.
 
