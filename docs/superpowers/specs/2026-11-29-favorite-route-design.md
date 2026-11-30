@@ -137,13 +137,14 @@ edits them.
   `planLeg` shapes **by board minute** — every first-segment train from `l.station_id` (direct to
   the destination, to the other downtown terminal, to a downtown transfer station) and, from a
   downtown terminal, every walk-then-train boarding `train.dep − DOWNTOWN_WALK_MIN` — keeping per
-  board minute the journey with the earliest arrival. `planLeg` itself is unchanged and still
+  board minute the journey with the earliest arrival, and dropping any journey a later-boarding one
+  arrives no later than (a backtrack via downtown is never an "earlier train"). `planLeg` itself is unchanged and still
   answers "first journey from m". The window is `[earliest, target + 180 min]`; the choices kept
   are the up-to-4 boards before `target` and up-to-4 at/after it (nearest first). A candidate's
   **board minute** is when the crew must be at `l`'s station: the first train's `dep`, or for
   walk-then-train the train's `dep` minus the leading walk.
 - **Pick**: the candidate whose board minute is closest to `target`; tie → the later one. No
-  candidates → today's impossible leg at `target`. Walk-only legs (OTC↔Union) are not snapped.
+  candidates → today's impossible leg at `max(target, earliest)` (never before a check-in). Walk-only legs (OTC↔Union) are not snapped.
 - **Effective venue time** `V = board − S − W − walk_l` (≥ 0 by construction). The venues share `V`.
   The leg out of `l` gets `readyMin = board − walk_l`, `departMin = board` (for walk-then-train the
   leading walk starts at board, second pass 2), `arriveMin`/`segments` from the picked journey.
