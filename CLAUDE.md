@@ -55,12 +55,15 @@ The harnesses bind fixed ports, so two worktrees cannot run them simultaneously:
 
 - e2e (`npm run test:e2e`): **15173** for the web server, **18093** for its PocketBase.
 - Hooks (`bash scripts/test-hooks.sh`): **18090** for the normal pass's PocketBase, **18091** for the
-  simulation pass's (the two run at once), **18095** for `recompute.test.ts`'s listener.
+  simulation pass's (the two run at once), **18095** for `recompute.test.ts`'s listener,
+  **18092** for the clock pass's.
+- Clock e2e (`npm run test:clock`): **15175** for the web server, **18097** for its PocketBase.
 - The production stack (`just up`): **8090** for PocketBase, **3000** for the web server.
+- The staging stack (`just staging-up`): **8190** for PocketBase, **3100** for the web server.
 - **12525–12526** for the SMTP sink and its control API
   (`web/scripts/test-fakes.mjs`).
 
-Never point a dev or test server at 8090 or 3000 — that is the live stack on this machine.
+Never point a dev or test server at 8090, 3000, 8190 or 3100 — those are the live and staging stacks on this machine.
 
 ## Deploying
 

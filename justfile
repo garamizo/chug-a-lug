@@ -31,6 +31,18 @@ build:
 up:
     bash scripts/up.sh
 
+staging-up:
+    bash scripts/staging-up.sh
+
+staging-down:
+    docker compose -p chug-a-lug-staging -f compose.staging.yml down
+
+staging-logs SERVICE="":
+    docker compose -p chug-a-lug-staging -f compose.staging.yml logs -f {{SERVICE}}
+
+staging-backup:
+    PB_URL=http://127.0.0.1:8190 CHUG_DATA=$HOME/.chug-a-lug-staging PB_ADMIN_PASSWORD=$STAGING_PB_ADMIN_PASSWORD python3 scripts/backup.py
+
 # Replan every route from today on (after a deploy that changes how legs are planned). Re-run it to retry.
 recompute-all:
     curl --fail-with-body -sS -X POST -H "x-internal-secret: $INTERNAL_SECRET" "http://127.0.0.1:3000/api/internal/recompute?all=1"

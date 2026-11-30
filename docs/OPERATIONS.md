@@ -381,7 +381,7 @@ to the event day. `just up` runs `docker compose -f compose.yml up -d --build` a
 database, `~/.chug-a-lug/pb_data`.
 
 
-Tests use disposable credentials/data and ports 15173/18093 (e2e) and 18090/18091 (hooks), one suite
+Tests use disposable credentials/data and ports 15173/18093 (e2e), 15175/18097 (clock e2e) and 18090/18091/18092 (hooks), one suite
 at a time. Never test against the regular stack ports 3000/8090. The advanced standalone launcher
 remains available through `node web/scripts/sim.mjs` for isolated developer runs, independent of the
 real stack.
@@ -453,3 +453,21 @@ ignored and reported; malformed complete rows are rejected.
 The isolated recording test plays this synthetic fixture with its archived timetable.
 
 Never re-date protobuf headers to pretend the recording is from another Saturday.
+
+## Staging
+
+A second stack beside production: Compose project `chug-a-lug-staging` (`compose.staging.yml`), data in
+`~/.chug-a-lug-staging`, PocketBase on 127.0.0.1:8190 and web on 127.0.0.1:3100, the clock on
+(`CLOCK=1`). Production's one `cloudflared` carries it over the external Docker network `chugalug-edge`
+(both start scripts create it if missing); staging is reachable only while production's `cloudflared` runs.
+
+- `just staging-up`, `just staging-down`, `just staging-logs [SERVICE]`, `just staging-backup`.
+- Secrets: add `STAGING_INTERNAL_SECRET` and `STAGING_PB_ADMIN_PASSWORD` (fresh random values, different
+  from production's `INTERNAL_SECRET` / `PB_ADMIN_PASSWORD`) to `.env`; `staging-up.sh` refuses to start
+  without them. Staging services have no `env_file`: only the allowlist in `compose.staging.yml` reaches
+  them, so the tunnel token never does. A new key staging needs must be added there.
+- `bash scripts/check-compose.sh` renders both compose files and checks the pins and the allowlist.
+- Tunnel hostnames (dashboard fallback): Cloudflare Zero Trust -> Networks -> Tunnels -> `chugalug` ->
+  Published application routes (Public Hostname tab in older dashboards) -> add two:
+  `staging.chugalug.app` -> HTTP `staging-web:3000`, and `pb-staging.chugalug.app` -> HTTP
+  `staging-pocketbase:8090`.

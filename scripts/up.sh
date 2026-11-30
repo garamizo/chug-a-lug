@@ -10,4 +10,5 @@ CHUG_DATA="${CHUG_DATA:-$HOME/.chug-a-lug}"
 CHUG_DATA="${CHUG_DATA/#\~/$HOME}"   # .env values arrive with ~ unexpanded
 mkdir -p "$CHUG_DATA"/pb_data "$CHUG_DATA"/gtfs "$CHUG_DATA"/places "$CHUG_DATA"/recordings
 export CHUG_DATA
+docker network inspect chugalug-edge >/dev/null 2>&1 || docker network create chugalug-edge >/dev/null
 docker compose -f compose.yml up -d --build

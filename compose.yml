@@ -7,6 +7,7 @@ services:
     env_file: .env
     environment:
       SIM: "0"
+      CLOCK: "0"  # a .env that carries CLOCK=1 must not turn the clock on in production
       WEB_INTERNAL_URL: http://web:3000
     # The web server signs in as this superuser for every venue lookup and recompute. Upsert it from
     # .env on every start, so a fresh or restored database (or a rotated password) cannot lock it out.
@@ -34,6 +35,8 @@ services:
     environment:
       SIM: "0"
       PUBLIC_SIM: "0"
+      CLOCK: "0"
+      PUBLIC_CLOCK: "0"
       ORIGIN: ${ORIGIN:?Set ORIGIN in .env}
       PUBLIC_PB_URL: ${PUBLIC_PB_URL:?Set PUBLIC_PB_URL in .env}
       PB_URL: http://pocketbase:8090
@@ -55,8 +58,16 @@ services:
     image: cloudflare/cloudflared:latest
     restart: unless-stopped
     command: tunnel --no-autoupdate run
+    # chugalug-edge also carries staging's web and pocketbase (compose.staging.yml); see docs/OPERATIONS.md.
+    networks:
+      - default
+      - chugalug-edge
     environment:
       TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
     depends_on:
       - web
       - pocketbase
+
+networks:
+  chugalug-edge:
+    external: true
