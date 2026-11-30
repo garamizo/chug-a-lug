@@ -1,6 +1,8 @@
 import { error } from '@sveltejs/kit';
 import { beforeEach, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ requireUser: vi.fn(), readContext: vi.fn(), change: vi.fn() }));
+const schedule = vi.hoisted(() => ({ getSchedule: vi.fn() }));
+vi.mock('$lib/server/metra', () => ({ metra: schedule }));
 vi.mock('$lib/server/pb', () => ({ requireUser: mocks.requireUser }));
 vi.mock('$lib/server/sim/clock', () => ({ simulationClock: mocks }));
 const { GET, POST } = await import('../../src/routes/api/sim/clock/+server');
@@ -52,4 +54,19 @@ it('rejects malformed JSON and non-object bodies', async () => {
   expect((await POST(bad)).status).toBe(400);
   expect((await POST(request(null))).status).toBe(400);
   expect(mocks.change).not.toHaveBeenCalled();
+});
+const live = (eventNow: string) => ({ enabled: true, source: 'live', revision: 3, eventNow });
+it('reports whether the timetable covers a live clock date, and omits it when the schedule fails', async () => {
+  const { buildSchedule, unzipGtfs } = await import('$lib/metra/gtfs');
+  const { readFileSync } = await import('node:fs');
+  schedule.getSchedule.mockResolvedValue(buildSchedule(unzipGtfs(readFileSync('tests/fixtures/gtfs.zip')), '2026-12-26'));
+  mocks.readContext.mockResolvedValue(live('2026-12-26T18:00:00.000Z'));
+  expect(await (await GET(request())).json()).toMatchObject({ covered: true });
+  mocks.readContext.mockResolvedValue(live('2031-01-01T18:00:00.000Z'));
+  expect(await (await GET(request())).json()).toMatchObject({ covered: false });
+  schedule.getSchedule.mockRejectedValue(new Error('offline'));
+  const res = await GET(request());
+  const body = await res.json();
+  expect(res.status).toBe(200); expect(body).toMatchObject({ revision: 3 }); expect('covered' in body).toBe(false);
+  expect((await POST(request({ expectedRevision: 3, action: 'pause' }))).status).toBe(200);
 });

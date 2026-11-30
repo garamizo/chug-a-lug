@@ -3,6 +3,9 @@ import type { RequestHandler } from './$types';
 import { copy } from '$lib/labels';
 import { requireUser } from '$lib/server/pb';
 import { simulationClock } from '$lib/server/sim/clock';
+import { metra } from '$lib/server/metra';
+import { servicesOn } from '$lib/metra/gtfs';
+import { todayInTz } from '$lib/time';
 import { ClockServiceError } from '$lib/server/sim/service';
 
 const headers = { 'Cache-Control': 'no-store', Vary: 'Authorization' };
@@ -14,7 +17,13 @@ const failure = (err: unknown) => {
 export const GET: RequestHandler = async ({ request }) => {
   try {
     await requireUser(request);
-    return json(await simulationClock.readContext(), { headers });
+    const context = await simulationClock.readContext();
+    if (!context.enabled || context.source !== 'live') return json(context, { headers });
+    // `covered` is absent when the timetable cannot load; the rest of the context still matters.
+    try {
+      const schedule = await metra.getSchedule(context);
+      return json({ ...context, covered: servicesOn(schedule, todayInTz(new Date(context.eventNow))).size > 0 }, { headers });
+    } catch { return json(context, { headers }); }
   }
   catch (err) { return failure(err); }
 };

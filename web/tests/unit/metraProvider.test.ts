@@ -75,3 +75,32 @@ it('a stations snapshot preserves the static-only request behavior in normal mod
   expect(start).not.toHaveBeenCalled();
   rt.stop();
 });
+function liveSetup(following: boolean) {
+  const wall = '2026-12-26T18:24:00.000Z';
+  const context = { enabled: true as const, runId: 'staging-1', revision: 2, rate: 1, resumeRate: 1, source: 'live' as const,
+    recordingId: null, serviceDate: '2026-12-26', windowStart: '2020-01-01T00:00:00.000Z', windowEnd: '2100-01-01T00:00:00.000Z',
+    epochStart: following ? wall : '2026-11-02T15:00:00.000Z', wallStart: wall, eventNow: following ? wall : '2026-11-02T15:00:00.000Z',
+    serverWallNow: wall, ended: false } as ClockContext;
+  const liveStatic = createStaticLoader({ url: pathToFileURL(resolve('tests/fixtures/gtfs.zip')).href, publishedUrl: '', dataDir: '/tmp/unused' });
+  const rt = createRealtimeLoader({ base: '', token: '' }); const start = vi.spyOn(rt, 'start').mockImplementation(() => {});
+  const provider = createMetraProvider({ liveStatic, liveRealtime: rt, readContext: async () => context,
+    recordingsDir: '/missing', timetableUrl: '' });
+  return { context, provider, start, liveStatic };
+}
+it('a following live clock serves the real schedule and starts the poller', async () => {
+  const { provider, start, liveStatic } = liveSetup(true);
+  const snap = await provider.snapshot();
+  expect(snap).toMatchObject({ source: 'live', serviceDate: '2026-12-26', revision: 2 });
+  expect(snap.schedule).toBe(await liveStatic.getSchedule());
+  expect(start).toHaveBeenCalledOnce();
+});
+it('a moved live clock reuses the live schedule with empty feeds and any date', async () => {
+  const { context, provider, start, liveStatic } = liveSetup(false);
+  const snap = await provider.snapshot();
+  expect(snap).toMatchObject({ source: 'timetable', serviceDate: '2026-11-02' });
+  expect(snap.schedule).toBe(await liveStatic.getSchedule());
+  expect(snap.feeds).toEqual({ positions: null, alerts: null, tripupdates: null });
+  Object.assign(context, { eventNow: '2026-11-03T15:00:00.000Z' });
+  await expect(provider.snapshot()).resolves.toMatchObject({ serviceDate: '2026-11-03' });
+  expect(start).not.toHaveBeenCalled();
+});

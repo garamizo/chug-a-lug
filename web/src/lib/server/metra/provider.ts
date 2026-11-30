@@ -2,7 +2,9 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { buildSchedule, servicesOn, unzipGtfs, type Schedule } from '../../metra/gtfs';
 import { copy } from '../../labels';
+import { isFollowing } from '../../sim/clock';
 import type { ClockContext } from '../sim/service';
+import { todayInTz } from '../../time';
 import { createReplay, type ReplayDiagnostic } from './replay';
 import { snapshotFeeds, type createRealtimeLoader } from './realtime';
 import type { createStaticLoader, StaticStatus } from './static';
@@ -21,7 +23,8 @@ export function createMetraProvider(config: ProviderConfig) {
   let selected: Promise<{ schedule: Schedule; staticStatus: StaticStatus; replay?: Awaited<ReturnType<typeof createReplay>> }> | undefined;
   let identity: string | undefined;
   async function load(context: ClockContext) {
-    if (!context.enabled) return { schedule: await config.liveStatic.getSchedule(), staticStatus: config.liveStatic.status() };
+    // A live clock has no identity lock: the real timetable serves any date the clock visits.
+    if (!context.enabled || context.source === 'live') return { schedule: await config.liveStatic.getSchedule(), staticStatus: config.liveStatic.status() };
     const key = JSON.stringify([context.runId, context.source, context.recordingId, context.serviceDate, context.windowStart, context.windowEnd]);
     if (identity !== undefined && identity !== key) throw new MetraSetupError();
     identity = key;
@@ -50,16 +53,17 @@ export function createMetraProvider(config: ProviderConfig) {
       const context = await config.readContext();
       const loaded = await load(context);
       let realtime;
-      if (!context.enabled) {
+      const following = !context.enabled || (context.source === 'live' && isFollowing(context));
+      if (following) {
         if (options.startPolling !== false) config.liveRealtime.start();
         realtime = { ...config.liveRealtime.snapshot(new Date(context.eventNow)), diagnostics: [] as ReplayDiagnostic[] };
       } else if ('replay' in loaded && loaded.replay) {
         realtime = await loaded.replay.snapshot(context);
       } else realtime = { ...snapshotFeeds({ positions: null, tripupdates: null, alerts: null }, new Date(context.eventNow), false), diagnostics: [] as ReplayDiagnostic[] };
       return { ...realtime, schedule: loaded.schedule, staticStatus: loaded.staticStatus,
-        source: context.enabled ? context.source : 'live' as const,
+        source: !context.enabled || following ? 'live' as const : context.source === 'live' ? 'timetable' as const : context.source,
         revision: context.enabled ? context.revision : null,
-        serviceDate: context.enabled ? context.serviceDate : null, eventNow: context.eventNow };
+        serviceDate: !context.enabled ? null : context.source === 'live' ? todayInTz(new Date(context.eventNow)) : context.serviceDate, eventNow: context.eventNow };
     }
   };
 }
