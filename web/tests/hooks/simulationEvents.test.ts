@@ -47,4 +47,12 @@ describe.skipIf(process.env.SIM !== '1')('simulation event hooks', () => {
     const logs = await (await get(`${path('event_log')}?filter=${encodeURIComponent(`kind='locked' && itinerary='${itinerary}'`)}`, root)).json();
     expect(Date.parse(logs.items[0].at)).toBe(Date.parse(epoch));
   });
+  it('stamps a mute with event time, keeping created as wall time', async () => {
+    const rider = await loginToken('Sim Mutee');
+    const res = await post(`/api/crawl/users/${rider.id}/role`, { muted: true }, conductor);
+    expect(res.status).toBe(200);
+    const row = await (await get(`${path('users')}/${rider.id}`, root)).json();
+    expect(Math.abs(Date.parse(row.mutes[0].at) - Date.parse(epoch))).toBeLessThan(2000);
+    expect(Math.abs(Date.now() - Date.parse(row.mutes[0].created))).toBeLessThan(10000);
+  });
 });

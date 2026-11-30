@@ -96,10 +96,11 @@ exports.ensureConductor = function (app, raw) {
     c.setEmail(email)
     c.setPassword($security.randomString(40))
   }
-  if (!(c.id && c.getBool('is_admin') && c.verified() && exports.roleOf(c) === 'crew')) {
+  if (!(c.id && c.getBool('is_admin') && c.verified() && exports.roleOf(c) === 'crew' && !c.getBool('muted'))) {
     c.setVerified(true)
     c.set('is_admin', true)
     c.set('role', 'crew')
+    c.set('muted', false) // the role endpoint can't touch the Conductor's own row; mutes history stays
     app.save(c)
   }
   if ($os.getenv('SIM') !== '1') {

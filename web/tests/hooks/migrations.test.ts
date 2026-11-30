@@ -621,6 +621,7 @@ it('startup leaves one Conductor outside rehearsals', async () => {
     { label: 'a Conductor in need of repair', sim: '0', conductor: `c.setVerified(false); c.set('is_admin', false);` },
     { label: 'an already valid Conductor', sim: '0', conductor: '' },
     { label: 'a Conductor left a Trainspotter', sim: '0', conductor: `c.set('role', 'trainspotter');` },
+    { label: 'a muted Conductor', sim: '0', conductor: `c.set('muted', true); c.set('mutes', [{ at: '2026-12-26T18:00:00.000Z', created: '2026-12-26 18:00:00.000Z' }]);` },
     { label: 'a rehearsal', sim: '1', conductor: '' }
   ];
   for (const { label, sim, conductor } of cases) {
@@ -643,6 +644,7 @@ it('startup leaves one Conductor outside rehearsals', async () => {
         const extra = app.findAuthRecordByEmail('users', 'extra@test.invalid');
         const c = app.findAuthRecordByEmail('users', 'conductor@test.invalid');
         if (!c.getBool('is_admin') || !c.verified() || c.getString('role') !== 'crew') throw new Error('Conductor not repaired');
+        if (c.getBool('muted')) throw new Error('the Conductor is still muted');
         const logged = app.findRecordsByFilter('access_log', "event = 'role_changed' && user = {:id}", '', 0, 0, { id: extra.id });
         if (${sim === '1'}) {
           if (!extra.getBool('is_admin')) throw new Error('a rehearsal demoted extra');
