@@ -136,7 +136,8 @@ test('three sessions rehearse clock, replay, route edits, Tab, Freight and recon
     await expect(page.getByTestId('bulletin-body')).toHaveValue('Rehearsal: continue to La Grange.');
     await expect(page.getByTestId('preview-status')).toHaveCount(0);
     await page.getByTestId('bulletin-send').click();
-    await expect(page).toHaveURL(new RegExp(`/plan/${route.id}$`));
+    // On the event day the planner is closed: Save returns to The Route.
+    await expect(page).toHaveURL(/\/route$/);
     expect(submissions).toHaveLength(2); expect(submissions[1]).toEqual(submissions[0]);
     expect(await pb.collection('broadcasts').getFullList()).toHaveLength(1);
     await other.getByTestId('bulletin-ack').click();
