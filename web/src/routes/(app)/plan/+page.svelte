@@ -4,9 +4,10 @@
   import { pb, auth, subscribe } from '$lib/pb';
   import { label, copy } from '$lib/labels';
   import { liveDay } from '$lib/live/day.svelte';
+  import { isMuted } from '$lib/roles';
   import { canDelete, canEditSettings } from '$lib/permissions';
   import { countBy, deleteRoute, routeChip, sortRoutes } from '$lib/planList';
-  import { titleError } from '$lib/routeTitle';
+  import { failText, titleError } from '$lib/routeTitle';
   import Board from '$lib/components/Board.svelte';
   import BoardRow from '$lib/components/BoardRow.svelte';
   import IconButton from '$lib/components/IconButton.svelte';
@@ -64,10 +65,11 @@
     try {
       const record = await pb.collection('itineraries').create<Itinerary>({ title: title.trim(), created_by: $auth.user?.id, start_station: HOME_STATION.id, start_station_name: HOME_STATION.name });
       await goto(`/plan/${record.id}/edit`);
-    } catch (err) { error = titleError(err) ?? ((err as Error).message || copy.genericError); }
+    } catch (err) { error = titleError(err) ?? failText(err); }
     finally { busy = false; }
   }
 
+  const muted = $derived(isMuted($auth.user, liveDay.roster));
   const currentId = $derived(liveDay.itinerary?.id ?? null);
   const hrefFor = (it: Row) => (it.status === 'locked' && it.id === currentId ? '/route' : `/plan/${it.id}`);
   const subtitle = (it: Row) => `${copy.byBuilder} ${it.expand?.created_by?.name ?? '…'} · ${stops.get(it.id) ?? 0} ${copy.stopsShort} · 🍻 ${cheers.get(it.id) ?? 0}`;
@@ -84,9 +86,10 @@
 
 <form class="new" onsubmit={create} aria-busy={busy}>
   <label for="title" class="sr">{copy.draftTitle}</label>
-  <input id="title" bind:value={title} placeholder={copy.newRoutePlaceholder} maxlength="80" required data-testid="draft-title" disabled={busy} />
-  <IconButton type="submit" icon="add" tone="primary" label={copy.newRoute} disabled={busy} testid="create-draft" size={48} />
+  <input id="title" bind:value={title} placeholder={copy.newRoutePlaceholder} maxlength="80" required data-testid="draft-title" disabled={busy || muted} />
+  <IconButton type="submit" icon="add" tone="primary" label={copy.newRoute} disabled={busy || muted} testid="create-draft" size={48} />
 </form>
+{#if muted}<p role="status" data-testid="muted-notice">{copy.mutedNotice}</p>{/if}
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 
 {#if items.length === 0}<p>{copy.noDrafts}</p>{/if}

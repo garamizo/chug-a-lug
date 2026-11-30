@@ -32,6 +32,11 @@ export function hookCode(err: unknown): string | null {
   return raw?.toLowerCase().replace(/\.$/, '') ?? null;
 }
 
+/** What a refused write says: the muted notice for a mute, else the server's own words. */
+export function failText(err: unknown): string {
+  return hookCode(err) === 'muted' ? copy.mutedNotice : (err as Error).message || copy.genericError;
+}
+
 export function titleError(err: unknown): string | null {
   const code = hookCode(err);
   return code === 'title_taken' ? copy.titleTaken : code === 'title_invalid' ? copy.titleInvalid : null;

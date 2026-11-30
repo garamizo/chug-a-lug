@@ -5,6 +5,9 @@
   import { pb, auth } from '$lib/pb';
   import { api } from '$lib/api';
   import { copy } from '$lib/labels';
+  import { failText } from '$lib/routeTitle';
+  import { isMuted } from '$lib/roles';
+  import { liveDay } from '$lib/live/day.svelte';
   import { canEditStops } from '$lib/permissions';
   import { haversineM, walkMinutes } from '$lib/geo';
   import { PLANNER_ROUTE, insertionIndex, plannerStations, type Direction } from '$lib/lineMap';
@@ -49,7 +52,7 @@
 
   // Neither the builder of a locked/archived draft nor another crew member gets this deep link: send
   // them back to the read-only draft view, same as the edit screen's guard.
-  $effect(() => { if (itinerary && !canEditStops(itinerary, $auth.user)) void goto(`/plan/${itinerary.id}`, { replaceState: true }); });
+  $effect(() => { if (itinerary && (isMuted($auth.user, liveDay.roster) || !canEditStops(itinerary, $auth.user))) void goto(`/plan/${itinerary.id}`, { replaceState: true }); });
 
   async function pick(s: Station) {
     station = s; nearby = null; results = null; error = '';
@@ -100,7 +103,7 @@
       void api('/api/places/attach', { method: 'POST', json: { stopId: stop.id } }).catch(() => undefined);
       // Replace the open sheet's entry: Back from the editor must not reopen it and invite a second add.
       await goto(`/plan/${itineraryId}/edit`, { replaceState: true });
-    } catch (err) { error = (err as Error).message || copy.genericError; busy = ''; }
+    } catch (err) { error = failText(err); busy = ''; }
   }
 
   function addManual(event: SubmitEvent) {

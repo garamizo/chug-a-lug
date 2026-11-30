@@ -76,6 +76,10 @@ describe('sendProof', () => {
     const d = deps({ createMedia: vi.fn(async () => { throw { status: 400, response: { message: 'Trainspotter.' } }; }) });
     expect(await sendProof(send, d)).toEqual({ status: 'failed', message: copy.trainspotterNoTab, retryable: false });
   });
+  it('failureMessage maps muted to the muted notice and never offers Retry', async () => {
+    const d = deps({ createMedia: vi.fn(async () => { throw { status: 400, response: { message: 'Muted.' } }; }) });
+    expect(await sendProof(send, d)).toEqual({ status: 'failed', message: copy.mutedNotice, retryable: false });
+  });
   it('retries network and 5xx failures, never a server refusal', async () => {
     const fail = async (e: unknown) => (await sendProof(send, deps({ createMedia: vi.fn(async () => { throw e; }) }))) as { retryable: boolean };
     expect((await fail({ status: 503 })).retryable).toBe(true);

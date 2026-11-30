@@ -49,6 +49,7 @@ function failureMessage(err: unknown): string {
   if (code === 'proof_needs_stop') return copy.proofNeedsStop;
   // The Conductor made them a Trainspotter while this app was open: final, never a Retry.
   if (code === 'trainspotter') return copy.trainspotterNoTab;
+  if (code === 'muted') return copy.mutedNotice;
   return copy.uploadFailed;
 }
 

@@ -9,9 +9,15 @@ export function roleOf(u: { role?: string | null } | null | undefined): Role {
   return role === 'trainspotter' || role === 'put_off' ? role : 'crew';
 }
 
-/** Trainspotters keep no Tab: the bar shows its button disabled and the sheet never opens. */
-export function noTab(u: { role?: string | null } | null | undefined): boolean {
-  return roleOf(u) === 'trainspotter';
+/** Whether the Conductor has muted them: the roster entry is the live answer, the session record the fallback. */
+export function isMuted(me: { id?: string; muted?: boolean } | null | undefined, roster: { id: string; muted?: boolean }[]): boolean {
+  if (!me) return false;
+  return roster.find((u) => u.id === me.id)?.muted ?? me.muted ?? false;
+}
+
+/** Trainspotters and muted people keep no Tab: the bar shows its button disabled and the sheet never opens. */
+export function noTab(u: { id?: string; role?: string | null; muted?: boolean } | null | undefined, roster: { id: string; muted?: boolean }[] = []): boolean {
+  return roleOf(u) === 'trainspotter' || isMuted(u, roster);
 }
 
 /**

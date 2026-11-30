@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { clearRoutes, inviteLink, login, openTab, seedDraftRoute, seedLockedCrawl, settledOn, tapDrink } from './helpers';
+import { PB, clearRoutes, inviteLink, login, openTab, seedDraftRoute, seedLockedCrawl, sessionFor, settledOn, superuserToken, tapDrink } from './helpers';
 import { expectSaneLayout, type LayoutRule } from './layoutRules';
 import { copy } from '../../src/lib/labels';
 
@@ -124,6 +124,16 @@ test('crew pages on the event day', async ({ page, browser }) => {
   } finally {
     await context.close();
   }
+});
+
+test('a muted rider on the event day', async ({ page }) => {
+  await eventDay(page, 'E2E Sweep Muter');
+  await login(page, 'E2E Sweep Muted', CREW);
+  const id = (await sessionFor('E2E Sweep Muted')).record.id;
+  await fetch(`${PB}/api/collections/users/records/${id}`, { method: 'PATCH', headers: { 'content-type': 'application/json', Authorization: await superuserToken() }, body: JSON.stringify({ muted: true }) });
+  await sweep(page, [
+    { name: 'live, muted', open: (p) => p.goto('/live'), ready: (p) => p.getByTestId('muted-notice') }
+  ]);
 });
 
 test('a route with a run home', async ({ page }) => {

@@ -3,6 +3,9 @@
   import { goto } from '$app/navigation';
   import { pb, auth, subscribe } from '$lib/pb';
   import { copy, label } from '$lib/labels';
+  import { failText } from '$lib/routeTitle';
+  import { isMuted } from '$lib/roles';
+  import { liveDay } from '$lib/live/day.svelte';
   import type { ApprovalVote, Itinerary } from '$lib/types';
 
   let { itinerary }: { itinerary: Itinerary } = $props();
@@ -21,6 +24,7 @@
   const isAdmin = $derived(!!$auth.user?.is_admin);
   const mine = $derived(votes.find((v) => v.user === $auth.user?.id));
   const names = (value: 'go' | 'nogo') => votes.filter((v) => v.value === value).map((v) => v.expand?.user?.name ?? '…');
+  const muted = $derived(isMuted($auth.user, liveDay.roster));
   const open = $derived(itinerary.status === 'draft' && itinerary.vote_open);
 
   // `skipReload` for the lock path: it navigates away, and reloading into an unmounted component
@@ -28,7 +32,7 @@
   async function run(fn: () => Promise<unknown>, skipReload = false) {
     if (busy) return;
     busy = true; error = '';
-    try { await fn(); if (!skipReload) await load(); } catch (err) { error = (err as Error).message || copy.genericError; }
+    try { await fn(); if (!skipReload) await load(); } catch (err) { error = failText(err); }
     finally { busy = false; }
   }
   const toggleVote = () => run(() => pb.collection('itineraries').update(itinerary.id, { vote_open: !itinerary.vote_open }));
@@ -48,8 +52,8 @@
 
   {#if open}
     <div class="row">
-      <button type="button" class="go" class:active={mine?.value === 'go'} aria-pressed={mine?.value === 'go'} onclick={() => cast('go')} disabled={busy} data-testid="vote-go">✅ {copy.go}</button>
-      <button type="button" class="nogo" class:active={mine?.value === 'nogo'} aria-pressed={mine?.value === 'nogo'} onclick={() => cast('nogo')} disabled={busy} data-testid="vote-nogo">🚫 {copy.nogo}</button>
+      <button type="button" class="go" class:active={mine?.value === 'go'} aria-pressed={mine?.value === 'go'} onclick={() => cast('go')} disabled={busy || muted} data-testid="vote-go">✅ {copy.go}</button>
+      <button type="button" class="nogo" class:active={mine?.value === 'nogo'} aria-pressed={mine?.value === 'nogo'} onclick={() => cast('nogo')} disabled={busy || muted} data-testid="vote-nogo">🚫 {copy.nogo}</button>
     </div>
   {/if}
 

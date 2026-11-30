@@ -3,7 +3,7 @@
   // Only Conductor Bulletins are ever pinned; a message is just a message.
   import { ClientResponseError } from 'pocketbase';
   import { SvelteSet } from 'svelte/reactivity';
-  import { pb } from '$lib/pb';
+  import { pb, auth } from '$lib/pb';
   import { clientClock } from '$lib/sim/clock.svelte';
   import { copy, drinkIcons, labels, proofCaption } from '$lib/labels';
   import { fmtTime } from '$lib/time';
@@ -15,6 +15,8 @@
   import type { LightboxItem } from '$lib/types';
   import { nameColour } from '$lib/chatColour';
   import { HoldMenu } from '$lib/live/holdMenu.svelte';
+  import { hookCode } from '$lib/routeTitle';
+  import { isMuted } from '$lib/roles';
   import ChatBox from './ChatBox.svelte';
 
   let { itineraryId, userId, onfiles, onunsaved, uploading = false, uploadError = '' }: {
@@ -37,6 +39,7 @@
   const photos = $derived(all.filter((e) => e.media));
   const viewer = $derived<LightboxItem[]>(photos.map((e) => ({ url: pb.files.getURL(e.media!, e.media!.file, { thumb: '1200x0' }), full: pb.files.getURL(e.media!, e.media!.file), kind: e.media!.kind, caption: proofCaption(e.media!.drink_kind, e.author) })));
   const stopName = (id: string) => (id && liveDay.stops.find((s) => s.id === id)?.name) || '';
+  const muted = $derived(isMuted($auth.user, liveDay.roster));
   const error = $derived(sendError || (liveDay.feedError ? copy.chatLoadError : ''));
 
   // `cheers` (from `liveDay.feed.reactions`) is the only source of truth for who cheered what — no
@@ -52,7 +55,7 @@
     try {
       await clientClock.ready();
       await pb.collection('chat_messages').create({ itinerary: itineraryId, user: userId, body });
-    } catch (err) { sendError = copy.noSignal; throw err; }
+    } catch (err) { sendError = hookCode(err) === 'muted' ? copy.mutedNotice : copy.noSignal; throw err; }
     // Outside the try: the message is saved, and loadFeed reports its own failures (feedError).
     await liveDay.loadFeed();
   }
@@ -71,8 +74,9 @@
     } catch (err) {
       // 400 on create: another tab already cheered this. 404 on delete: another tab already
       // uncheered it. Either way the reload below shows the true state, so neither is a real error.
-      const known = err instanceof ClientResponseError && ((mine && err.status === 404) || (!mine && err.status === 400));
-      if (!known) sendError = copy.noSignal;
+      const isMute = hookCode(err) === 'muted';
+      const known = !isMute && err instanceof ClientResponseError && ((mine && err.status === 404) || (!mine && err.status === 400));
+      if (isMute) sendError = copy.mutedNotice; else if (!known) sendError = copy.noSignal;
     } finally {
       await liveDay.loadFeed();
       pending.delete(key);
@@ -99,8 +103,8 @@
   <!-- The box heads a newest-first thread. Its own wrapper is its sticky containing block, so it stays
        put up here instead of the bottom pinning it does under Comments. -->
   <div class="compose">
-    <ChatBox onsend={send} {onfiles} {onunsaved} busy={uploading} status={uploading ? copy.uploading : undefined} maxlength={280} placeholder={copy.messagePlaceholder}
-      inputTestid="chat-input" sendTestid="chat-send" fileTestid="freight-input" cameraTestid="freight-camera" />
+    {#if muted}<p class="muted-notice" data-testid="muted-notice">{copy.mutedNotice}</p>{:else}<ChatBox onsend={send} {onfiles} {onunsaved} busy={uploading} status={uploading ? copy.uploading : undefined} maxlength={280} placeholder={copy.messagePlaceholder}
+      inputTestid="chat-input" sendTestid="chat-send" fileTestid="freight-input" cameraTestid="freight-camera" />{/if}
   </div>
   <!-- A feed, not a log: a log takes new lines at its end, and this thread puts them first. -->
   <div class="log" role="feed" aria-label={copy.crewChat} aria-live="polite" aria-relevant="additions text">
@@ -130,9 +134,9 @@
         {#if c?.count}<span class="react" class:on={!!c.mine} data-testid="chat-cheers"><span aria-hidden="true">🍻</span>{#if c.count > 1} {c.count}{:else}<span class="sr"> 1</span>{/if}</span>{/if}
         {#if menu.openFor === entry.id && entry.target}
           <div class="menu" data-testid="chat-menu">
-            <button type="button" class="cheers" class:on={!!c?.mine} aria-pressed={!!c?.mine} disabled={pending.has(key!)}
+            {#if !muted}<button type="button" class="cheers" class:on={!!c?.mine} aria-pressed={!!c?.mine} disabled={pending.has(key!)}
               onclick={() => { menu.close(); void toggle(entry); }}
-              data-testid="cheers-{entry.id.replace(':', '-')}"><span aria-hidden="true">🍻</span> {labels.like}</button>
+              data-testid="cheers-{entry.id.replace(':', '-')}"><span aria-hidden="true">🍻</span> {labels.like}</button>{/if}
             {#if entry.kind === 'message' && entry.userId === userId}<button type="button" class="del" onclick={() => { menu.close(); void remove(entry); }}>{copy.deleteMessage}</button>{/if}
           </div>
         {/if}
@@ -162,6 +166,7 @@
   .pad { display: inline-block; width: 64px; }
   time { position: absolute; right: 8px; bottom: 3px; font-size: 11px; color: #9a927f; font-variant-numeric: tabular-nums; }
   .empty { color: #aaa; }
+  .muted-notice { color: #cdb88a; margin: 6px 0; }
   .upload-error { color: #ff8a80; margin: 6px 0; }
   .react { position: absolute; left: 8px; bottom: -13px; padding: 0 6px; border-radius: 999px; background: #2b2821; border: 1px solid #111;
     font-size: 12px; line-height: 20px; color: #ddd; }

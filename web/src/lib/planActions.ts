@@ -5,7 +5,7 @@ import { goto } from '$app/navigation';
 import { pb } from '$lib/pb';
 import { track } from '$lib/sends';
 import { copy } from '$lib/labels';
-import { titleError } from '$lib/routeTitle';
+import { failText, titleError } from '$lib/routeTitle';
 import type { Stop } from '$lib/types';
 
 export type PlanActions = {
@@ -31,7 +31,7 @@ export type PlanActions = {
 
 /** The draft behaviour: every change is a write, and the recompute hook follows it. */
 export function recordActions(itineraryId: string, onerror: (message: string) => void): PlanActions {
-  const fail = (err: unknown) => onerror((err as Error).message || copy.genericError);
+  const fail = (err: unknown) => onerror(failText(err));
   return {
     async setStartTime(hm) {
       try { await pb.collection('itineraries').update(itineraryId, { start_time: hm }); } catch (err) { fail(err); }

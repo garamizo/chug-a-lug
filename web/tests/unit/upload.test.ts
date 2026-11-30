@@ -49,6 +49,12 @@ describe('uploadBatch', () => {
     expect(refresh).toHaveBeenCalledOnce();
   });
 
+  it('uploadBatch reports the muted notice for a muted refusal', async () => {
+    const send = vi.fn(async () => { throw new ClientResponseError({ status: 400, response: { message: 'Muted.' } }); });
+    expect(await uploadBatch([file('a.jpg', 'image/jpeg')], send, async () => {}))
+      .toBe(`0 ${copy.uploadSent} 1 ${copy.uploadNotSent} ${copy.mutedNotice}`);
+  });
+
   it.each(['server', 'oversized', 'unsupported'])('continues after a middle %s failure and refreshes the landed files', async (failure) => {
     const middle = file('middle', failure === 'unsupported' ? 'application/pdf' : 'video/mp4');
     if (failure === 'oversized') Object.defineProperty(middle, 'size', { value: MAX_BYTES + 1 });

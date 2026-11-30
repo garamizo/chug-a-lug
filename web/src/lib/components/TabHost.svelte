@@ -29,7 +29,7 @@
   // A screen without the tab bar (the reel, or the clock leaving the event day) has no sheet either.
   $effect(() => { if (!shown) ui.tabOpen = false; });
   // Trainspotters don't run a Tab: its sheet never opens for them.
-  $effect(() => { if (noTab($auth.user)) ui.tabOpen = false; });
+  $effect(() => { if (noTab($auth.user, liveDay.roster)) ui.tabOpen = false; });
 
   let error = $state('');
   // Once the sheet is closed the error floats over the screen: briefly, as the failed Undo or Retry
@@ -229,7 +229,7 @@
 {/snippet}
 <input bind:this={camera} type="file" accept="image/*" capture="environment" hidden onchange={picked} oncancel={() => { tapped = null; picking = false; }} data-testid="tab-camera" />
 {#if shown}
-  {#if ui.tabOpen && liveDay.hasRoute && !noTab($auth.user)}
+  {#if ui.tabOpen && liveDay.hasRoute && !noTab($auth.user, liveDay.roster)}
     <TabSheet onclose={() => (ui.tabOpen = false)}>
       <!-- Counts read saved rows only. Undo my last one stays hidden while a photo is sending, so it is
            never mistaken for undoing that tap: the drink it would remove is an older one.

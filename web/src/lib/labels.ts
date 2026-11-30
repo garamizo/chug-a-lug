@@ -65,6 +65,8 @@ export const copy = {
   putOffHeading: 'Put off',
   changeRole: 'Change role',
   trainspotterNoTab: "Trainspotters don't run a Tab",
+  mutedNotice: 'The Conductor muted you. You can still follow along.',
+  mutedNoTab: 'Muted: no Tab for now',
   lastSeen: 'Last seen',
   never: 'never',
   accessLog: 'Access log',

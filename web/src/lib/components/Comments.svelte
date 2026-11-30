@@ -3,6 +3,9 @@
   import { onMount } from 'svelte';
   import { pb, auth, subscribe } from '$lib/pb';
   import { copy } from '$lib/labels';
+  import { failText } from '$lib/routeTitle';
+  import { isMuted } from '$lib/roles';
+  import { liveDay } from '$lib/live/day.svelte';
   import { fmtDateTime } from '$lib/time';
   import { nameColour } from '$lib/chatColour';
   import { HoldMenu } from '$lib/live/holdMenu.svelte';
@@ -15,6 +18,7 @@
   let comments = $state<Comment[]>([]);
   // Only uploads lock the attach/camera buttons; text can always be sent.
   let uploading = $state(false), error = $state('');
+  const muted = $derived(isMuted($auth.user, liveDay.roster));
   const me = $derived($auth.user?.id ?? '');
   const menu = new HoldMenu();
   const filter = $derived(pb.filter('target_collection = {:c} && target_id = {:t}', { c: targetCollection, t: targetId }));
@@ -36,7 +40,7 @@
   async function send(body: string) {
     error = '';
     try { await pb.collection('comments').create({ ...base(), body }); }
-    catch (err) { error = (err as Error).message || copy.genericError; throw err; }
+    catch (err) { error = failText(err); throw err; }
     await load();
   }
   async function files(list: File[]) {
@@ -53,7 +57,7 @@
   }
   async function remove(c: Comment) {
     menu.close();
-    try { await pb.collection('comments').delete(c.id); await load(); } catch (err) { error = (err as Error).message || copy.genericError; }
+    try { await pb.collection('comments').delete(c.id); await load(); } catch (err) { error = failText(err); }
   }
   // A note is the server's record of a clone or rename: only the admin may clear one away.
   const canDelete = (c: Comment) => c.kind ? !!$auth.user?.is_admin : c.user === me || !!$auth.user?.is_admin;
@@ -98,8 +102,8 @@
     {:else}<p class="empty">{copy.noComments}</p>{/each}
   </div>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
-  <ChatBox onsend={send} onfiles={files} busy={uploading} status={uploading ? copy.uploading : undefined} maxlength={1000} placeholder={copy.commentPlaceholder}
-    inputTestid="comment-input" sendTestid="comment-post" fileTestid="comment-file" cameraTestid="comment-camera" />
+  {#if muted}<p role="status" data-testid="muted-notice">{copy.mutedNotice}</p>{:else}<ChatBox onsend={send} onfiles={files} busy={uploading} status={uploading ? copy.uploading : undefined} maxlength={1000} placeholder={copy.commentPlaceholder}
+    inputTestid="comment-input" sendTestid="comment-post" fileTestid="comment-file" cameraTestid="comment-camera" />{/if}
 </section>
 
 <style>

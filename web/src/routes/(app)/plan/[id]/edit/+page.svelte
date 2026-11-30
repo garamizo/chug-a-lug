@@ -6,6 +6,8 @@
   import { goto, replaceState } from '$app/navigation';
   import { page } from '$app/state';
   import { auth } from '$lib/pb';
+  import { isMuted } from '$lib/roles';
+  import { failText } from '$lib/routeTitle';
   import { api } from '$lib/api';
   import { copy } from '$lib/labels';
   import { canDelete, canEditSettings, canEditStops } from '$lib/permissions';
@@ -88,7 +90,9 @@
   const sheetStops = $derived(!draft ? [] : live && plan
     ? plan.stops.map((s) => ({ ...(draft!.stops.find((d) => d.id === s.id) ?? {}), ...s }) as unknown as Stop)
     : draft.stops);
-  const editable = $derived(!!draft && canEditStops(draft.itinerary, $auth.user));
+  const muted = $derived(isMuted($auth.user, liveDay.roster));
+  // A muted builder is sent back to the read-only view: every control here writes.
+  const editable = $derived(!!draft && !muted && canEditStops(draft.itinerary, $auth.user));
   const canManage = $derived(!!draft && canEditSettings(draft.itinerary, $auth.user));
 
   // Realtime reloads overlap; only the newest read may land, or an older one that started before the
@@ -361,7 +365,7 @@
       const id = await cloneRoute({ id: draft.itinerary.id, title });
       await goto(`/plan/${id}/edit?named=1`);
     }
-    catch (err) { error = (err as Error).message || copy.genericError; }
+    catch (err) { error = failText(err); }
     finally { cloning = false; }
   }
 
@@ -376,7 +380,7 @@
 <nav class="bar">
   {#if draft}<IconLink href="/plan/{draft.itinerary.id}" icon="back" label={copy.doneEditing} testid="done-editing" />{:else}<IconLink href="/plan" icon="back" label={copy.backToPlanner} />{/if}
   <span class="sp"></span>
-  {#if draft && !live && $auth.user}<IconButton icon="copy" label={copy.cloneRoute} onclick={() => void clone()} disabled={cloning} testid="clone-route" />{/if}
+  {#if draft && !live && $auth.user}<IconButton icon="copy" label={copy.cloneRoute} onclick={() => void clone()} disabled={cloning || muted} testid="clone-route" />{/if}
   {#if mayDelete}<IconButton icon="delete" tone="danger" label={copy.deleteRoute} onclick={() => void removeRoute()} testid="delete-route" />{/if}
 </nav>
 {#if error}<p class="error" role="alert">{error}</p>{/if}

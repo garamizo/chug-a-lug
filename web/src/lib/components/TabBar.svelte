@@ -7,7 +7,7 @@
   import { liveDay } from '$lib/live/day.svelte';
   import { drinkCount } from '$lib/live/crew';
   import { ui } from '$lib/ui.svelte';
-  import { noTab } from '$lib/roles';
+  import { isMuted, noTab } from '$lib/roles';
   const tabs = [
     { href: '/live', id: 'live', icon: '🎟️', label: labels.livePhase },
     { href: '/route', id: 'route', icon: '🚂', label: labels.lockedItinerary },
@@ -23,11 +23,11 @@
     </a>
   {/each}
   <button type="button" onclick={() => (ui.tabOpen = true)} aria-expanded={ui.tabOpen} data-testid="tab-drinks"
-    disabled={noTab($auth.user)} aria-describedby={noTab($auth.user) ? 'tab-drinks-hint' : undefined}>
-    <span aria-hidden="true">🍻</span>{copy.tabTitle}{#if total && !noTab($auth.user)}<b class="count" data-testid="tab-bar-total">{total}</b>{/if}
+    disabled={noTab($auth.user, liveDay.roster)} aria-describedby={noTab($auth.user, liveDay.roster) ? 'tab-drinks-hint' : undefined}>
+    <span aria-hidden="true">🍻</span>{copy.tabTitle}{#if total && !noTab($auth.user, liveDay.roster)}<b class="count" data-testid="tab-bar-total">{total}</b>{/if}
   </button>
   <!-- Trainspotters keep the button, disabled and without a count, so the bar keeps its shape and says why. -->
-  {#if noTab($auth.user)}<span id="tab-drinks-hint" class="sr-only">{copy.trainspotterNoTab}</span>{/if}
+  {#if noTab($auth.user, liveDay.roster)}<span id="tab-drinks-hint" class="sr-only">{isMuted($auth.user, liveDay.roster) ? copy.mutedNoTab : copy.trainspotterNoTab}</span>{/if}
 </nav>
 
 <style>

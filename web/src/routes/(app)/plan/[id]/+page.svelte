@@ -2,6 +2,8 @@
   // The draft as the crew sees it: the route, cheers and comments, and the Highball. Changing the
   // stops happens on the edit screen.
   import { auth } from '$lib/pb';
+  import { isMuted } from '$lib/roles';
+  import { failText } from '$lib/routeTitle';
   import { copy } from '$lib/labels';
   import { canDelete, canEditStops } from '$lib/permissions';
   import { draftFrom, loadDraft, watchDraft, type Draft } from '$lib/draft';
@@ -37,7 +39,8 @@
   });
 
   const isAdmin = $derived(!!$auth.user?.is_admin);
-  const canEdit = $derived(!!draft && canEditStops(draft.itinerary, $auth.user));
+  const muted = $derived(isMuted($auth.user, liveDay.roster));
+  const canEdit = $derived(!!draft && !muted && canEditStops(draft.itinerary, $auth.user));
   // Used by Task 10's delete icon (testid `delete-route`).
   const mayDelete = $derived(!!draft && canDelete(draft.itinerary, $auth.user));
 
@@ -56,7 +59,7 @@
     if (!draft) return;
     cloning = true; error = '';
     try { const id = await cloneRoute(draft.itinerary); await goto(`/plan/${id}/edit?named=1`); }
-    catch (err) { error = (err as Error).message || copy.genericError; }
+    catch (err) { error = failText(err); }
     finally { cloning = false; }
   }
 
@@ -71,7 +74,7 @@
 <nav class="bar">
   <IconLink href="/plan" icon="back" label={copy.backToPlanner} />
   <span class="sp"></span>
-  {#if draft && $auth.user}<IconButton icon="copy" label={copy.cloneRoute} onclick={() => void clone()} disabled={cloning} testid="clone-route" />{/if}
+  {#if draft && $auth.user}<IconButton icon="copy" label={copy.cloneRoute} onclick={() => void clone()} disabled={cloning || muted} testid="clone-route" />{/if}
   {#if draft && canEdit}<IconLink href="/plan/{draft.itinerary.id}/edit" icon="edit" label={copy.editDraft} testid="edit-draft" />{/if}
   {#if draft && mayDelete}<IconButton icon="delete" tone="danger" label={copy.deleteRoute} onclick={() => void removeRoute()} testid="delete-route" />{/if}
 </nav>

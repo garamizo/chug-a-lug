@@ -5,7 +5,7 @@
 import { pb } from '$lib/pb';
 import { copy } from '$lib/labels';
 import { newRecordId } from '$lib/live/staged';
-import { cloneTitle, hookCode, titleError } from '$lib/routeTitle';
+import { cloneTitle, failText, hookCode, titleError } from '$lib/routeTitle';
 
 const MAX_TRIES = 50;
 const pending = new Map<string, string>();
@@ -25,7 +25,7 @@ export async function cloneRoute(source: { id: string; title: string }): Promise
       // ours to keep retrying against: forget it so the next clone of this source mints a fresh one,
       // rather than colliding with the same id forever.
       if (code === 'clone_conflict') pending.delete(source.id);
-      throw new Error(code === 'route_gone' ? copy.routeGone : code === 'clone_conflict' ? copy.genericError : (err as Error).message || copy.genericError);
+      throw new Error(code === 'route_gone' ? copy.routeGone : code === 'clone_conflict' ? copy.genericError : failText(err));
     }
   }
   throw new Error(copy.titleTaken);
