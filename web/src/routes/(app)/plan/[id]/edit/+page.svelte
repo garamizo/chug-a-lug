@@ -354,7 +354,7 @@
         saveError = copy.savedButBroken;
         return;
       }
-      await goto(`/plan/${data.id}`);
+      await goto(liveDay.isEventDay ? '/route' : `/plan/${data.id}`);
     } catch (err) {
       saveError = err instanceof TypeError ? copy.noSignal : (err as Error).message || copy.saveFailed;
       // The server may have posted this already, even if its response never reached us.
@@ -397,9 +397,10 @@
 </script>
 
 <nav class="bar">
-  {#if draft}<IconLink href="/plan/{draft.itinerary.id}" icon="back" label={copy.doneEditing} testid="done-editing" />{:else}<IconLink href="/plan" icon="back" label={copy.backToPlanner} />{/if}
+  <!-- On the event day the planner is closed (`plan/+layout.svelte`): the editor goes back to The Route. -->
+  {#if draft}<IconLink href={liveDay.isEventDay ? '/route' : `/plan/${draft.itinerary.id}`} icon="back" label={copy.doneEditing} testid="done-editing" />{:else}<IconLink href={liveDay.isEventDay ? '/route' : '/plan'} icon="back" label={copy.backToPlanner} />{/if}
   <span class="sp"></span>
-  {#if draft && $auth.user}<IconButton icon="copy" label={copy.cloneRoute} onclick={() => void clone()} disabled={cloning || muted} testid="clone-route" />{/if}
+  {#if draft && $auth.user && !liveDay.isEventDay}<IconButton icon="copy" label={copy.cloneRoute} onclick={() => void clone()} disabled={cloning || muted} testid="clone-route" />{/if}
   {#if mayDelete}<IconButton icon="delete" tone="danger" label={copy.deleteRoute} onclick={() => void removeRoute()} testid="delete-route" />{/if}
 </nav>
 {#if error}<p class="error" role="alert">{error}</p>{/if}

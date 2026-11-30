@@ -5,6 +5,7 @@
   import { goto } from '$app/navigation';
   import { copy, labels } from '$lib/labels';
   import { logout, auth } from '$lib/pb';
+  import { liveDay } from '$lib/live/day.svelte';
 
   let { open, unread, onclose, oncompose }: { open: boolean; unread: number; onclose: () => void; oncompose: () => void } = $props();
 
@@ -24,9 +25,11 @@
     <button type="button" class="item" onclick={() => go('/route')}>
       <span class="label">{copy.theRoute}</span>
     </button>
-    <button type="button" class="item" onclick={() => go('/plan')} data-testid="menu-plan">
-      <span class="label">{labels.planningPhase}</span>
-    </button>
+    {#if !liveDay.isEventDay}
+      <button type="button" class="item" onclick={() => go('/plan')} data-testid="menu-plan">
+        <span class="label">{labels.planningPhase}</span>
+      </button>
+    {/if}
     {#if $auth.user?.is_admin}
       {#if clientClock.enabled}<button type="button" class="item" onclick={() => go('/sim')}>{labels.simulationMode}</button>{/if}
       <button type="button" class="item" onclick={() => { onclose(); oncompose(); }} data-testid="menu-bulletin">

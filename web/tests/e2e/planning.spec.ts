@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
-import { clearRoutes, expectRaisedClose, login, openSheetFromScrolledPage, seedDraftRoute, seedLockedCrawl, openHome } from './helpers';
+import { PB, clearRoutes, expectRaisedClose, login, openSheetFromScrolledPage, seedDraftRoute, seedLockedCrawl, openHome, superuserToken } from './helpers';
 import { copy } from '../../src/lib/labels';
+import { todayInTz } from '../../src/lib/time';
 
 // Titles are unique: a Playwright retry must not collide with its own first attempt's draft.
 const RUN = Math.random().toString(36).slice(2, 6);
@@ -422,7 +423,9 @@ test('the route board drops its load error once a later reload succeeds', async 
   await login(page, 'E2E Flaky', process.env.CREW_PASSWORD ?? 'crew-test-password');
   let failed = false;
   await page.route('**/api/collections/itineraries/records*', (route) => {
-    if (!failed && route.request().method() === 'GET') { failed = true; return route.fulfill({ status: 500, json: { message: 'boom' } }); }
+    // The board's own list (sorted by creation), not the live day's current-route read, which the
+    // planner's layout waits on before the board mounts.
+    if (!failed && route.request().method() === 'GET' && route.request().url().includes('sort=-created')) { failed = true; return route.fulfill({ status: 500, json: { message: 'boom' } }); }
     return route.continue();
   });
   await page.goto('/plan');
@@ -458,4 +461,73 @@ test('the picker opens on bars; restaurants and places wait folded with counts',
   await page.getByTestId('venue-group-restaurant').locator('summary').click();
   await page.getByTestId('venue-r9').click();
   await expect(page.getByTestId('venue-sheet')).toContainText('Union Diner');
+});
+
+const CREW = process.env.CREW_PASSWORD ?? 'crew-test-password';
+const stopNames = async (itineraryId: string) => {
+  const res = await fetch(`${PB}/api/collections/stops/records?perPage=50&filter=${encodeURIComponent(`itinerary="${itineraryId}"`)}`, { headers: { Authorization: await superuserToken() } });
+  return ((await res.json()).items as { name: string }[]).map((s) => s.name);
+};
+/** A two-stop favorite dated Chicago's today: the real clock is then on the event day. */
+const seedToday = (ownerName: string) => {
+  const day = todayInTz();
+  return seedLockedCrawl({ ownerName, eventDate: day, startTime: '12:00', departAt: `${day}T20:34:00.000Z`, arriveAt: `${day}T20:49:00.000Z` });
+};
+
+test('Add stop on The Favorite Route stages the venue even without the staged flag', async ({ page }) => {
+  await login(page, 'E2E Staging Conductor', ADMIN);
+  await clearRoutes();
+  const { itineraryId } = await seedLockedCrawl({ ownerName: 'E2E Staging Conductor', eventDate: '2026-12-26', startTime: '12:00',
+    departAt: '2026-12-26T20:34:00.000Z', arriveAt: '2026-12-26T20:49:00.000Z' });
+  // An old bookmark: no `staged=1`.
+  await page.goto(`/plan/${itineraryId}/add?station=CUS&side=left`);
+  await page.getByTestId('manual-name').fill('Bookmark Tap');
+  await page.getByTestId('manual-add').click();
+  await expect(page).toHaveURL(new RegExp(`/plan/${itineraryId}/edit$`));
+  await expect(page.getByText('Bookmark Tap')).toBeVisible();
+  expect(await stopNames(itineraryId)).not.toContain('Bookmark Tap');
+  await page.getByTestId('set-here-0').click();
+  await page.getByTestId('save-plan').click();
+  await page.getByTestId('bulletin-skip').click();
+  await expect(page).toHaveURL(new RegExp(`/plan/${itineraryId}$`));
+  expect(await stopNames(itineraryId)).toContain('Bookmark Tap');
+});
+
+test('on the event day the planner sends everyone to The Route', async ({ page, browser }) => {
+  await login(page, 'E2E Day Conductor', ADMIN);
+  await clearRoutes();
+  const { itineraryId } = await seedToday('E2E Day Conductor');
+  const crew = await (await browser.newContext()).newPage();
+  try {
+    await login(crew, 'E2E Day Rider', CREW);
+    for (const path of ['/plan', `/plan/${itineraryId}`, `/plan/${itineraryId}/edit`]) {
+      await crew.goto(path);
+      await expect(crew).toHaveURL(/\/route$/);
+    }
+    await crew.getByTestId('menu').click();
+    await expect(crew.getByTestId('menu-notifications')).toBeVisible();
+    await expect(crew.getByTestId('menu-plan')).toHaveCount(0);
+  } finally { await crew.close(); }
+
+  await page.goto('/plan');
+  await expect(page).toHaveURL(/\/route$/);
+  await page.getByTestId('edit-route').click();
+  await expect(page).toHaveURL(new RegExp(`/plan/${itineraryId}/edit$`));
+  await expect(page.getByTestId('live-route-warning')).toBeVisible();
+  await expect(page.getByTestId('clone-route')).toHaveCount(0);
+  await expect(page.getByTestId('done-editing')).toHaveAttribute('href', '/route');
+});
+
+test('the planner closes when the favorite becomes today', async ({ page }) => {
+  await login(page, 'E2E Rollover Rider', CREW);
+  await clearRoutes();
+  await page.goto('/plan');
+  await expect(page.getByTestId('draft-title')).toBeVisible();
+  const { itineraryId } = await seedToday('E2E Rollover Rider');
+  const res = await fetch(`${PB}/api/collections/crawl_settings/records/crawlsettings`, {
+    method: 'PATCH', headers: { 'content-type': 'application/json', Authorization: await superuserToken() },
+    body: JSON.stringify({ current_itinerary: itineraryId })
+  });
+  expect(res.ok).toBe(true);
+  await expect(page).toHaveURL(/\/route$/, { timeout: 10_000 });
 });

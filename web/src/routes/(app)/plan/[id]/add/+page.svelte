@@ -70,12 +70,12 @@
   }
 
   async function add(venue: Venue) {
-    if (!station || busy) return;
+    if (!station || busy || !itinerary) return;
     busy = venue.id || 'manual'; error = '';
     try {
-      // The Route is edited as one staged change, so a venue picked here goes back to the editor
-      // rather than straight into the database.
-      if (page.url.searchParams.get('staged') === '1') {
+      // The Favorite Route is edited as one staged change, so a venue picked here goes back to the
+      // editor rather than straight into the database. `?staged=1` is the older way of saying so.
+      if (itinerary.status === 'locked' || page.url.searchParams.get('staged') === '1') {
         const payload = {
           name: venue.name, kind: venue.kind, station_id: station.id, station_name: station.name,
           dwell_min: 60, walk_min: walkMinutes(haversineM(station.lat, station.lon, venue.lat, venue.lon)),
@@ -182,7 +182,7 @@
   <form onsubmit={addManual}>
     <label for="manual">{copy.manualName}</label>
     <input id="manual" bind:value={manual} maxlength="120" data-testid="manual-name" />
-    <button type="submit" disabled={!!busy} data-testid="manual-add">{busy && busy !== 'search' ? copy.adding : copy.add}</button>
+    <button type="submit" disabled={!!busy || !itinerary} data-testid="manual-add">{busy && busy !== 'search' ? copy.adding : copy.add}</button>
   </form>
 {/if}
 {#if error}<p class="error" role="alert">{error}</p>{/if}

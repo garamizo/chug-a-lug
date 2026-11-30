@@ -111,6 +111,20 @@ describe('live route mirror', () => {
     expect(day.itinerary).toBeNull();
     expect(day.fromMirror).toBe(false);
   });
+
+  it('says the route failed when neither answers, and clears it when the next read succeeds', async () => {
+    const day = new LiveDay();
+    mocks.list.mockRejectedValueOnce(new Error('offline'));
+    mocks.read.mockResolvedValueOnce(null);
+    await expect(day.loadRoute()).rejects.toThrow('offline and no mirror');
+    expect(day.routeFailed).toBe(true);
+    expect(day.routeKnown).toBe(false);
+    const retry = day.loadRoute();
+    expect(day.routeFailed).toBe(true); // a retry in flight does not blink the planner back to a spinner
+    await retry;
+    expect(day.routeFailed).toBe(false);
+    expect(day.routeKnown).toBe(true);
+  });
 });
 
 it('rejects a mirror belonging to a different rehearsal run', async () => {

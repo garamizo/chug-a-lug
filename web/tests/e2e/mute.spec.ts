@@ -49,11 +49,8 @@ test('a muted rider can read but not post', async ({ page, browser }) => {
     // No Cheers on anything: open a bubble's menu and the button is not there.
     await a.getByRole('feed').locator('article').first().click({ button: 'right' });
     await expect(a.getByTestId('chat-menu').getByRole('button', { name: /like|cheers/i })).toHaveCount(0);
-    await a.goto('/plan');
-    await expect(a.getByTestId('create-draft')).toBeDisabled();
+    // The planner is closed on the event day; its mute gate is covered off-day above.
     await setMuted('E2E Mute Conductor', rider, false);
-    await expect(a.getByTestId('create-draft')).toBeEnabled();
-    await a.goto('/live');
     await expect(a.getByTestId('chat-input')).toBeVisible();
   } finally {
     if (rider) await setMuted('E2E Mute Conductor', rider, false);

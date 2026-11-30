@@ -149,8 +149,9 @@ test('a Conductor-saved position change refreshes the board train immediately, n
   await page.getByTestId('save-plan').click();
   await page.getByTestId('bulletin-skip').click();
   // Save's own goto() is a client-side navigation: the same liveDay instance (and its
-  // subscriptions) carries on into this next screen, which is what actually being tested.
-  await expect(page).toHaveURL(new RegExp(`/plan/${seeded.itineraryId}$`));
+  // subscriptions) carries on into this next screen, which is what actually being tested. On the
+  // event day that screen is The Route: the planner is closed.
+  await expect(page).toHaveURL(/\/route$/);
 
   await expect(page.getByTestId('board-compact')).toContainText('3:10 PM');
 });

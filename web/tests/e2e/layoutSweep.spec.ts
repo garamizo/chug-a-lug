@@ -115,11 +115,8 @@ test('crew pages on the event day', async ({ page, browser }) => {
       { name: 'route, Tab open', open: (p) => openTab(p), ready: (p) => p.getByTestId('drink-beer') },
       { name: 'crew board', open: (p) => p.goto('/crew'), ready: (p) => p.getByTestId('crew-row') },
       { name: 'notifications', open: (p) => p.goto('/notifications'), ready: (p) => p.getByRole('heading', { name: copy.bulletins }) },
-      { name: 'account', open: (p) => p.goto('/account'), ready: (p) => p.getByTestId('account-save') },
-      { name: 'plan list', open: (p) => p.goto('/plan'), ready: (p) => p.getByTestId('draft-title') },
-      // current-route renders only for admins; crew see the stops.
-      { name: 'route view', open: (p) => p.goto(`/plan/${ids.itineraryId}`), ready: (p) => p.getByText('The Whistle Stop') },
-      { name: 'stop page', open: (p) => p.goto(`/plan/${ids.itineraryId}/stops/${ids.firstStopId}`), ready: (p) => p.getByTestId('notes') }
+      { name: 'account', open: (p) => p.goto('/account'), ready: (p) => p.getByTestId('account-save') }
+      // The planner is closed on the event day: its pages are swept on a practice day below.
     ]);
   } finally {
     await context.close();
@@ -137,7 +134,7 @@ test('a muted rider on the event day', async ({ page }) => {
 });
 
 test('a route with a run home', async ({ page }) => {
-  const ids = await eventDay(page, 'E2E Sweep Home', EVENT_DAY, { id: 'AURORA', name: 'Aurora' });
+  const ids = await eventDay(page, 'E2E Sweep Home', PRACTICE_DAY, { id: 'AURORA', name: 'Aurora' });
   await sweep(page, [
     { name: 'route view, run home', open: (p) => p.goto(`/plan/${ids.itineraryId}`), ready: (p) => p.getByTestId('closing-leg') }
   ]);
@@ -173,22 +170,26 @@ test('Conductor pages', async ({ page }) => {
         await p.getByTestId('venue-node-2').click();
       }, ready: (p) => p.getByTestId('venue-sheet') },
     { name: 'crew access', open: async (p) => { await p.unroute('**/api/places/nearby**'); await p.goto('/crew/access'); }, ready: (p) => p.getByTestId('manifest-person') },
-    { name: 'role window', open: async (p) => { await p.goto('/crew'); await p.getByTestId('crew-name-button').first().click(); }, ready: (p) => p.getByTestId('role-window') },
+    { name: 'role window', open: async (p) => { await p.goto('/crew'); await p.getByTestId('crew-name-button').first().click(); }, ready: (p) => p.getByTestId('role-window') }
+  ]);
+});
+
+test('Live on a practice day', async ({ page }) => {
+  const ids = await eventDay(page, 'E2E Sweep Practice', PRACTICE_DAY);
+  await sweep(page, [
+    { name: 'practice live', open: (p) => p.goto('/live'), ready: (p) => p.getByTestId('departure-board') },
+    // The tab bar's other screens carry it on a practice day too.
+    { name: 'practice route', open: (p) => p.goto('/route'), ready: (p) => p.getByTestId('tab-bar') },
+    { name: 'practice crew board', open: (p) => p.goto('/crew'), ready: (p) => p.getByTestId('tab-bar') },
+    // The planner, closed on the event day.
+    { name: 'plan list', open: (p) => p.goto('/plan'), ready: (p) => p.getByTestId('draft-title') },
+    { name: 'route view', open: (p) => p.goto(`/plan/${ids.itineraryId}`), ready: (p) => p.getByText('The Whistle Stop') },
+    { name: 'stop page', open: (p) => p.goto(`/plan/${ids.itineraryId}/stops/${ids.firstStopId}`), ready: (p) => p.getByTestId('notes') },
     { name: 'draft editor', open: async (p) => {
         await p.goto('/plan');
         await p.getByTestId('draft-title').fill(`Sweep Draft ${Date.now()}`);
         await p.getByTestId('create-draft').click();
         await expect(p).toHaveURL(/\/plan\/[a-z0-9]{15}\/edit$/);
       }, ready: (p) => p.getByTestId('route-title') }
-  ]);
-});
-
-test('Live on a practice day', async ({ page }) => {
-  await eventDay(page, 'E2E Sweep Practice', PRACTICE_DAY);
-  await sweep(page, [
-    { name: 'practice live', open: (p) => p.goto('/live'), ready: (p) => p.getByTestId('departure-board') },
-    // The tab bar's other screens carry it on a practice day too.
-    { name: 'practice route', open: (p) => p.goto('/route'), ready: (p) => p.getByTestId('tab-bar') },
-    { name: 'practice crew board', open: (p) => p.goto('/crew'), ready: (p) => p.getByTestId('tab-bar') }
   ]);
 });

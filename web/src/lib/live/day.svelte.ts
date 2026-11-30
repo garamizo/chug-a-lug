@@ -27,6 +27,9 @@ export class LiveDay {
   fromMirror = $state(false);
   /** The current route has been read (or remembered from the mirror): `itinerary` is an answer, not a blank. */
   routeKnown = $state(false);
+  /** A route read failed with no mirror to fall back on, and none has answered since. Not cleared
+   *  when a retry starts: the planner fails open on it and must not blink back to a spinner. */
+  routeFailed = $state(false);
   mirrorSavedAt = $state<string | null>(null);
   anchor = $state<{ stopId: string; at: string } | null>(null);
   trips = $state<NextTrip[]>([]);
@@ -327,7 +330,7 @@ export class LiveDay {
       if (!read) {
         const had = this.itinerary;
         this.itinerary = null; this.stops = []; this.legs = []; this.anchor = null;
-        this.fromMirror = false; this.mirrorSavedAt = null; this.routeKnown = true;
+        this.fromMirror = false; this.mirrorSavedAt = null; this.routeKnown = true; this.routeFailed = false;
         void clearMirror(readStartedAt);
         this.syncPlan();
         if (had) this.enterScope();
@@ -339,7 +342,7 @@ export class LiveDay {
       if (!clientClock.enabled || clientClock.runId) void saveMirror(mirrorPayload(itinerary, stops, legs, new Date(), clientClock.runId));
       const switched = this.itinerary?.id !== itinerary.id;
       this.itinerary = itinerary; this.stops = stops; this.legs = legs;
-      this.fromMirror = false; this.mirrorSavedAt = null; this.routeKnown = true;
+      this.fromMirror = false; this.mirrorSavedAt = null; this.routeKnown = true; this.routeFailed = false;
       this.syncPlan();
       // A different route is a new scope: clear the old route's activity now, then reload it all.
       if (switched) this.enterScope(); else await this.loadAnchor();
@@ -347,13 +350,13 @@ export class LiveDay {
       // No signal: the last known plan is better than an empty screen, as long as it says so.
       const mirror = await readMirror();
       if (request !== this.routeRead || runId !== clientClock.runId) return;
-      if (!mirror || (clientClock.enabled && clientClock.runId && mirror.runId !== clientClock.runId)) throw new Error('offline and no mirror');
+      if (!mirror || (clientClock.enabled && clientClock.runId && mirror.runId !== clientClock.runId)) { this.routeFailed = true; throw new Error('offline and no mirror'); }
       const switched = this.itinerary?.id !== mirror.itinerary.id;
       this.itinerary = mirror.itinerary;
       this.stops = mirror.stops;
       this.legs = mirror.legs;
       this.mirrorSavedAt = mirror.savedAt;
-      this.fromMirror = true; this.routeKnown = true;
+      this.fromMirror = true; this.routeKnown = true; this.routeFailed = false;
       this.syncPlan();
       if (switched) this.enterScope();
     }
