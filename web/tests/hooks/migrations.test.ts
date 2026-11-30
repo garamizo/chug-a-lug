@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, copyFile, mkdir, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, copyFile, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -798,5 +798,41 @@ it('mute adds users.muted and users.mutes, closes them to self-updates, and roll
     const again = run('up');
     expect(again).toContain('1759599999_zcheck_mute_down');
     expect(again).toContain('1759600000_mute');
+  } finally { await rm(dir, { recursive: true, force: true }); }
+}, 60000);
+
+it('the hooks bootstrap writes the live clock row on a database migrated with CLOCK=0, and a restart keeps it', async () => {
+  // A production snapshot is migrated without CLOCK, so only onBootstrap (ensureLiveClock) can seed staging.
+  const dir = await mkdtemp(join(tmpdir(), 'chugalug-liveclock-'));
+  try {
+    const migrations = join(dir, 'migrations'), out = join(dir, 'row.json');
+    await mkdir(migrations);
+    for (const name of await readdir('../pocketbase/pb_migrations')) await copyFile(`../pocketbase/pb_migrations/${name}`, join(migrations, name));
+    const dump = (name: string, check: string) => writeFile(join(migrations, name), `migrate(app => {
+      ${check}
+      let r = null
+      try { r = app.findRecordById('simulation_clock', 'simulationclock') } catch (_) {}
+      $os.writeFile('${out}', JSON.stringify(r ? { run_id: r.get('run_id'), source: r.get('source'), revision: r.get('revision') } : null), 0o644)
+    }, app => {})`);
+    const bin = resolve('../pocketbase/pocketbase'), data = join(dir, 'data');
+    const base = { ...process.env, CONDUCTOR_EMAIL: 'conductor@test.invalid', SIM: '0' };
+    const migrate = (name: string, env: Record<string, string | undefined>) => execFileSync(bin, ['migrate', 'up', '--dir', data,
+      '--migrationsDir', migrations, '--hooksDir', join(dir, 'nohooks')], { encoding: 'utf8', timeout: 20000, stdio: 'pipe', env: { ...base, ...env } });
+    const row = async () => JSON.parse(await readFile(out, 'utf8'));
+    await dump('1759700001_zcheck_before.js', '');
+    migrate('', { CLOCK: '0' });
+    expect(await row()).toBeNull();
+    const upsert = () => execFileSync(bin, ['superuser', 'upsert', 'clock@test.invalid', 'a-test-password-1', '--dir', data,
+      '--migrationsDir', migrations, '--hooksDir', resolve('../pocketbase/pb_hooks')], { encoding: 'utf8', timeout: 20000, stdio: 'pipe', env: { ...base, CLOCK: '1' } });
+    upsert();
+    await dump('1759700002_zcheck_after1.js', '');
+    migrate('', { CLOCK: '0' });
+    const first = await row();
+    expect(first).toMatchObject({ source: 'live', revision: 1 });
+    expect(first.run_id).toMatch(/^staging-\d{8}-\d{6}$/);
+    upsert();
+    await dump('1759700003_zcheck_after2.js', '');
+    migrate('', { CLOCK: '0' });
+    expect(await row()).toEqual(first);
   } finally { await rm(dir, { recursive: true, force: true }); }
 }, 60000);
