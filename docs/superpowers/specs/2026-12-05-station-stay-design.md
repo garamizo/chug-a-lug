@@ -66,12 +66,21 @@ minutes (the departures the planner picked), on the event day exactly as off it.
 - **Preview / commit / recompute** (`api/plan/preview`, `api/plan/commit`, `lib/server/recompute.ts`,
   `lib/server/plan.ts`, `lib/metra/compute.ts`): no anchor in, no `checkins` write out. The commit
   response drops `anchorAt`. The event_log payloads drop `anchor`/`anchored`.
-- **Save gate:** with no position, "behind the crew" means behind **the clock's current stop**:
-  `currentStop()` (no override) at the preview's event time. Impossible legs from that stop on block
-  Save; earlier ones are history, as today. Off the event day (no current stop) every impossible
-  leg blocks, as a draft does today. One shared function feeds both the editor's gate and the
-  server's `impossible` count, as `impossibleFromAnchor` does today (rename to
-  `impossibleAhead`).
+- **Save gate:** with no position, "behind the crew" is where the **saved** plan's clock puts
+  the crew: `currentStop()` (no override) over the persisted stops and legs, at event now. It is
+  taken from the plan the crew is following, never from the candidate plan, so an impossible
+  candidate leg cannot place the crew past itself. Impossible candidate legs from that stop on
+  block Save; earlier ones are history.
+  - Source `before` (crawl not started): every leg blocks, the opening leg (`from_stop` '') too.
+  - Source `after` (crawl over): nothing blocks.
+  - If the edit removed that stop, the boundary is the next surviving stop in the saved order.
+  - The run-home exemption stays: with the crew at **any place of the last station**, an impossible
+    run home does not block (the planner shows its reason; a later departure is how it is fixed).
+  - Off the event day there is no current stop and every impossible leg blocks.
+  - The editor computes it from `liveDay` (the saved plan) at Save; the server recomputes it from
+    the persisted rows at commit and stays authoritative (its 409 `blockers` path is unchanged). No
+    preview timestamp is needed. One shared function, `impossibleAhead` (was
+    `impossibleFromAnchor`), feeds both, and the server's `impossible` count.
 - **Live:** `currentStop()` loses `override` and the `'override'` source; `LiveDay` loses `anchor`,
   `effectiveAnchor`, `loadAnchor` and its `checkins` subscription; `rideHome` loses its `anchor`
   parameter; `closingFresh` goes (with no anchor, legs are always planned from the same start, so
@@ -109,19 +118,33 @@ fitStation(places: {id; name; dwell_min}[], total: number): { minutes: Map<id, n
 have (typed or kept); `total` is the station total to keep. It sets `last = total − Σ inner`; if that
 is negative, `last = 0` and the shortfall comes off the inner places from the latest backwards, each
 down to 0 at most. A place that ends at 0 because of this clipping, having been above 0, goes in
-`zeroed`. If `last > 600`, the edit is refused (the caller keeps the stored values and shows the
-field's error); this needs an inner total far below a total over 600, which the box and dropdown
-otherwise allow.
+`zeroed`. If any resulting place would exceed 600 (e.g. removing one of `[400, 400]`), the helper
+returns `{ ok: false, reason: 'over_cap', name }` instead, and the caller writes **nothing** — the
+check runs before any write or delete — and shows the flash with the refusal ("Pizza Barn can't hold
+more than 10 hours. Pick an earlier departure first."). Typed boxes reject input outside `0 … 600`
+in place.
+
+**What "keep the total" means: keep the departure.** The planner's target is
+`S + T + W(0) + walkL`: the walks inside a station (to and from each venue) count, so keeping `T`
+alone does not keep the train when places are added, removed or reordered (their walks differ). The
+invariant is therefore the **station's departure**: every edit except a dropdown pick keeps the
+train the station leaves on, and `total` is solved for it:
+
+`total' = base − (W'(0) + walkL')`, where `base = selected + W(0) + walkL` under the plan before the
+edit, `selected` is the total of the choice the dropdown shows (`selectedTotal`, the snapped train),
+or the stored sum when there are no choices (no preview yet, walk-only out leg, feed down, the run
+home). Since every earlier station keeps its train, `S` does not move either, so this keeps the
+board minute exactly. It also normalizes a stored sum that differs from the snapped train's choice.
 
 Each edit builds `places` and `total` and calls it:
 
 | Edit | `total` | inner minutes |
 |---|---|---|
-| Type a time at inner place `p` | the station total the dropdown shows (`selectedTotal`) | stored, `p` replaced |
-| Pick a departure | the picked choice's total | stored |
-| Add a place to an existing station group | the group's total before the add | stored; the newcomer gets **half of the last place's minutes, rounded down** (if the newcomer lands last, the place that was last keeps the other half as its typed time) |
-| Remove a place from a group | the group's total before the remove | stored, minus the removed place |
-| Reorder within a group | unchanged | each place keeps its minutes; whichever place ends up last becomes the remainder |
+| Type a time at inner place `p` | `total'` (walks unchanged, so the selected total) | stored, `p` replaced |
+| Pick a departure | the picked choice's total (the only edit that moves the train) | stored |
+| Add a place to an existing station group | `total'` with the new walks | stored; the newcomer gets **half of the last place's minutes, rounded down** (if the newcomer lands last, the place that was last keeps the other half as its typed time) |
+| Remove a place from a group | `total'` with the new walks | stored, minus the removed place |
+| Reorder within a group | `total'` with the new walks | each place keeps its minutes; whichever place ends up last takes the remainder |
 
 - Adding a place at a station **not** already in the route makes a new group with today's default
   (60 min): a new station unavoidably adds time. Removing a station's only place removes the station
@@ -129,14 +152,24 @@ Each edit builds `places` and `total` and calls it:
 - The dropdown only offers choices whose total keeps every write in range
   (`total ≤ Σ inner + 600`).
 
-**Writes.** Only changed rows, in group order, through the existing `actions.setDwell` (draft:
-immediate PocketBase writes; event-day editor: staged, saved by `POST /api/plan/commit`). The add
-and remove paths (`plan/[id]/add/+page.svelte`, `recordActions.remove`, staged `addStop` /
-`removeStop`) call the same helper. Edits are serialized as `groupWriter` does today, and each edit
-computes from the latest stored values. **Failure:** `recordActions.setDwell` currently swallows
-errors; for these multi-row edits a failed write stops the edit, re-reads the stops (the draft's
-watch reloads them) and shows the existing save-error state, so the screen never shows a total the
-database does not hold. The staged editor is all-or-nothing already (one commit).
+**Writes.** An edit touches several rows (a typed time writes the place and the last place; a
+remove deletes one and rewrites another). A half-applied edit would move a train nobody picked,
+so:
+
+- **Draft:** each edit is **one PocketBase batch request** (transactional; PocketBase 0.40, the JS
+  SDK's `pb.createBatch()`): the changed `dwell_min` updates plus, for add/remove, the create or
+  delete, all or nothing, under the same API rules as single writes. Batch is off by default: a
+  migration enables it in the settings (`batch.enabled`, small `maxRequests`). `PlanActions` gains
+  one method taking the whole edit (e.g. `applyStation(edit)`), replacing the per-row `setDwell`
+  for these paths; the add page (`plan/[id]/add/+page.svelte`) and `recordActions.remove` use it.
+  A failed batch writes nothing; the edit shows the existing save-error state and the draft's
+  watch reloads. Edits are serialized as `groupWriter` does today, each computed from the latest
+  stored values. The builder verifies (hooks test) that the recompute hook sees only the committed
+  state, never an intermediate one.
+- **Event-day editor:** edits are staged (staged `addStop` / `removeStop` / `setDwell` call the same
+  helper) and saved by `POST /api/plan/commit`. That endpoint is **not** atomic (it writes rows in
+  sequence, `commit/+server.ts` ~line 51) but it reconciles the full staged plan and a retry
+  converges; the editor keeps the staged plan until a Save succeeds. Unchanged.
 
 ### Flash
 
@@ -198,17 +231,22 @@ event-day editor. No flash for silent shrinking. New small component; the Tab's 
 ### Bulletin (`web/src/lib/live/diff.ts`)
 
 A Hold is reported once per **station visit** (consecutive group, not per station id: a route can
-visit a station twice) whose total changed, named for its last place, with the new departure.
-Minutes moved between places of one visit with the same total add no line: with no anchor, the same
-total means the same train. `DiffStop`/`PlanSnapshot` gain `station_id` (the editor's snapshot
-currently drops it, `edit/+page.svelte` ~line 87). Groups are matched before/after by their stops'
-ids; an added or removed place inside a visit is already reported (`extra` / `annul`) and does not
-also produce a Hold unless the total changed.
+visit a station twice) **whose departure was picked anew**, named for its last place, with the new
+departure. Since every other edit keeps the departure (above), "the visit's out-leg train differs
+between the saved legs and the preview" identifies a pick; downstream visits whose train only
+moved because of an earlier pick get no Hold of their own, as today. Typed minutes and added,
+removed or reordered places add no Hold (added/removed places are already `extra` / `annul`).
+`DiffStop`/`PlanSnapshot` gain `station_id` and the snapshot keeps the saved legs (the editor's
+snapshot currently drops `station_id`, `edit/+page.svelte` ~line 87). Visits are matched
+before/after by their stops' ids.
 
 ## Constraints and traps (from `CLAUDE.md`)
 
-- Tests first; each task ends with the full gate green. One test run at a time across worktrees:
-  `feat/menu-phases` may be running its gate.
+- Tests first; each task ends with the full gate green, **plus `npm run test:sim`** (the rehearsal,
+  `web/tests/sim/rehearsal.spec.ts`, asserts check-in creation and that removing a venue removes its
+  share of the total: both get rewritten — no check-ins, removal keeps the departure — keeping its
+  failed-response retry coverage). One test run at a time across worktrees: `feat/menu-phases` may
+  be running its gate.
 - `ItineraryView` writes nothing itself.
 - Strings in `labels.ts`; README glossary: add "Time here", remove Punch.
 - `layoutSweep.spec.ts`: one line for the planner with a multi-place station and the flash shown.
@@ -228,15 +266,20 @@ also produce a Hold unless the total changed.
 
 ## Testing
 
-- `dwell.test.ts`: `fitStation` for each edit row of the table; clipping from the latest; `zeroed`
-  only for clipped-to-zero; refusal when the remainder exceeds 600; serialized writes; a failed
-  second write through `recordActions` stops the edit and re-reads.
+- `dwell.test.ts`: `fitStation` for each edit row of the table, **with nonzero, unequal walks** —
+  the board minute is unchanged after add, remove and reorder (check the planner's pick, not just
+  the sum); a stored sum differing from the snapped choice is normalized; clipping from the latest;
+  `zeroed` only for clipped-to-zero; `over_cap` refusal writes nothing; serialized edits.
+- hooks / planActions: a station edit is one batch; a failing batch leaves every row as it was and
+  the departure unchanged; recompute never sees an intermediate total.
 - `plan.test.ts`: no anchor parameter; inner legs follow typed minutes; compression without writes;
   linear choice totals.
 - `current.test.ts`: clock-only `currentStop`; A→B at A's typed time; zero-minute place with a
   zero walk reaches the last place and finishes.
-- `cohesion`/commit tests: impossible legs ahead of the clock's current stop block, behind do not;
-  commit writes no `checkins` row.
+- `cohesion`/commit tests: the boundary comes from the saved plan; an impossible candidate leg
+  whose synthetic arrival is in the past still blocks; `before` blocks the opening leg; `after`
+  blocks nothing; removed boundary stop → next surviving; impossible run home at the last station
+  does not block; commit writes no `checkins` row.
 - `board`/`day` tests: run-home countdown and trains home from the first place of the last station.
 - `strip.test.ts`: grouping, states, links, highlighted current place.
 - `diff.test.ts`: one Hold per changed visit; redistribution adds none; a repeated station visit
