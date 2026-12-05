@@ -90,9 +90,12 @@ because it ships with it, it opens with no signal once visited, and search engin
 3. **Step 4 is "Add the app to your phone"** plus the remove-any-time line. It also says the app keeps
    working with spotty signal once opened, and that on iPhone the icon keeps its own copy, so open it
    once from the icon, with signal, before the day.
-4. **"Guide" in the ☰ menu opens `/docs` in a new tab** (`target="_blank"`, `rel="noopener"`). In an
-   installed app this opens the phone's browser, which is fine.
-5. **Screenshot route names:** the staging draft "Test" shows as **"Naperville Noodles & Tacos"** by
+4. **"Guide" in the ☰ menu opens `/docs` in a new tab in a normal browser, and in the same window
+   inside the installed app** (detected by `display-mode: standalone` / `navigator.standalone`), with a
+   way back to the app. Reason: a new tab leaves the installed app for the browser, whose offline copy
+   on iPhone is separate and likely gone by the day.
+5. **Names in screenshots:** the Conductor's name ("Gui") shows as **"Bob"** everywhere it appears
+   (route authors on the planner list and route pages). **Screenshot route names:** the staging draft "Test" shows as **"Naperville Noodles & Tacos"** by
    **"Sam"**; the archived "Example Route" shows as **"Downtown Classic"**. The real route keeps its
    name ("Breakfast, Zoo Lights & Deep Dish") and its stops.
 6. Content follows the existing PDF (sections 1–7 and Quick help) with decisions 2–3 applied.
@@ -132,9 +135,10 @@ because it ships with it, it opens with no signal once visited, and search engin
 
 ### Entry points
 
-- **☰ menu:** a "Guide" item that is a link to `/docs` with `target="_blank"` (not the current
-  `go()` button style that closes the menu and navigates in place). See open question Q1 for the
-  installed app.
+- **☰ menu:** a "Guide" item that is a link to `/docs` (not the current `go()` button style that
+  closes the menu and navigates in place): `target="_blank"` in a browser tab, same window in the
+  installed app (Decision 4). In the installed app `/docs` offers a way back (the logo already links
+  to `/`; a visible "Back to the app" link is the builder's call).
 - **The ☰ menu on `/docs` itself** (signed in): `/docs` is outside `(app)`, so the Bulletin
   composer (`liveDay.composing`, handled only in `(app)/+layout.svelte`) is not mounted there. Any
   menu action that needs the app layout must first navigate into the app (e.g. Post Bulletin goes to
@@ -153,7 +157,8 @@ because it ships with it, it opens with no signal once visited, and search engin
     "Test" (shown as "Sam") for every shot, and as the Conductor only to move staging's clock;
   - blocks the service worker in the capture browser (screenshots must not depend on it);
   - hides the Staging badge, and hides or blanks every date and day countdown (see Anti-goals);
-  - rewrites route titles and the author name per Decision 5 in the browser (response interception),
+  - rewrites route titles and author names ("Test" → "Sam", "Gui" → "Bob") per Decision 5 in the
+    browser (response interception),
     never by writing to staging;
   - for the Live shots, seeks staging's clock to the event day mid-morning, pauses it, captures,
     then always returns it to real time (`follow`) in a `finally`;
@@ -174,7 +179,7 @@ because it ships with it, it opens with no signal once visited, and search engin
 
 - **e2e:** signed out, `/docs` shows the guide's first heading and the contents list, no sign-in
   redirect; a contents link scrolls to its section; signed in, the ☰ menu's Guide item is a link to
-  `/docs` with `target="_blank"`; `/login` and `/join` show the How it works link, opening a new
+  `/docs` with `target="_blank"` in a browser and without it when emulating standalone display mode; `/login` and `/join` show the How it works link, opening a new
   tab; a half-filled join form is still filled after following How it works; on `/docs`, signed in
   as the Conductor, Post Bulletin reaches a working composer.
 - **Unit:** the guide content has no month or weekday name and none of the spoiler words
@@ -202,15 +207,10 @@ Exact headings and wording within the decisions above; component structure; imag
 how dates are hidden in screenshots (CSS hide vs. blur), as long as none is legible; the exact
 print rules.
 
-## Open questions for the Conductor
+## Answered by the Conductor (2026-12-05)
 
-- **Q1. Guide from inside the installed app.** A new tab leaves the home-screen app for the phone's
-  browser. On iPhone the icon and Safari keep separate offline copies, and Safari's is likely gone
-  by the day, so with no signal the Guide could show a browser error. Proposal: a new tab in a
-  normal browser, the same window inside the installed app (with a way back).
-- **Q2. Real names in public screenshots.** The planner list and route pages show "by Gui" on the
-  real and archived routes. Proposal: keep the Conductor's first name as is; no other real names
-  appear because comments, chat and the Crew Board are not captured.
+- Q1, Guide inside the installed app: same window in the app, new tab in a browser (Decision 4).
+- Q2, real names in screenshots: replace "Gui" with "Bob" (Decision 5).
 
 ## Review log
 
