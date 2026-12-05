@@ -40,8 +40,9 @@ Also dropped: a guided tour inside the app itself (most helpful, but touches eve
 - Title "How Chug-a-Lug works" and one line under it: "Our family crawl on the Metra, on your phone.
   Tap a topic." The contents box and the section numbers go.
 - Seven sections, each a `<details name="guide">` whose `<summary>` is the header: the title, a tag
-  chip on the right, a chevron. `name` makes them an exclusive accordion natively (opening one closes
-  the other), no script; all closed on load. Order and tags:
+  chip on the right, a chevron. All closed on load. `name` makes them an exclusive accordion natively
+  (Safari/iOS 17.2+, Chrome 120+). Older phones ignore `name`, so a small `toggle` listener also closes
+  the other sections when one opens (harmless where the native behaviour already did it). Order and tags:
 
   | id | Header | Tag |
   |---|---|---|
@@ -83,19 +84,30 @@ A section's steps render as one walkthrough:
   - `shot` without `target`: the screenshot with the balloon at its bottom edge, no arrow.
   - no `shot`: a plain card the size of a short screenshot with a large `icon` (emoji) and the text
     ("Open your email. Find the 6-digit code."). For steps that happen outside the app.
-- Balloon placement is a pure function, `placeBalloon(target, image)` in `web/src/lib/guideBalloon.ts`:
-  below the target when the target's centre is in the image's top half, else above; horizontally
-  centred on the target, clamped 4% inside the image's edges; the arrow's x is the target's centre,
-  clamped inside the balloon. All values are fractions of the image, so the overlay scales with it.
-  Balloon max-width 86% of the image, text 17px, dark card with a gold border, high contrast.
-- The image is capped at `max-height: 60vh` (`width: auto`, max-width 360px) inside a wrapper that is
-  exactly the image's box, so a full-screen shot plus the controls fits one phone screen and the
-  fractions still line up.
-- Controls under the image: Back, "3 of 7", Next; buttons at least 48px tall. Back is disabled on step
-  1. On the last step Next reads **Done** and closes the section (its header scrolls into view). The
-  image also swipes: a horizontal pointer drag over 40px goes to the next/previous step. Left/right
-  arrow keys work while focus is in the walkthrough.
-- Opening a section starts its walkthrough at step 1.
+- **The screenshot keeps a readable scale and pans to the target** instead of shrinking to fit. The
+  image is shown at the walkthrough's width (the content column, at most 360px; screenshots are 390
+  CSS px wide, so a phone screen's text stays at about 80–90% of its real size). It sits in a frame
+  whose height is the image's own height or, when that is too tall,
+  `max(240px, 100svh − top bar − section header − controls − margins)`, so the frame, the balloon and
+  the controls fit one screen with the section header pinned at the top. A tall shot is moved
+  vertically inside the frame (`translateY`, eased) so the target sits in the frame's middle third,
+  clamped so no empty space shows above or below the image. Auth and sheet crops are short and simply
+  show whole.
+- **Balloon placement is measured, not guessed.** `placeBalloon(target, frame, balloon)` in
+  `web/src/lib/guideBalloon.ts`, pure, everything in CSS px of the frame after the pan: put the balloon
+  below the target if its measured height fits between the target and the frame's bottom, else above
+  if it fits there, else **outside the frame as a caption directly under it** (arrow dropped, the ring
+  still marks the target). Horizontally centred on the target, clamped 8px inside the frame; the
+  arrow's x is the target's centre, clamped inside the balloon. The component renders the balloon,
+  measures it (`ResizeObserver`, so larger system text and rotation re-place it), then positions it.
+  Balloon max-width 86% of the frame, text 17px, dark card with a gold border, high contrast.
+- Controls under the frame: Back, "3 of 7", Next; buttons at least 48px tall. Back is disabled on step
+  1. On the last step the same Next button reads **Done** (focus stays on it while its label changes);
+  Done closes the section and **moves focus to that section's header** (its `<summary>`), scrolled into
+  view. The frame also swipes: a horizontal pointer drag over 40px goes to the next/previous step.
+  Left/right arrow keys work while focus is in the walkthrough.
+- When the reader opens a section, its walkthrough starts at step 1. (Printing opens sections
+  without resetting anything; see Print.)
 - The step text is in an `aria-live="polite"` region; each shot keeps its `alt` text.
 - After the steps, a section may have one **Trouble?** line (small, muted, one or two sentences) and
   plain bullets (only `phone` and `help` use bullets).
@@ -104,10 +116,16 @@ A section's steps render as one walkthrough:
 
 ### Print
 
-On `beforeprint`, remove `name` from every `<details>` (with `name` set, opening one closes the others),
-then open them all; on `afterprint`, restore the names and close all but the one that was open. In print
-every walkthrough renders as a numbered list of its step texts (an `<ol>` hidden on screen); screenshots,
-balloons and controls are hidden. Print is a text handout, not a picture book.
+Print expansion is kept apart from reading. On `beforeprint`: remember which section is open and the
+step each walkthrough is on, set a `printing` flag (the `toggle` listener and the step-1 reset do
+nothing while it is set), remove `name` from every `<details>` (with `name` set, opening one closes the
+others), then open them all. On `afterprint`: close them all, restore the names, reopen the remembered
+section, clear the flag; every walkthrough is still on its remembered step. Cancelling the print dialog
+fires `afterprint` too, so it ends in the same place.
+
+In print every walkthrough renders as a numbered list of its step texts (an `<ol>` hidden on screen);
+screenshots, balloons and controls are hidden. Print is a text handout, not a picture book. The printed
+output is checked by eye once before merge (a PDF from Chromium), as the first guide's was.
 
 ### Screenshot coordinates
 
@@ -117,14 +135,29 @@ balloons and controls are hidden. Print is a text handout, not a picture book.
 { "join": { "width": 804, "height": 1210, "targets": { "name": { "x": 40, "y": 210, "width": 724, "height": 96 } } } }
 ```
 
-Image pixels, after cropping (the same frame the `.webp` has). The page imports the JSON (bundled into
-the page's JS, so it is precached with it). The baked numbered badges on `live.webp` go: Live is a
-walkthrough now. A target is located with the same locators the script already uses where it has one.
+Image pixels, after cropping (the same frame the `.webp` has). The page imports the JSON statically
+(bundled into the page's JS, which the existing Workbox glob already precaches, as it does the `.webp`
+files; a runtime `fetch` of the JSON is not allowed). The baked numbered badges on `live.webp` go: Live
+is a walkthrough now. The script records rectangles (`boundingBox`), not the badge points it records
+today, and fails if a target is missing or falls outside its crop.
 
-Targets needed (shot → keys): `join` → name, email, password, continue; `sign-in` → forgot; `forgot` →
-email, send; `home` → planner, live; `planner` → new-route; `editor` → start, add; `add-stop` → place;
-`venue` → add; `departure` → departure; `live` → board, stops, chat, tab, bar; `tab` → buttons.
-(Builder: confirm each lies inside its crop; `home`'s crop already spans the ticket to the Live row.)
+Targets (shot → key: what it is; every one is visible inside today's crops, per the Codex review):
+
+| shot | key | element |
+|---|---|---|
+| join | name / email / password / continue | `name-input`, `email-input`, the join password field (`#join-password`), `send-code` |
+| sign-in | forgot | `forgot` |
+| forgot | email / send | `email-input`, `send-link` |
+| home | planner / live | the Route Planner row, the Live row |
+| planner | new-route | union of the title input (`#title`) and its gold + button |
+| editor | start / add | union of the start-time input and `board-at`; the first station's green ⊕ that is in view |
+| add-stop | place | the first starred venue button (the one the script already opens) |
+| venue | add | `sheet-add` |
+| departure | departure | the card's `dwell-*` select |
+| live | board / stops / chat / tab / bar | `departure-board`, `route-strip`, `crew-chat`, `tab-drinks`, `tab-bar` |
+| tab | buttons | union of the five drink buttons |
+
+"Union" means the smallest rectangle round both (or all) elements.
 
 **Re-shooting moves staging's clock for about two minutes** (the script saves and puts it back). It
 needs the user's OK before each run (memory: they rehearse on staging). The join and sign-in shots need
@@ -147,7 +180,7 @@ Trouble? No code? Check spam, or tap **Resend code** after a minute. Link opened
 Facebook? Tap **⋮** or **…** and choose **Open in browser**.
 
 **On the day: Live** (ON THE DAY)
-1. live/board: On the day the app opens here. This is the next train.
+1. live/board: On the day, the app opens here: the next train.
 2. live/board: **Last Call** (orange): finish your drink. **All Aboard** (red): go!
 3. live/stops: Our stops today. The gold dot is where we are.
 4. live/chat: Crew chat. Type, or tap the camera for a photo.
@@ -176,10 +209,11 @@ Trouble? It saves by itself. A warning means no train fits: pick another train.
 menus): "It's just an icon. You can remove it any time, like any other app." (wording the user agreed,
 kept), then two short lists:
 - iPhone: Open **chugalug.app** in **Safari**. Tap **Share** (square with an arrow). Tap **Add to Home
-  Screen**.
+  Screen**, then **Add**.
 - Android: Open **chugalug.app** in **Chrome**. Tap **⋮**. Tap **Add to Home screen** or **Install
   app**.
-- One line: Open it once with signal before the day, so it works where signal is spotty.
+- One line: Before the day, open it once from the new icon, with signal. Then it works where signal
+  is spotty. (On iPhone the icon keeps its own copy, so "from the icon" matters.)
 
 **Forgot your password?** (OPTIONAL)
 1. sign-in/forgot: Tap **Forgot password?**
@@ -191,7 +225,8 @@ Trouble? No email? Check spam. Link expired? Start again.
 
 **Something's not working?** bullets, each a bold question and a one-line answer:
 - **Signed out?** Go to **chugalug.app**, type your email and password, tap **Sign in**.
-- **No signal?** You still see the last plan. Messages and drinks send when signal is back.
+- **No signal?** You still see the last plan. Messages, photos and drinks don't send: try again
+  when you have signal. (The app does not queue them; it keeps a failed chat message's text for retry.)
 - **"Timetable only"?** Times come from the Metra schedule. That's fine.
 - **Join link doesn't work?** Ask the Conductor for a new one.
 - **Page stuck or empty?** Close the app completely and open it again.
@@ -219,22 +254,37 @@ Unit (`web/tests/unit/guide.test.ts`, new `guideBalloon.test.ts`):
 - `target` never without `shot`; every `shot` has a `.webp` in `static/docs/` and an entry in
   `guideTargets.json`; every `target` exists there and its rectangle lies inside the image;
 - the existing checks stay: no date, no spoilers, the phone wording, noindex;
-- `placeBalloon`: top-half target → below; bottom-half → above; a target at the left or right edge
-  keeps the balloon inside and the arrow on the target.
+- `placeBalloon`: room below → below; room only above → above; room on neither side → caption under
+  the frame; a target at the left or right edge keeps the balloon inside and the arrow on the target;
+  a taller balloon (larger text) flips from below to above or to caption.
+- the pan: a target near the bottom of a tall shot ends in the frame's middle third, and the image never
+  shows empty space above or below it.
 
 E2E (`web/tests/e2e/guide.spec.ts`; the four menu / How it works tests stay as they are):
 - signed out, `/docs` shows seven headers, all closed, with their tag words;
 - opening Get on board shows "1 of 7" and the first text; Next shows "2 of 7" and the name balloon with
   the ring; Back returns; Done on the last step closes the section;
-- opening another section closes the first;
+- keyboard only: Tab to a header, Enter opens it, Enter on Next through to Done closes it, and focus is
+  then on that header;
+- opening another section closes the first, also with `name` removed from the elements (the script
+  fallback older phones rely on);
 - `/docs#password` opens Forgot your password?;
-- dispatching `beforeprint` opens all seven and shows every step's text; `afterprint` closes them;
-- a horizontal drag over the image moves to the next step.
+- print: with Live open on step 3, `page.emulateMedia({ media: 'print' })` + `beforeprint` → all seven
+  open, every step's text visible, no screenshot or control visible; then `afterprint` + screen media →
+  only Live open, still on step 3 (the same path as a cancelled print);
+- a horizontal drag over the frame moves to the next step;
+- fit: at 375×548 (the short phone the menu test uses) and at 390×844, on Live's step 1 (a tall shot,
+  target near the top) and Live's step 5 (the bottom bar, near the bottom of the shot), the target's
+  ring, the balloon and the Next button are all inside the viewport, and the shot is shown at least
+  300px wide.
 
-`layoutSweep.spec.ts`: the guide line keeps `/docs`, plus a second line with Get on board open on a
-step that has a balloon. Sim (`tests/sim/guide.spec.ts`): offline, `/docs` opens, a section opens, and
-every shot in `guideTargets.json` is served by the worker (fetched from the page) with its image
-decoding.
+`layoutSweep.spec.ts`: the guide line keeps `/docs`, plus lines with Get on board open on step 2 and
+Live open on step 5. Sim (`tests/sim/guide.spec.ts`): keeps today's stronger setup (the worker installed
+from `/login`, then `/docs` opened for the first time offline); a section opens, and every shot in
+`guideTargets.json` is served by the worker (fetched from the page) and decodes.
+
+The test browser is Chromium even under its iPhone preset, so it cannot prove old-Safari behaviour;
+the script fallback is tested by removing `name`, and the user checks on a real phone before merge.
 
 ## Out of scope
 

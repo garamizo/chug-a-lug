@@ -1,9 +1,9 @@
 # Handoff: make the /docs family guide simple enough for non-tech family
 
 Status 2026-12-05: brainstorming. The user read the four ideas below and said "start this new work in
-a new worktree", which I take as go-ahead on the recommendation (all four). No spec yet. Next: write
-the spec (`docs/superpowers/specs/2026-12-05-guide-simplify-design.md`), Codex review, user approval,
-plan, Codex review, build. Branch `feat/guide-simple`, worktree `.worktrees/guide-simple`, cut from
+a new worktree", which I take as go-ahead on the recommendation (all four). Spec written and
+Codex-reviewed (six findings, all fixed): `docs/superpowers/specs/2026-12-05-guide-simplify-design.md`.
+Next: user approval of the spec (and their OK for the staging re-shoot), plan, Codex review, build. Branch `feat/guide-simple`, worktree `.worktrees/guide-simple`, cut from
 `main` at 77b56b3 (the guide itself, fast-forwarded into `main` that day, not pushed).
 
 ## What the user wants (their words)
