@@ -7,7 +7,8 @@ import { dayBounds, localToUtc, parseHm, todayInTz } from '$lib/time';
 import { clearMirror, mirrorPayload, readMirror, saveMirror, scopeMirror } from '$lib/offline';
 import { anchorOnEventDay } from '$lib/anchor';
 import { closingKey, type ClosingScope } from './closing';
-import { closingLeg, crawlEnd, currentStop, type Current } from './current';
+import { currentStop, type Current } from './current';
+import { closingPassed } from './closingTime';
 import { buildReel, stopWindows, type Slide } from './reel';
 import { boardingJourney, pickTrip, plannedTrain, rideHome, type Boarding, type RideHome } from './board';
 import { fetchAlerts, fetchDay, fetchNext, fetchStatus } from './feed';
@@ -117,11 +118,9 @@ export class LiveDay {
    * Derived, so a clock tick that leaves Closing Time alone wakes nothing that reads it.
    */
   closedAt = $derived.by((): string | null => {
-    if (this.here?.source !== 'after') return null;
-    const closing = closingLeg(this.stops, this.legs);
-    if (!closing) return null;
-    const end = crawlEnd(this.stops, this.legs, this.startAt).at;
-    return end ? end.toISOString() : null;
+    const it = this.itinerary;
+    if (!this.isEventDay || !it) return null;
+    return closingPassed({ eventDate: it.event_date, startTime: it.start_time, stops: this.stops, legs: this.legs, anchor: this.effectiveAnchor, now: this.now });
   });
   /**
    * Tonight's Golden Spikes, worked out once for chat and the celebration (the Crew Board replays its own

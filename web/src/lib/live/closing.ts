@@ -2,6 +2,7 @@
 // Chicago day and the simulation run; whether this phone has played it is a per-device marker like
 // the alert read markers in `seen.ts`, guarded the same way because a private window, cleared site
 // data or a blocked store all make localStorage throw.
+import type { SealedSlide } from './sealed';
 import type { Slide } from './reel';
 
 const SHOWN = 'chugalug.closingShown';
@@ -22,7 +23,7 @@ export function shouldAutoOpen(o: {
 }
 
 /** The night left something to show: a photo, a message, a Golden Spike or a drink, not only the title, stops and finale. */
-export const eventfulReel = (slides: readonly Slide[]): boolean =>
+export const eventfulReel = (slides: readonly (Slide | SealedSlide)[]): boolean =>
   slides.some((s) => s.kind === 'photo' || s.kind === 'message' || s.kind === 'spikes' || s.kind === 'drinks');
 
 /** Keys written this session: shared by every store, so an unwritable localStorage still opens it once. */

@@ -223,7 +223,7 @@ describe('buildReel', () => {
 describe('slideText: what a screen reader hears for each slide', () => {
   it('reads the words on the slide', () => {
     expect(slideText({ kind: 'title', title: 'The Big Night', date: DATE })).toBe('Closing Time. The Big Night. Sat, Dec 26');
-    expect(slideText({ kind: 'stop', stopId: 'A', name: 'Bar A', station: 'Station A', at: T(18), photo: null }))
+    expect(slideText({ kind: 'stop', stopId: 'A', name: 'Bar A', station: 'Station A', at: T(18) }))
       .toBe(`${fmtTime(T(18))}. Bar A. Station A`);
     expect(slideText({ kind: 'photo', mediaId: 'p', cheers: 2, author: 'ANA', caption: 'ANA' })).toBe('ANA. 2 Cheers');
     expect(slideText({ kind: 'message', messageId: 'm', body: 'Last round', author: 'ANA', cheers: 0 })).toBe('“Last round”. ANA');

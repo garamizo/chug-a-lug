@@ -50,7 +50,7 @@ describe('shouldAutoOpen', () => {
 
 describe('eventfulReel: is there a night to show?', () => {
   const title: Slide = { kind: 'title', title: 'Night', date: '2026-12-26' };
-  const stop: Slide = { kind: 'stop', stopId: 's1', name: 'Bar', station: 'CUS', at: '', photo: null };
+  const stop: Slide = { kind: 'stop', stopId: 's1', name: 'Bar', station: 'CUS', at: '' };
   const finale: Slide = { kind: 'finale', holders: [], caboose: [], total: 0 };
   it('not when the reel is only its title, stops and finale', () => {
     expect(eventfulReel([title, stop, stop, finale])).toBe(false);

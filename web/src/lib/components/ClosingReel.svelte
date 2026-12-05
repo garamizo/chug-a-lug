@@ -7,6 +7,7 @@
   import { fade } from 'svelte/transition';
   import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
   import { pb } from '$lib/pb';
+  import { stopPhoto } from '$lib/photo';
   import { copy, drinkIcons, labels } from '$lib/labels';
   import { fmtDate, fmtTime } from '$lib/time';
   import { liveDay } from '$lib/live/day.svelte';
@@ -46,7 +47,7 @@
       if (!slides) return;
       const media = new Map(liveDay.feed.media.map((m) => [m.id, m]));
       const images = slides.map((s) => {
-        if (s.kind === 'stop') return s.photo;
+        if (s.kind === 'stop') return stopPhoto(liveDay.stops.find((x) => x.id === s.stopId) ?? { expand: undefined });
         const m = s.kind === 'photo' ? media.get(s.mediaId) : undefined;
         return m ? pb.files.getURL(m, m.file, { thumb: '1200x0' }) : null;
       });

@@ -1,11 +1,11 @@
 // Closing Time's highlight reel, worked out from the night like Golden Spikes: nothing is stored, so every phone
 // replays the same rows into the same slides.
 import { copy, labels, proofCaption } from '$lib/labels';
-import { stopPhoto } from '$lib/photo';
 import { fmtDate, fmtTime, todayInTz } from '$lib/time';
 import { reactionSummary } from './chat';
 import { stopTimings } from './current';
 import { ALCOHOL, HELD, SPIKE_LABELS, type SpikeEvent, type SpikeKind } from './spikes';
+import type { SealedSlide } from './sealed';
 import { DRINK_KINDS } from './tab';
 import type { ChatMessage, DrinkEntry, DrinkKind, Leg, Media, Reaction, Stop } from '$lib/types';
 
@@ -13,7 +13,7 @@ export type StopWindow = { stopId: string; from: string; to: string };
 
 export type Slide =
   | { kind: 'title'; title: string; date: string }
-  | { kind: 'stop'; stopId: string; name: string; station: string; at: string; photo: string | null }
+  | { kind: 'stop'; stopId: string; name: string; station: string; at: string }
   | { kind: 'photo'; mediaId: string; cheers: number; author: string; caption: string }
   | { kind: 'message'; messageId: string; body: string; author: string; cheers: number }
   | { kind: 'spikes'; events: SpikeEvent[] }
@@ -77,7 +77,7 @@ export function buildReel(input: ReelInput): Slide[] {
   const slides: Slide[] = [{ kind: 'title', title: input.itineraryTitle, date: input.eventDate }];
   for (const stop of ordered) {
     const w = windows.get(stop.id);
-    slides.push({ kind: 'stop', stopId: stop.id, name: stop.name, station: stop.station_name, at: w?.from ?? '', photo: stopPhoto(stop) });
+    slides.push({ kind: 'stop', stopId: stop.id, name: stop.name, station: stop.station_name, at: w?.from ?? '' });
 
     const mine = ranked(media.filter((m) => m.stop === stop.id), mediaAt, (m) => cheersOf('media', m.id));
     const cheered = mine.filter((m) => cheersOf('media', m.id) > 0).slice(0, PHOTOS_PER_STOP);
@@ -116,7 +116,7 @@ const spikeLine = (e: SpikeEvent) => `${SPIKE_LABELS[e.kind].name} · ${e.name}`
 const withCheers = (n: number) => (n ? [`${n} ${copy.closingCheers}`] : []);
 
 /** The words on a slide, in reading order: what the reel's live region says as each slide comes up. */
-export function slideText(s: Slide): string {
+export function slideText(s: Slide | SealedSlide): string {
   const parts: string[] = (() => {
     switch (s.kind) {
       case 'title': return [labels.wrapUpPhase, s.title, fmtDate(s.date)];
