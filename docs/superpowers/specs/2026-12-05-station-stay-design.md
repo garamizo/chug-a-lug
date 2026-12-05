@@ -130,17 +130,19 @@ alone does not keep the train when places are added, removed or reordered (their
 invariant is therefore the **station's departure**: every edit except a dropdown pick keeps the
 train the station leaves on, and `total` is solved for it:
 
-`total' = base − (W'(0) + walkL')`, where `base = selected + W(0) + walkL` under the plan before the
-edit, `selected` is the total of the choice the dropdown shows (`selectedTotal`, the snapped train),
-or the stored sum when there are no choices (no preview yet, walk-only out leg, feed down, the run
-home). Since every earlier station keeps its train, `S` does not move either, so this keeps the
-board minute exactly. It also normalizes a stored sum that differs from the snapped train's choice.
+`total' = T + (W(0) + walkL) − (W'(0) + walkL')`: the stored sum plus the walk budget before the
+edit, minus the walk budget after it (the first place's walk, part of the station arrival `S`, is
+counted in the same way if the first place changes). That keeps the planner's **target** minute
+`S + T + W(0) + walkL` exactly, and the planner's pick (nearest train, tie later; first train for
+the run home) is a function of the target, so the train stays. It needs only stored rows — no
+preview choices — so the add page and the remove path can compute it. Every earlier station keeps
+its train too, so `S` does not move.
 
 Each edit builds `places` and `total` and calls it:
 
 | Edit | `total` | inner minutes |
 |---|---|---|
-| Type a time at inner place `p` | `total'` (walks unchanged, so the selected total) | stored, `p` replaced |
+| Type a time at inner place `p` | the stored sum `T` (walks unchanged) | stored, `p` replaced |
 | Pick a departure | the picked choice's total (the only edit that moves the train) | stored |
 | Add a place to an existing station group | `total'` with the new walks | stored; **the newcomer has 0 minutes** (user ruling). If it lands last, the place that was last keeps its minutes as its typed time and the newcomer takes the remainder |
 | Remove a place from a group | `total'` with the new walks | stored, minus the removed place |
