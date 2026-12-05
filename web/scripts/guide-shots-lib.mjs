@@ -51,9 +51,26 @@ export async function withRestore(move, body, restore) {
   finally { await restore(); }
 }
 
-/** Whether a badge of radius `r` (image pixels) centred at `b` lies wholly inside a `w`×`h` image. */
-/** @param {{ x: number, y: number }} b @param {number} w @param {number} h @param {number} [r] */
-export const badgeFits = (b, w, h, r = 30) => b.x - r >= 0 && b.y - r >= 0 && b.x + r <= w && b.y + r <= h;
+/** @typedef {{ x: number, y: number, width: number, height: number }} Rect */
+
+/** A viewport box (CSS px) as image pixels relative to the crop `clip` (image px; none = full shot). */
+/** @param {Rect} box @param {Rect | undefined} clip @param {number} dpr @returns {Rect} */
+export const toImageRect = (box, clip, dpr) => ({
+  x: Math.round(box.x * dpr - (clip?.x ?? 0)), y: Math.round(box.y * dpr - (clip?.y ?? 0)),
+  width: Math.round(box.width * dpr), height: Math.round(box.height * dpr)
+});
+
+/** The smallest rectangle round all of `rects`. */
+/** @param {...Rect} rects @returns {Rect} */
+export function unionRect(...rects) {
+  const x = Math.min(...rects.map((r) => r.x)), y = Math.min(...rects.map((r) => r.y));
+  const right = Math.max(...rects.map((r) => r.x + r.width)), bottom = Math.max(...rects.map((r) => r.y + r.height));
+  return { x, y, width: right - x, height: bottom - y };
+}
+
+/** Whether `r` lies wholly inside a `w`×`h` image (touching an edge is inside). */
+/** @param {Rect} r @param {number} w @param {number} h */
+export const rectInside = (r, w, h) => r.x >= 0 && r.y >= 0 && r.x + r.width <= w && r.y + r.height <= h;
 
 /**
  * The clock commands that put staging's clock back as it was when read (`before` at wall time `readAt`),

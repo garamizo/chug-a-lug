@@ -1,5 +1,6 @@
 // Screenshots for the family guide (/docs), from staging. Run from web/: `node scripts/guide-shots.mjs`.
-// Spec: docs/superpowers/specs/2026-12-05-family-guide-design.md, "Screenshots".
+// Spec: docs/superpowers/specs/2026-12-05-family-guide-design.md, "Screenshots"; the step targets it
+// records into src/lib/guideTargets.json: docs/superpowers/specs/2026-12-05-guide-simplify-design.md.
 //
 // Changes nothing on staging on purpose except its clock (moved to the event day for Live, then set to
 // follow real time, whatever it was doing before); browsing as two impersonated users may still touch
@@ -8,11 +9,13 @@
 import { chromium } from 'playwright';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { aliasesFor, badgeFits, clockBack, sanitize, SCRUB_SOURCE, withRestore } from './guide-shots-lib.mjs';
+import { aliasesFor, clockBack, rectInside, sanitize, SCRUB_SOURCE, toImageRect, unionRect, withRestore } from './guide-shots-lib.mjs';
 
 const WEB = 'https://staging.chugalug.app';
 const PB = 'http://127.0.0.1:8190';
 const OUT = fileURLToPath(new URL('../static/docs/', import.meta.url));
+// Where each step's balloon points, per shot, in image pixels (read by the guide page).
+const TARGETS = fileURLToPath(new URL('../src/lib/guideTargets.json', import.meta.url));
 const EVENT_MORNING = '2026-12-26T16:40:00Z'; // 10:40 Chicago, the crew at its first stop
 
 for (const url of [WEB, PB]) {
@@ -112,28 +115,33 @@ const signIn = async (s) => { await ctx.clearCookies(); await ctx.addCookies([{ 
 const open = async (path, ms = 5000) => { await page.goto(`${WEB}${path}`); await page.waitForTimeout(ms); };
 const settle = async () => { await page.waitForTimeout(1200); await page.evaluate(scrub, SCRUB_SOURCE); };
 
-// A blank page turns PNG + crop + badges into WebP on a canvas: no image library needed.
+// A blank page turns PNG + crop into WebP on a canvas: no image library needed.
 const canvasPage = await (await browser.newContext()).newPage();
-async function save(name, png, { clip, badges = [] } = {}) {
+/** Every shot's size and step targets, written to TARGETS once the last shot is saved. */
+const shots = {};
+async function save(name, png, { clip, targets = {} } = {}) {
   const size = clip ?? { width: (page.viewportSize()?.width ?? 0) * DPR, height: (page.viewportSize()?.height ?? 0) * DPR };
-  for (const b of badges) if (!badgeFits({ x: b.x - (clip?.x ?? 0), y: b.y - (clip?.y ?? 0) }, size.width, size.height)) throw new Error(`badge ${b.n} falls outside ${name}`);
-  const b64 = await canvasPage.evaluate(async ({ data, clip, badges }) => {
+  const inImage = Object.fromEntries(Object.entries(targets).map(([key, box]) => [key, toImageRect(box, clip, DPR)]));
+  for (const [key, r] of Object.entries(inImage)) if (!rectInside(r, size.width, size.height)) throw new Error(`target ${name}/${key} falls outside the shot: ${JSON.stringify(r)}`);
+  const b64 = await canvasPage.evaluate(async ({ data, clip }) => {
     const img = new Image(); img.src = `data:image/png;base64,${data}`; await img.decode();
     const c = clip ?? { x: 0, y: 0, width: img.width, height: img.height };
     const cv = document.createElement('canvas'); cv.width = c.width; cv.height = c.height;
-    const g = cv.getContext('2d'); g.drawImage(img, c.x, c.y, c.width, c.height, 0, 0, c.width, c.height);
-    for (const b of badges) {
-      g.beginPath(); g.arc(b.x - c.x, b.y - c.y, 30, 0, Math.PI * 2); g.fillStyle = '#e0245e'; g.fill();
-      g.lineWidth = 5; g.strokeStyle = '#fff'; g.stroke();
-      g.fillStyle = '#fff'; g.font = 'bold 34px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(b.n), b.x - c.x, b.y - c.y + 2);
-    }
+    cv.getContext('2d').drawImage(img, c.x, c.y, c.width, c.height, 0, 0, c.width, c.height);
     return cv.toDataURL('image/webp', 0.82).split(',')[1];
-  }, { data: png.toString('base64'), clip, badges });
+  }, { data: png.toString('base64'), clip });
   const buf = Buffer.from(b64, 'base64'); writeFileSync(`${OUT}${name}.webp`, buf);
-  console.log(`wrote web/static/docs/${name}.webp (${Math.round(buf.length / 1024)} KB)`);
+  shots[name] = { width: size.width, height: size.height, targets: inImage };
+  console.log(`wrote web/static/docs/${name}.webp (${Math.round(buf.length / 1024)} KB), ${Object.keys(inImage).length} targets`);
 }
 const DPR = 2;
 const box = async (locator) => { const b = await locator.boundingBox(); if (!b) throw new Error(`not visible: ${locator}`); return b; };
+/** The first of `locator`'s matches that lies wholly in the viewport. */
+async function firstInView(locator) {
+  const { height } = page.viewportSize();
+  for (const one of await locator.all()) { const b = await one.boundingBox(); if (b && b.y >= 0 && b.y + b.height <= height) return b; }
+  throw new Error(`none in view: ${locator}`);
+}
 const px = (b, pad = 0) => ({ x: Math.max(0, Math.round((b.x - pad) * DPR)), y: Math.max(0, Math.round((b.y - pad) * DPR)),
   width: Math.round((b.width + pad * 2) * DPR), height: Math.round((b.height + pad * 2) * DPR) });
 const shot = async () => page.screenshot();
@@ -150,42 +158,51 @@ try {
   await withRestore(() => clockCall({ action: 'follow' }), async () => {
     // Signed out: join, sign in, forgot password.
     await open(`/join#${'a'.repeat(32)}`);
-    await settle(); await save('join', await shot(), { clip: px(await box(page.getByTestId('auth-card')), 12) });
-    await open('/login'); await settle(); await save('sign-in', await shot(), { clip: px(await box(page.getByTestId('auth-card')), 12) });
+    await settle(); await save('join', await shot(), { clip: px(await box(page.getByTestId('auth-card')), 12), targets: {
+      name: await box(page.getByTestId('name-input')), email: await box(page.getByTestId('email-input')),
+      password: await box(page.locator('#join-password')), continue: await box(page.getByTestId('send-code')) } });
+    await open('/login'); await settle();
+    await save('sign-in', await shot(), { clip: px(await box(page.getByTestId('auth-card')), 12), targets: { forgot: await box(page.getByTestId('forgot')) } });
     await page.getByText('Forgot password?').click(); await page.waitForTimeout(1500); await settle();
-    await save('forgot', await shot(), { clip: px(await box(page.getByTestId('auth-card')), 12) });
+    await save('forgot', await shot(), { clip: px(await box(page.getByTestId('auth-card')), 12), targets: {
+      email: await box(page.getByTestId('email-input')), send: await box(page.getByTestId('send-link')) } });
 
     // Signed in as crew, off the event day.
     await signIn(crew);
     await open('/'); await settle();
     const ticket = await box(page.locator('.ticket').first());
     const liveRow = await box(page.getByText('Departure Board, Tab and crew chat'));
-    await save('home', await shot(), { clip: px({ x: 0, y: ticket.y - 10, width: 390, height: liveRow.y + liveRow.height + 24 - (ticket.y - 10) }) });
-    await open('/plan'); await settle(); await save('planner', await shot());
-    await open(`/plan/${draft.id}/edit`); await settle(); await save('editor', await shot());
+    await save('home', await shot(), { clip: px({ x: 0, y: ticket.y - 10, width: 390, height: liveRow.y + liveRow.height + 24 - (ticket.y - 10) }), targets: {
+      planner: await box(page.getByTestId('nav-plan')), live: await box(page.getByTestId('nav-live')) } });
+    await open('/plan'); await settle();
+    const title = page.locator('#title');
+    await save('planner', await shot(), { targets: { 'new-route': unionRect(await box(title),
+      await box(page.locator('form').filter({ has: title }).locator('button[type=submit]'))) } });
+    await open(`/plan/${draft.id}/edit`); await settle();
+    await save('editor', await shot(), { targets: {
+      start: unionRect(await box(page.locator('input[type=time]').first()), await box(page.getByTestId('board-at'))),
+      add: await firstInView(page.getByRole('button', { name: /^Add a stop at / })) } });
     const card = page.locator('article.stop:has([data-testid^="dwell-"])').first();
     await card.scrollIntoViewIfNeeded(); await settle();
-    await save('departure', await shot(), { clip: px(await box(card), 8) });
+    await save('departure', await shot(), { clip: px(await box(card), 8), targets: { departure: await box(card.locator('[data-testid^="dwell-"]').first()) } });
     await page.getByRole('button', { name: 'Add a stop at Naperville' }).click(); await page.waitForTimeout(5000); await settle();
-    await save('add-stop', await shot());
-    await page.locator('main button, main [role=button]').filter({ hasText: /★/ }).first().click(); await page.waitForTimeout(4000); await settle();
-    await save('venue', await shot(), { clip: px(await sheetBox(page.getByTestId('venue-sheet'))) });
+    const venue = page.locator('main button, main [role=button]').filter({ hasText: /★/ }).first();
+    await save('add-stop', await shot(), { targets: { place: await box(venue) } });
+    await venue.click(); await page.waitForTimeout(4000); await settle();
+    await save('venue', await shot(), { clip: px(await sheetBox(page.getByTestId('venue-sheet'))), targets: { add: await box(page.getByTestId('sheet-add')) } });
 
     // Live on the event morning.
     await clockCall({ action: 'seek', at: EVENT_MORNING });
     await clockCall({ action: 'pause' });
     await open('/live', 7000); await settle();
-    const badgeAt = async (locator, n, dx = 0, dy = 0) => { const b = await box(locator); return { n, x: Math.round((b.x + b.width + dx) * DPR), y: Math.round((b.y + dy) * DPR) }; };
-    const tabs = page.getByTestId('tab-bar');
-    await save('live', await shot(), { badges: [
-      await badgeAt(page.getByTestId('departure-board'), 1, -14, 4),
-      await badgeAt(page.getByTestId('route-strip'), 2, -page.viewportSize().width + 28, 14),
-      await badgeAt(page.getByTestId('crew-chat'), 3, -30, 14),
-      await badgeAt(page.getByTestId('tab-drinks'), 4, -40, 6),
-      await badgeAt(tabs.locator('a').first(), 5, -30, 6),
-    ] });
+    await save('live', await shot(), { targets: {
+      board: await box(page.getByTestId('departure-board')), stops: await box(page.getByTestId('route-strip')),
+      chat: await box(page.getByTestId('crew-chat')), tab: await box(page.getByTestId('tab-drinks')), bar: await box(page.getByTestId('tab-bar')) } });
     await page.getByTestId('tab-drinks').click(); await page.waitForTimeout(1500); await settle();
-    await save('tab', await shot(), { clip: px(await sheetBox(page.getByTestId('tab-sheet'))) });
+    const drinks = await Promise.all((await page.getByTestId('tab-sheet').locator('button[data-testid^="drink-"]').all()).map(box));
+    await save('tab', await shot(), { clip: px(await sheetBox(page.getByTestId('tab-sheet'))), targets: { buttons: unionRect(...drinks) } });
+    writeFileSync(TARGETS, `${JSON.stringify(shots, null, 2)}\n`);
+    console.log(`wrote web/src/lib/guideTargets.json (${Object.keys(shots).length} shots)`);
   }, async () => {
     try { await putClockBack(clockBefore, clockReadAt); }
     catch (e) {

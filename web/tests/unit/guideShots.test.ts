@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { aliasesFor, badgeFits, clockBack, sanitize, scrubText, withRestore } from '../../scripts/guide-shots-lib.mjs';
+import { aliasesFor, clockBack, rectInside, sanitize, scrubText, toImageRect, unionRect, withRestore } from '../../scripts/guide-shots-lib.mjs';
 
 // The staging screenshot script's pure parts (web/scripts/guide-shots.mjs). Its output is public.
 describe('sanitize', () => {
@@ -45,11 +45,23 @@ describe('withRestore', () => {
   });
 });
 
-describe('badgeFits', () => {
-  it('needs the whole badge inside the image', () => {
-    expect(badgeFits({ x: 100, y: 100 }, 780, 1688)).toBe(true);
-    expect(badgeFits({ x: 770, y: 100 }, 780, 1688)).toBe(false);
-    expect(badgeFits({ x: 100, y: 10 }, 780, 1688)).toBe(false);
+describe('target rectangles', () => {
+  it('toImageRect turns a viewport box into image pixels inside the crop', () => {
+    expect(toImageRect({ x: 10, y: 20, width: 30, height: 40 }, { x: 4, y: 8, width: 100, height: 100 }, 2))
+      .toEqual({ x: 16, y: 32, width: 60, height: 80 });
+  });
+  it('toImageRect without a crop only scales', () => {
+    expect(toImageRect({ x: 10.4, y: 20, width: 30, height: 40 }, undefined, 2)).toEqual({ x: 21, y: 40, width: 60, height: 80 });
+  });
+  it('unionRect is the smallest rectangle round them all', () => {
+    expect(unionRect({ x: 10, y: 20, width: 30, height: 10 }, { x: 0, y: 25, width: 5, height: 40 }))
+      .toEqual({ x: 0, y: 20, width: 40, height: 45 });
+  });
+  it('rectInside allows the edges and nothing past them', () => {
+    expect(rectInside({ x: 0, y: 0, width: 100, height: 50 }, 100, 50)).toBe(true);
+    for (const r of [{ x: -1, y: 0, width: 10, height: 10 }, { x: 0, y: -1, width: 10, height: 10 },
+      { x: 91, y: 0, width: 10, height: 10 }, { x: 0, y: 41, width: 10, height: 10 }])
+      expect(rectInside(r, 100, 50)).toBe(false);
   });
 });
 

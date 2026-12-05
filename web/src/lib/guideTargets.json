@@ -1,0 +1,194 @@
+{
+  "join": {
+    "width": 788,
+    "height": 1430,
+    "targets": {
+      "name": {
+        "x": 66,
+        "y": 358,
+        "width": 648,
+        "height": 96
+      },
+      "email": {
+        "x": 66,
+        "y": 590,
+        "width": 648,
+        "height": 96
+      },
+      "password": {
+        "x": 66,
+        "y": 774,
+        "width": 648,
+        "height": 96
+      },
+      "continue": {
+        "x": 66,
+        "y": 962,
+        "width": 648,
+        "height": 96
+      }
+    }
+  },
+  "sign-in": {
+    "width": 788,
+    "height": 1009,
+    "targets": {
+      "forgot": {
+        "x": 485,
+        "y": 427,
+        "width": 229,
+        "height": 72
+      }
+    }
+  },
+  "forgot": {
+    "width": 788,
+    "height": 780,
+    "targets": {
+      "email": {
+        "x": 66,
+        "y": 358,
+        "width": 648,
+        "height": 96
+      },
+      "send": {
+        "x": 66,
+        "y": 498,
+        "width": 648,
+        "height": 96
+      }
+    }
+  },
+  "home": {
+    "width": 780,
+    "height": 718,
+    "targets": {
+      "planner": {
+        "x": 124,
+        "y": 460,
+        "width": 454,
+        "height": 40
+      },
+      "live": {
+        "x": 124,
+        "y": 590,
+        "width": 507,
+        "height": 40
+      }
+    }
+  },
+  "planner": {
+    "width": 780,
+    "height": 1688,
+    "targets": {
+      "new-route": {
+        "x": 20,
+        "y": 516,
+        "width": 740,
+        "height": 108
+      }
+    }
+  },
+  "editor": {
+    "width": 780,
+    "height": 1688,
+    "targets": {
+      "start": {
+        "x": 280,
+        "y": 500,
+        "width": 338,
+        "height": 190
+      },
+      "add": {
+        "x": 620,
+        "y": 971,
+        "width": 96,
+        "height": 96
+      }
+    }
+  },
+  "departure": {
+    "width": 612,
+    "height": 570,
+    "targets": {
+      "departure": {
+        "x": 42,
+        "y": 317,
+        "width": 528,
+        "height": 88
+      }
+    }
+  },
+  "add-stop": {
+    "width": 780,
+    "height": 1688,
+    "targets": {
+      "place": {
+        "x": 20,
+        "y": 871,
+        "width": 740,
+        "height": 184
+      }
+    }
+  },
+  "venue": {
+    "width": 780,
+    "height": 843,
+    "targets": {
+      "add": {
+        "x": 524,
+        "y": 699,
+        "width": 214,
+        "height": 104
+      }
+    }
+  },
+  "live": {
+    "width": 780,
+    "height": 1688,
+    "targets": {
+      "board": {
+        "x": 20,
+        "y": 190,
+        "width": 740,
+        "height": 432
+      },
+      "stops": {
+        "x": 20,
+        "y": 650,
+        "width": 740,
+        "height": 225
+      },
+      "chat": {
+        "x": 20,
+        "y": 875,
+        "width": 740,
+        "height": 402
+      },
+      "tab": {
+        "x": 585,
+        "y": 1568,
+        "width": 195,
+        "height": 120
+      },
+      "bar": {
+        "x": 0,
+        "y": 1566,
+        "width": 780,
+        "height": 122
+      }
+    }
+  },
+  "tab": {
+    "width": 780,
+    "height": 474,
+    "targets": {
+      "buttons": {
+        "x": 28,
+        "y": 174,
+        "width": 724,
+        "height": 186
+      }
+    }
+  }
+}
