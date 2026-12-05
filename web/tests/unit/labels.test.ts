@@ -68,9 +68,9 @@ describe('labels', () => {
       roleCrew: 'Crew', roleTrainspotter: 'Trainspotter', rolePutOff: 'Put off',
       roleTrainspotterHint: 'Plans routes and follows along; no Tab, no Golden Spikes',
       rolePutOffHint: "Can't sign in; hidden from the Crew Board. What they posted stays.",
-      trainspottersHeading: 'Trainspotters', putOffHeading: 'Put off'
+      trainspottersHeading: 'Trainspotters'
     });
-    for (const k of ['roleCrewHint', 'rolePutOffConfirm', 'roleSave', 'changeRole']) expect((copy as Record<string, string>)[k], k).toBeTruthy();
+    for (const k of ['roleCrewHint', 'rolePutOffConfirm', 'roleSave']) expect((copy as Record<string, string>)[k], k).toBeTruthy();
     for (const k of ['putOff', 'letBackOn', 'personAboard', 'personPutOff']) expect(copy, k).not.toHaveProperty(k);
     expect(accessEventLabels.role_changed).toBeTruthy();
   });

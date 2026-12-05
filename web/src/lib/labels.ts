@@ -66,8 +66,6 @@ export const copy = {
   roleSave: 'Save',
   roleCancel: 'Cancel',
   trainspottersHeading: 'Trainspotters',
-  putOffHeading: 'Put off',
-  changeRole: 'Change role',
   editPerson: 'Edit {name}',
   nameLabel: 'Name',
   trainspotterNoTab: "Trainspotters don't run a Tab",

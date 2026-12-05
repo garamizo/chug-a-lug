@@ -133,7 +133,8 @@ Goal: nobody misses a train, nobody is lost, and the plan can change without cha
   the Golden Spikes won there and its drinks, then a finale with the crew's total, the spikes held at the end and the
   Caboose. Tap right or left to skip, hold to pause, or use the Previous, Pause and Next buttons; a screen reader
   hears each slide's words. ✕, Done or Back return to Live. Cheers are stamped by the server's clock, so a rehearsal
-  counts them too. A Golden Spike card cut short (by the reel, or by the quiet off the event day) comes back while it is fresh.
+  counts them too. The reel plays the copy the server sealed at Closing Time; its pictures load only with
+  short-lived (about 2 minutes) file tokens, one asked for each picture as its slide nears. A Golden Spike card cut short (by the reel, or by the quiet off the event day) comes back while it is fresh.
 - **The Tab** is a one-tap row of shot / cocktail / beer / non-alcoholic / food buttons in a sheet
   opened from the tab bar (over whichever screen is up, without leaving it; X, a tap outside or Escape closes
   it, and it stays open between taps), with personal counters per drink and a running total for the day. A tap opens
@@ -179,8 +180,9 @@ Sim mode has to exist before the live phase is considered done, because the real
 
 The current route's `event_date` is the event day. On any other day, the day after included, the live
 day is idle: Live says "See you <date>" with the route's title and the days left (or "That was <date>"
-once it has passed), and no screen shows a Departure Board, the compact banner, Closing Time or
-celebrations, asks for trains or lists alerts. Chat, the Tab's screens and Bulletins keep working:
+once it has passed), and no screen shows a Departure Board, the compact banner or
+celebrations, asks for trains or lists alerts. The Closing Time replay of the sealed night stays reachable
+from the menu on the days after the event. Chat, the Tab's screens and Bulletins keep working:
 everything is server-stamped and visible only on the day it was posted, so nothing posted beforehand
 lands on the event day. To try Live on another date, set the staging stack's clock to the event day.
 

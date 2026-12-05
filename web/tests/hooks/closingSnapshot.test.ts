@@ -27,6 +27,7 @@ vi.mock('$lib/server/plan', async (importOriginal) => ({
 import { sealNight } from '$lib/server/closing/seal';
 import { recomputeItinerary } from '$lib/server/recompute';
 import { adminPb } from '$lib/server/pb';
+import { simulationClock } from '$lib/server/sim/clock';
 import type { ClockContext } from '$lib/server/sim/service';
 import type { ClosingSnapshot } from '$lib/types';
 import type PocketBase from 'pocketbase';
@@ -155,6 +156,17 @@ describe('sealing the night', () => {
     const log = await pb.collection('event_log').getFullList({ filter: pb.filter('itinerary = {:id} && kind = "closing_sealed"', { id: night.id }) });
     expect(log).toHaveLength(1);
     expect(log[0].payload).toMatchObject({ snapshot: snap.id, late: false });
+  });
+
+  it('a pass that is not yet, or already sealed, takes neither the clock lease nor the queue', async () => {
+    const night = await seedNight();
+    const lease = vi.spyOn(simulationClock, 'withEventWrite');
+    expect(await sealNight(pb, night.id, at(DURING))).toEqual({ status: 'not_yet' });
+    expect(lease).not.toHaveBeenCalled();
+    const snap = sealed(await sealNight(pb, night.id, at(JUST_AFTER)));
+    expect(lease).toHaveBeenCalledTimes(1);
+    expect(sealed(await sealNight(pb, night.id, at(DAY_AFTER))).id).toBe(snap.id);
+    expect(lease).toHaveBeenCalledTimes(1);
   });
 
   it('a second call returns the same record, and two at once give one row', async () => {

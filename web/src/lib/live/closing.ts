@@ -23,6 +23,16 @@ export function shouldAutoOpen(o: {
 }
 
 /** The night left something to show: a photo, a message, a Golden Spike or a drink, not only the title, stops and finale. */
+/**
+ * Whether the reel may play. A sealed night is gated by its frozen `closed_at` alone: a later
+ * correction to the legs cannot hide it, and a clock set back before it still says not yet. With no
+ * snapshot, the phone's own `closingPassed` is returned: it decides when to ask the server to seal.
+ */
+export function reelPassed(o: { sealedAt: string | null; phone: string | null; now: Date }): string | null {
+  if (!o.sealedAt) return o.phone;
+  return o.now.getTime() >= Date.parse(o.sealedAt) ? o.sealedAt : null;
+}
+
 export const eventfulReel = (slides: readonly (Slide | SealedSlide)[]): boolean =>
   slides.some((s) => s.kind === 'photo' || s.kind === 'message' || s.kind === 'spikes' || s.kind === 'drinks');
 

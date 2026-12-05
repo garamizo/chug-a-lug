@@ -102,6 +102,14 @@ dev (the PocketBase hook calls the SvelteKit server with that secret and URL aft
   without counting drinks. Each drink now adds a compressed photo (about 0.3-1 MB), so backups grow.
 - After deploying the end-of-night change, recompute the current route (so an impossible closing leg gets
   `last_home_at`). The server's Closing Time sealing watcher runs every 30 s; set `CLOSING_WATCHER=0` to disable it.
+  - **Deploy order**: restart PocketBase first (`docker compose restart pocketbase`) so the `closing_snapshots`
+    collection and `legs.last_home_at` exist, then `just up` for the web.
+  - **Recompute the current route**: `just recompute-all` (it posts to `/api/internal/recompute?all=1` with
+    `INTERNAL_SECRET` and replans every route from today on, the current one included).
+  - **Reseal a bad night**: delete its row in the PocketBase admin UI (`closing_snapshots`). The watcher seals
+    again on its next tick if Closing Time has passed, from the data as it is then.
+  - **Staging**: each simulation run seals its own snapshot, with copies of its pictures, and it stays on staging
+    until its route is deleted.
 - Closing Time's reel reads Cheers by the event clock: the migration `1759400000_reaction_time.js` adds
   `reactions.at`, and the web filters the Live feed on it. **Order matters**: the new web against a PocketBase
   without the migration gets a 400 on that filter, and because the feed reads drinks, Freight, chat and Cheers

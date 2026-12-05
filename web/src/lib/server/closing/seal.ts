@@ -32,7 +32,11 @@ const EXT: Record<string, string> = {
  * and under the clock's event-write lease, so a clock seek cannot land mid-seal. A failure (a picture
  * that answered 5xx, a network error) saves nothing; the next call starts over.
  */
-export function sealNight(pb: PocketBase, itineraryId: string, context: ClockContext): Promise<SealResult> {
+export async function sealNight(pb: PocketBase, itineraryId: string, context: ClockContext): Promise<SealResult> {
+  // Cheap answers first, outside the queue and the lease: the watcher asks every 30 s, and a quick
+  // pass must not take the lease (it would fail a staging clock seek with simClockBusy).
+  const early = await precheck(pb, itineraryId, context);
+  if (early) return early;
   return withItineraryQueue(itineraryId, () =>
     simulationClock.withEventWrite(context.enabled ? context.revision : undefined, () => seal(pb, itineraryId, context)));
 }
@@ -43,6 +47,32 @@ function findSnapshot(pb: PocketBase, itinerary: string, eventDate: string, runI
   return pb.collection('closing_snapshots')
     .getFirstListItem<ClosingSnapshot>(pb.filter('itinerary = {:itinerary} && event_date = {:eventDate} && run_id = {:runId}', { itinerary, eventDate, runId }))
     .catch((err) => { if (status(err) === 404) return null; throw err; });
+}
+
+/**
+ * A sealed night, or not yet, answered without the queue or the lease. Not-yet is trusted only when
+ * the route has legs: none at all may be a recompute between its delete and create passes, which the
+ * queue exists to wait out. Anything else (including a half-written set read here) goes on to `seal`.
+ */
+async function precheck(pb: PocketBase, itineraryId: string, context: ClockContext): Promise<SealResult | null> {
+  let it: Itinerary;
+  try {
+    it = await pb.collection('itineraries').getOne<Itinerary>(itineraryId);
+  } catch (err) {
+    if (status(err) === 404) return { status: 'no_route' };
+    throw err;
+  }
+  const existing = await findSnapshot(pb, it.id, it.event_date, context.enabled ? context.runId : '');
+  if (existing) return { status: 'sealed', snapshot: existing };
+  const byRoute = pb.filter('itinerary = {:id}', { id: it.id });
+  const [stops, legs, anchor] = await Promise.all([
+    pb.collection('stops').getFullList<Stop>({ filter: byRoute, sort: 'order,created' }),
+    pb.collection('legs').getFullList<Leg>({ filter: byRoute }),
+    findAnchor(pb, it.id)
+  ]);
+  if (!legs.length) return null;
+  const closedAt = closingPassed({ eventDate: it.event_date, startTime: it.start_time, stops, legs, anchor, now: new Date(context.eventNow) });
+  return closedAt ? null : { status: 'not_yet' };
 }
 
 async function seal(pb: PocketBase, itineraryId: string, context: ClockContext): Promise<SealResult> {

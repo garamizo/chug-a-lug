@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  closingKey, closingSession, closingStore, eventfulReel, leaveUnplayed, leftThisSession, liveIsBehind, shouldAutoOpen, type ClosingSession
+  closingKey, closingSession, reelPassed, closingStore, eventfulReel, leaveUnplayed, leftThisSession, liveIsBehind, shouldAutoOpen, type ClosingSession
 } from '../../src/lib/live/closing';
 import type { Slide } from '../../src/lib/live/reel';
 import type { SealedSlide } from '../../src/lib/live/sealed';
@@ -178,5 +178,21 @@ describe('liveIsBehind: may the reel close by going back?', () => {
     expect(liveIsBehind({ type: 'enter', from: { url: null } })).toBe(false);
     expect(liveIsBehind({ type: 'goto', from: { url: new URL('http://x/plan') } })).toBe(false);
     expect(liveIsBehind({ type: 'link', from: null })).toBe(false);
+  });
+});
+
+describe('reelPassed', () => {
+  const sealedAt = '2026-12-26T05:00:00.000Z'; // sealed at 23:00 Chicago
+  it('plays a sealed night once the event clock reaches its frozen closed_at, whatever the legs say now', () => {
+    // A later correction moved the run home to 00:30: the phone's own rule says not yet, the seal stands.
+    expect(reelPassed({ sealedAt, phone: null, now: new Date('2026-12-26T05:30:00.000Z') })).toBe(sealedAt);
+    expect(reelPassed({ sealedAt, phone: '2026-12-26T06:30:00.000Z', now: new Date(sealedAt) })).toBe(sealedAt);
+  });
+  it('is not yet while the event clock is before the frozen closed_at, even if the legs say it passed', () => {
+    expect(reelPassed({ sealedAt, phone: '2026-12-26T04:00:00.000Z', now: new Date('2026-12-26T04:59:59.000Z') })).toBeNull();
+  });
+  it('without a snapshot, is the phone rule: what decides when to ask the server to seal', () => {
+    expect(reelPassed({ sealedAt: null, phone: null, now: new Date() })).toBeNull();
+    expect(reelPassed({ sealedAt: null, phone: sealedAt, now: new Date() })).toBe(sealedAt);
   });
 });

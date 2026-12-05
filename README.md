@@ -7,7 +7,7 @@ One screen tells everyone where we are, where we go next, and when we must leave
 |---|---|---|
 | **Planning** | Propose routes, vote, pick the favorite | Built |
 | **Live** | The day-of screen with the departure banner; idle on any other day | Built |
-| **Wrap-up** | Album, scoreboard, awards | Not started (M5) |
+| **Wrap-up** | Closing Time reel and replay built; album and Hall of Fame still to do | Partly built (M5) |
 
 This document, the code, and our conversations use plain developer terms. The themed rail-and-bar
 vocabulary is for the UI only and is defined in the [UI glossary](#ui-glossary).

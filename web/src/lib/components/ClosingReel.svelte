@@ -1,8 +1,8 @@
 <script lang="ts">
   // Closing Time's reel, full screen: the night the server sealed (`liveDay.snapshot`), played like a
   // story, on the night and on every day after. Nothing here builds slides: they and their pictures are
-  // the snapshot's own. It plays only once Closing Time has passed on this phone's event clock, even
-  // when a snapshot exists (a staging clock set back says not yet). Timing is the playhead's
+  // the snapshot's own. A sealed night plays once the event clock reaches its frozen
+  // `closed_at` (a staging clock set back says not yet); later changes to the legs never hide it. Timing is the playhead's
   // (`reelPlayer.ts`), counted on the frame clock: wall time, like any timeout.
   import { onDestroy, onMount, untrack } from 'svelte';
   import { fade } from 'svelte/transition';
@@ -15,7 +15,7 @@
   import type { SealedSlide } from '$lib/live/sealed';
   import { closingPassed } from '$lib/live/closingTime';
   import { reelImages } from '$lib/live/reelImages';
-  import { closingKey, closingSession, closingStore, leaveUnplayed, liveIsBehind } from '$lib/live/closing';
+  import { closingKey, closingSession, reelPassed, closingStore, leaveUnplayed, liveIsBehind } from '$lib/live/closing';
   import {
     advance, isPaused, isRunning, nextSlide, pauseReel, prevSlide, progressOf, replayReel, resumeReel, skipSlide, startReel, type ReelState
   } from '$lib/live/reelPlayer';
@@ -43,25 +43,33 @@
   const paused = $derived(!!play && isPaused(play));
 
   /**
-   * Whether Closing Time has passed, on this phone's event clock: the live day's own `closedAt` on the
-   * event day, the closing instant alone on the days after. Null before then, whatever the server holds.
+   * Whether this phone's own reading of the legs says Closing Time has passed, on its event clock: the
+   * live day's own `closedAt` on the event day, the closing instant alone on the days after. It decides
+   * when to ask the server to seal, nothing else once a snapshot exists.
    */
-  const passed = $derived.by(() => {
+  const phonePassed = $derived.by(() => {
     const it = liveDay.itinerary;
     if (!it || !liveDay.clockKnown) return null;
     return closingPassed({ eventDate: it.event_date, startTime: it.start_time, stops: liveDay.stops, legs: liveDay.legs,
       anchor: liveDay.effectiveAnchor, now: liveDay.now });
   });
+  /** Playback gate: a sealed night's frozen `closed_at` against the event clock; else the phone's rule. */
+  const passed = $derived(liveDay.clockKnown
+    ? reelPassed({ sealedAt: liveDay.snapshot?.closed_at ?? null, phone: phonePassed, now: liveDay.now })
+    : null);
   const nightKey = $derived(liveDay.closingScope ? closingKey(liveDay.closingScope) : null);
 
-  // Ask for the sealed night once it is over: on arrival, when the route or run changes, and every 30 s
-  // while it is not in (on the event day the layout's poller asks too; the asks are shared).
+  // Ask for the sealed night: once on arrival (a night sealed earlier is there whatever the legs say
+  // now), when the route or run changes, and when the phone sees Closing Time; then every 30 s while
+  // the phone thinks the night is over and no snapshot is in (on the event day the layout's poller
+  // asks too; the asks are shared).
   $effect(() => {
-    if (passed === null || !nightKey) return;
+    if (!nightKey) return;
+    void phonePassed;
     untrack(() => { if (liveDay.snapshotState !== 'ready') void liveDay.fetchSnapshot(); });
   });
   onMount(() => {
-    const retry = setInterval(() => { if (passed !== null) liveDay.pollSnapshot(true); }, 1000);
+    const retry = setInterval(() => { if (phonePassed !== null) liveDay.pollSnapshot(true); }, 1000);
     return () => clearInterval(retry);
   });
 
@@ -298,12 +306,12 @@
     <div class="wait">
       {#if !liveDay.routeKnown || !liveDay.clockKnown}
         <p data-testid="reel-loading" role="status">{copy.closingLoading}</p>
-      {:else if passed === null || liveDay.snapshotState === 'not_yet'}
-        <p data-testid="reel-not-yet">{copy.closingNotYet}</p>
-        <a href="/live" onclick={(e) => { e.preventDefault(); leave(); }}>{copy.backToLive}</a>
       {:else if liveDay.snapshotState === 'error'}
         <p role="alert">{copy.noSignal}</p>
         <button type="button" data-testid="reel-retry" onclick={() => void liveDay.fetchSnapshot()}>{copy.closingRetry}</button>
+      {:else if passed === null || liveDay.snapshotState === 'not_yet'}
+        <p data-testid="reel-not-yet">{copy.closingNotYet}</p>
+        <a href="/live" onclick={(e) => { e.preventDefault(); leave(); }}>{copy.backToLive}</a>
       {:else}
         <p data-testid="reel-loading" role="status">{copy.closingLoading}</p>
       {/if}
