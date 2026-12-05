@@ -35,8 +35,7 @@ items visibly marked, and wants role changes (and now renames) in one place: the
    the Put off section is gone for the Conductor too. Put-off people are hidden from everyone.
 3. **Manifest**: an edit (pencil) icon button next to each person's name replaces the "Change role"
    button. It opens one **edit window** (the current `RoleWindow`, reworked):
-   - **Name**: editable text field. Email shown read-only (it is the production sign-in key; a
-     Shakedown Run signs in by name, see 4).
+   - **Name**: editable text field. Email shown read-only (it is the sign-in key).
    - **Role**: a `<select>` (Crew / Trainspotter / Put off) instead of radios; the selected role's
      hint shows under it. Mute checkbox below, hidden while Put off is selected (as now).
    - The Conductor's own row and any `is_admin` row: name only (no role, no Mute), since those cannot
@@ -64,35 +63,40 @@ items visibly marked, and wants role changes (and now renames) in one place: the
    - Display names everywhere (chat, Tab, Crew Board, reel captions) read the users record, so a
      rename shows at once. The `access_log` keeps the name as it was at each event: that is history
      and stays as is.
-   - **Shakedown Run identity:** rehearsal sign-in (`pb_hooks/login.pb.js`) finds people by
-     `name_key` and creates a new person for an unknown name. After a rename on staging, the person
-     signs in with the new name; the old name would create a new rehearsal person. Accepted, and
-     noted in the README.
-5. **Closing Time replay after the day.** On any day after the current route's `event_date`,
-   `/live/closing` plays that night's reel, **rebuilt from the records as they are now**: the
-   night's rows (drinks, media, chat, Cheers) with today's names and roles. So a rename shows the new
-   name, and someone put off since is left out, as everywhere else in the app. Mutes are stored with
-   their times (`mutes`), so mute forfeits come out as they did on the night.
-   - The reel's inputs are read for the **event date's** Chicago day (`dayBounds(event_date)`), not
-     today's: drinks, media, chat messages, reactions and the roster, with the same filters as
-     `loadFeed`.
-   - `closedAt` for a past night is the run home's arrival from the stored legs (`crawlEnd`), the same
-     instant the event day computed.
-   - Mute cut-offs, rider filtering and Golden Spikes use the event date and that `closedAt`.
-   - The live day stays untouched: `liveDay.closedAt`, `liveDay.feed` and its today window
-     (`window()`), chat, Tab, Bulletins and Spike celebrations keep reading **today** only, and
-     `liveDay.here` stays null off the day. The replay is a separate read of the night with its own
-     state: its own scope keyed on the event date (not today), its own loading / error / ready
-     states, its own rows. `ClosingReel.svelte` today reads readiness, media and errors straight
-     from `liveDay`; it takes its source from whichever applies (the event day's live path, unchanged,
-     or the replay).
-   - The replay's read is all or nothing: the roster is part of it. If any request fails (the roster
-     alone included), the reel shows the error with Try again, never an endless "Putting the night
-     together…". The live path's own roster handling is not changed.
-   - No auto-open on later days and no "first time" bookkeeping change: the replay opens only from the
-     menu. Live off the day still says See you.
-   - Same clock as everything else: "after the event date" is decided on the event clock
-     (`clientClock.eventNow()`), so the staging clock can put a phone on the day after.
+5. **Closing Time is a sealed snapshot.** When the train home arrives, the server saves the night as
+   a fixed record, and everyone plays that record: on the night and on every day after. Nothing in it
+   changes afterwards: later renames, role changes, deleted photos or recomputed legs do not touch it.
+   - **Who builds it: the SvelteKit server**, from the database, with the same code the phones use
+     today (`buildReel`, `stopWindows`, spikes, mutes, rider filter). A phone can only ask for the
+     night to be sealed (`POST /api/closing/seal`, signed-in user, same auth check as
+     `/api/plan/commit`); it never sends slides. The server reads with `adminPb()`.
+   - **When:** the server seals only once Closing Time has passed on its own event clock (the
+     `ClockContext` `eventNow`, so a staging clock works), computing Closing Time the same way the
+     client's `liveDay.closedAt` does (run-home arrival from the stored legs, `crawlEnd`, with the
+     event-day anchor gate). One shared function decides it for both. Before then the endpoint
+     answers "not yet". Any phone that reaches Closing Time asks; if none does, the first request
+     afterwards (the menu item or Live on a later day) seals it, from the database as it is then.
+   - **What it holds:** a `closing_snapshots` record keyed by route, event date and simulation run
+     (unique; `run_id` empty outside simulation): the slides as JSON with every name, caption, message
+     body, count and Golden Spike resolved to text at seal time, plus **copies of every picture the
+     slides show** in a multi-file field: the crew's photos (the original image files) and each stop's
+     venue photo. Slides reference the snapshot's own files, never `media` or `places` records.
+     Video media is left out of photo slides (the reel cannot show them today either).
+   - **Once only:** the unique key makes a second seal (two phones at once, a retry) return the
+     existing record. A failure mid-build saves nothing; the next ask tries again.
+   - **Who can read it:** any signed-in person who is not put off (same as reading the night's
+     media); only the server writes. Its files follow the `media` collection's file protection.
+   - **Playing it:** `/live/closing` fetches the snapshot for the current route (sealing it on the
+     way if needed) and plays the stored slides and images. Loading, "not yet", error with Try again,
+     and ready are explicit states. The phone no longer builds the reel: `liveDay.closingReel()`,
+     `reelReady`, `checkClosing` and their qualifying-read bookkeeping go, along with whatever only
+     they used. Auto-open on the night keeps its rules (`shouldAutoOpen`, `eventfulReel`, the
+     per-phone "shown" marker) but reads "ready" and "eventful" from the snapshot.
+   - **The days after:** the menu's Closing Time item opens the same page and the same record. No
+     auto-open on later days; Live off the day still says See you, and the live day's today-only
+     reads (feed, chat, Tab, Bulletins, Spike celebrations; `liveDay.here` null off the day) are not
+     touched.
+   - "After the event date" is decided on the event clock, like everything else.
 
 ## Non-goals
 
@@ -100,6 +104,8 @@ items visibly marked, and wants role changes (and now renames) in one place: the
 - No change to the tab bar, the home screen, or Live's off-day "See you".
 - No new email editing; email stays the primary key.
 - No replay of nights other than the current route's.
+- Rehearsal sign-in by name (`/api/crawl/login`, SIM=1 stack only) stays; removing it is a separate
+  branch.
 
 ## Constraints
 
@@ -113,22 +119,29 @@ items visibly marked, and wants role changes (and now renames) in one place: the
 ## Approaches considered
 
 - **Closing Time after the day**
-  - **A (picked): replay the night.** The reel reads the event date's rows; real work, kept apart
-    from the live day's today-only reads.
-  - B: menu says Closing Time but opens Live's See you. Cheap, but the item would mislead.
+  - **Picked: replay the night** (vs. a menu item that opens Live's See you, which would mislead).
+  - Rebuilding the replay from the current database was rejected by the user: the night must be a
+    fixed record.
+- **Who seals the snapshot**
+  - **A (picked): the server**, from the database: trustworthy, and it retires the phone's
+    qualifying-read logic.
+  - B: the first phone uploads its slides: the server would trust any signed-in phone's numbers, and
+    a dropped upload leaves half a record.
+  - C: the Conductor's phone seals: depends on that one phone being online at Closing Time.
 - **Rename transport**: extend the existing role endpoint (picked: one window, one save, one
   transaction) vs. a separate `/name` endpoint (two calls that can half-succeed).
 - **Role editor**: dropdown with the selected hint (picked, the user's ask) vs. the current radios.
 
 ## Left to the builder
 
-- Exact component split for the replay (a `night` loader module vs. a method on `LiveDay`), as long
-  as the today-only invariant above holds.
+- Where the shared "has Closing Time passed" function lives, and the snapshot's exact JSON shape.
+- Image sizes: originals or a capped size for the copies, as long as the reel looks as it does now.
 - Icon for the edit button (existing `icons.ts` set, or add a pencil path).
 - Window title and label wording (in `labels.ts`).
-- Which e2e/clock tests cover the replay. At least: a clock test that sets the clock to the day after a
-  crawl and sees the reel's slides; a replay where only the roster read fails, then Try again
-  succeeds; a rename and a role change made after the night, showing in the replay as described in 5.
+- Snapshot tests at least: the server refuses to seal before Closing Time and seals after; two seals
+  give one record; a photo deleted, a person renamed or put off after the seal leaves the replay
+  unchanged; a clock test that sets the clock to the day after a crawl and plays the reel from the
+  menu; the reel's error state with Try again when the snapshot cannot be read.
 - Rename tests at least: Conductor renames someone (log row, taken name refused, role and name in
   one save); Conductor renames themselves on the Manifest, then opens and saves Your Ticket without
-  undoing it; rehearsal sign-in with the new name reaches the same person.
+  undoing it.
