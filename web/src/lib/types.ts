@@ -1,5 +1,6 @@
 import type { RecordModel } from 'pocketbase';
 import type { Role } from './roles';
+import type { SealedSlide } from './live/sealed';
 
 /** One mute: `at` is event time, `created` the wall time it was recorded. */
 export type Mute = { at: string; created: string };
@@ -129,3 +130,12 @@ export type Reaction = RecordModel & { user: string; target_kind: ReactionTarget
 export type LightboxItem = { url: string; full: string; kind: 'image' | 'video'; caption?: string };
 
 export type CrawlSettings = RecordModel & { current_itinerary: string; expand?: { current_itinerary?: Itinerary } };
+
+/**
+ * A night's Closing Time, sealed by the server once (route, event date, run): the slides as text and
+ * a copy of every picture they show (`images`, protected: read with a file token). Never updated.
+ */
+export type ClosingSnapshot = RecordModel & {
+  itinerary: string; event_date: string; run_id: string; closed_at: string;
+  slides: SealedSlide[]; images: string[]; sealed_late: boolean;
+};

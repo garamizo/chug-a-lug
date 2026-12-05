@@ -4,6 +4,9 @@
 
 export type Role = 'crew' | 'trainspotter' | 'put_off';
 
+/** The roster columns the night's aggregates read (roles, mutes, names): the phone's feed and the server's seal. */
+export const ROSTER_FIELDS = 'id,name,role,is_admin,muted,mutes';
+
 export function roleOf(u: { role?: string | null } | null | undefined): Role {
   const role = u?.role;
   return role === 'trainspotter' || role === 'put_off' ? role : 'crew';

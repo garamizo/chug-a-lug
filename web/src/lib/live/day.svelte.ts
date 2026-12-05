@@ -14,12 +14,10 @@ import { boardingJourney, pickTrip, plannedTrain, rideHome, type Boarding, type 
 import { fetchAlerts, fetchDay, fetchNext, fetchStatus } from './feed';
 import { isEventDay as onEventDate } from './planClock';
 import { resolveCurrentRoute } from './route';
-import { riderFilter, ridersOnly } from '$lib/roles';
+import { ROSTER_FIELDS, riderFilter, ridersOnly } from '$lib/roles';
 import { spikes, type SpikeEvent } from './spikes';
 import { celebrationWithPasses, countingMutes, forfeited, latestCutoffs, mutePasses, type MuteResult } from './mutes';
 import type { Alert, Broadcast, BroadcastAck, ChatMessage, Checkin, DrinkEntry, FeedMode, Itinerary, Leg, Media, NextTrip, Reaction, Stop, UserRecord } from '$lib/types';
-
-const ROSTER_FIELDS = 'id,name,role,is_admin,muted,mutes';
 
 export class LiveDay {
   itinerary = $state<Itinerary | null>(null);

@@ -11,20 +11,29 @@ import type { Itinerary, Stop } from '$lib/types';
 const queues = new Map<string, Promise<unknown>>();
 
 /**
+ * Runs `fn` after every job already queued for this itinerary, failed ones included. The recompute
+ * and the Closing Time seal share it, so a seal never reads legs between a recompute's delete and
+ * create passes.
+ */
+export function withItineraryQueue<T>(itineraryId: string, fn: () => Promise<T>): Promise<T> {
+  const prev = queues.get(itineraryId) ?? Promise.resolve();
+  const run = prev.catch(() => undefined).then(fn);
+  queues.set(itineraryId, run);
+  // The derived promise never rejects, so `.finally` cannot produce an unhandled rejection.
+  void run.catch(() => undefined).finally(() => { if (queues.get(itineraryId) === run) queues.delete(itineraryId); });
+  return run;
+}
+
+/**
  * Queues a recompute for one itinerary. The returned promise settles with the counts, but callers
  * may ignore it: the chain always carries its own catch, so a failure logs instead of surfacing as
  * an unhandled rejection (which would take the Node server down).
  */
 export function recomputeItinerary(itineraryId: string, context?: ClockContext): Promise<{ legs: number; impossible: number; impossibleFromAnchor: number }> {
-  const prev = queues.get(itineraryId) ?? Promise.resolve();
-  const run = prev.catch(() => undefined).then(() => simulationClock.withEventWrite(context?.enabled ? context.revision : undefined,
+  const run = withItineraryQueue(itineraryId, () => simulationClock.withEventWrite(context?.enabled ? context.revision : undefined,
     captured => doRecompute(itineraryId, context ?? captured)));
-  queues.set(itineraryId, run);
-  // `run.catch(...)` marks `run` itself as handled, so a fire-and-forget caller is safe too; the
-  // derived promise never rejects, so `.finally` cannot produce an unhandled rejection either.
-  void run
-    .catch((err) => { console.error('[recompute]', itineraryId, err); })
-    .finally(() => { if (queues.get(itineraryId) === run) queues.delete(itineraryId); });
+  // `run.catch(...)` marks `run` itself as handled, so a fire-and-forget caller is safe too.
+  void run.catch((err) => { console.error('[recompute]', itineraryId, err); });
   return run;
 }
 
