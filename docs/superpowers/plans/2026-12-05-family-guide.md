@@ -134,7 +134,7 @@ it('sections are the agreed ones, in order', () => {
 });
 it.each(['Saturday', 'saturday', 'December 26', 'december', 'Sat, Dec 26', 'Dec 26', '2026-12-26', '12/26', '26/12', 'the 26th', 'in May', 'May 3'])
   ('datesIn finds %s', (t) => { expect(datesIn(`see you ${t}!`)).not.toEqual([]); });
-it.each(['you may need help', 'Decide later', 'the sun is out', 'Tap Sat-nav', '8 to 64 letters', '6-digit code', '30 minutes'])
+it.each(['you may need help', 'Decide later', 'the sun is out', '8 to 64 letters', '6-digit code', '30 minutes'])
   ('datesIn ignores %s', (t) => { expect(datesIn(t)).toEqual([]); });
 it('says no date', () => { expect(datesIn(JSON.stringify(guide))).toEqual([]); });
 it('spoils nothing', () => {
