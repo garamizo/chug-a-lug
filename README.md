@@ -125,14 +125,14 @@ users see. Bars and restaurants keep their plain names.
 | Admin | **Conductor** | Rail | |
 | Users | **Crew** | Rail | |
 | Trainspotter role | **Trainspotter** | Rail | Signed up, not riding: plans routes, Cheers, Highball and chat; no Tab, no Golden Spikes, not in Closing Time. The 🍻 Tab button shows disabled |
-| Role window | **Role** | Plain | Conductor only, Manifest only (the Crew Board has no role button): Crew / Trainspotter / Put off, plus a Mute box |
-| Muted | **Muted** | Rail | A flag on Crew or Trainspotter, set from the Role window (not on Put off): can read along; no posts, no Tab, no Cheers, no route edits; loses their Golden Spikes. The Manifest status reads `Crew · Muted`; their phone shows the muted notice |
+| Edit window | **Edit {name}** (pencil) | Plain | Conductor only, Manifest only (the Crew Board has no role button): name, fixed email, a Role dropdown (Crew / Trainspotter / Put off, with a hint) and a Mute box; on the Conductor's own row, name only |
+| Muted | **Muted** | Rail | A flag on Crew or Trainspotter, set from the edit window (not on Put off): can read along; no posts, no Tab, no Cheers, no route edits; loses their Golden Spikes. The Manifest status reads `Crew · Muted`; their phone shows the muted notice |
 | Mute line | **🔇 {name} was muted by the Conductor** | Rail | Crew chat line when someone is muted, with each Golden Spike that passes (`🏅 Pathfinder (🍺 Beer) passes to Ana`, or `is open again`) |
 | Sign-in page `/login` | **Sign in** | Plain | "Welcome back"; email and password, with a reset link by email |
 | Sign-up page `/join` | **Sign up** | Plain | Name, email, password, then an emailed code; needs a join link |
 | Join link | **Join link** | Plain | The one link the Conductor shares; it has seats and an end date |
 | Conductor access panel `/crew/access` | **Manifest** | Rail | People, status, last seen, access log |
-| Put-off role / back to Crew | **Put off / Let back on** | Rail | A role, set by the Conductor from the Role window; Let back on = back to Crew. A put-off person can't sign in and is hidden from others' Crew Board, Golden Spikes and Closing Time; what they posted stays |
+| Put-off role / back to Crew | **Put off / Let back on** | Rail | A role, set by the Conductor from the edit window; Let back on = back to Crew. A put-off person can't sign in and is hidden from others' Crew Board, Golden Spikes and Closing Time; what they posted stays |
 | Account page `/account` | **Your ticket** | Rail | Name edit, email, sign out |
 | Family guide `/docs` | **Guide** | Plain | Menu item; public how-to ("How Chug-a-Lug works"), no date and no spoilers, hidden from search engines. Opens in a new tab in a browser, in the same window inside the installed app |
 | Guide link on `/login` and `/join` | **How it works** | Plain | Opens the Guide in a new tab, so a half-filled form stays put |

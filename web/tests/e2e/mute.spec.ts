@@ -84,7 +84,7 @@ test('a phone whose roster is stale gets the muted notice, not no signal', async
   } finally { await setMuted('E2E Mute Conductor', stale, false); }
 });
 
-/** The Conductor's Crew Board on a fresh event-day route, with the role window opened on `name`. */
+/** The Conductor's Crew Board on a fresh event-day route, with the edit window opened on `name`. */
 async function openRoleWindow(page: Page, name: string) {
   await login(page, 'E2E Mute Conductor', ADMIN);
   await clearRoutes();
@@ -93,7 +93,7 @@ async function openRoleWindow(page: Page, name: string) {
   await stubMetra(page);
   await page.clock.install({ time: EVENT_DAY });
   await page.goto('/crew/access');
-  await page.getByTestId('manifest-person').filter({ hasText: name }).getByTestId('open-role-window').click();
+  await page.getByTestId('manifest-person').filter({ hasText: name }).getByTestId('edit-person').click();
 }
 
 test('the Conductor mutes from the Manifest and the spikes pass', async ({ page, browser }) => {
@@ -130,11 +130,11 @@ test('the Conductor mutes from the Manifest and the spikes pass', async ({ page,
       await stubMetra(page);
       await page.clock.install({ time: EVENT_DAY });
       await page.goto('/crew/access');
-      await page.getByTestId('manifest-person').filter({ hasText: 'Joe' }).getByTestId('open-role-window').click();
+      await page.getByTestId('manifest-person').filter({ hasText: 'Joe' }).getByTestId('edit-person').click();
       await page.getByTestId('role-option-mute').check();
       page.once('dialog', (d) => { expect(d.message()).toBe(copy.muteConfirm.replace('{name}', 'Joe')); void d.accept(); });
-      await page.getByTestId('role-save').click();
-      await expect(page.getByTestId('role-window')).toHaveCount(0);
+      await page.getByTestId('person-save').click();
+      await expect(page.getByTestId('person-window')).toHaveCount(0);
 
       await expect(anaPage.getByTestId('crew-chat')).toContainText('🔇 Joe was muted by the Conductor · 🏅 Pathfinder (🍺 Beer) passes to Ana');
       await expect(anaPage.getByTestId('spike-celebration')).toHaveCount(1);
@@ -151,7 +151,7 @@ test('the Mute box is hidden for Put off', async ({ page }) => {
   await sessionFor('E2E Mute Hidden Rider');
   await openRoleWindow(page, 'E2E Mute Hidden Rider');
   await expect(page.getByTestId('role-option-mute')).toBeVisible();
-  await page.getByTestId('role-option-put_off').check();
+  await page.getByTestId('person-role').selectOption('put_off');
   await expect(page.getByTestId('role-option-mute')).toHaveCount(0);
 });
 

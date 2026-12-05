@@ -172,7 +172,7 @@ test('Conductor pages', async ({ page }) => {
         await p.getByTestId('venue-node-2').click();
       }, ready: (p) => p.getByTestId('venue-sheet') },
     { name: 'crew access', open: async (p) => { await p.unroute('**/api/places/nearby**'); await p.goto('/crew/access'); }, ready: (p) => p.getByTestId('manifest-person') },
-    { name: 'role window', open: async (p) => { await p.goto('/crew/access'); await p.getByTestId('open-role-window').first().click(); }, ready: (p) => p.getByTestId('role-window') }
+    { name: 'manifest edit window', open: async (p) => { await p.goto('/crew/access'); await p.getByTestId('edit-person').first().click(); }, ready: (p) => p.getByTestId('person-window') }
   ]);
 });
 
