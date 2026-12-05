@@ -7,7 +7,7 @@ import type { DwellChoice, Leg, Segment } from '$lib/types';
 type PreviewResponse = {
   clockRevision?: number;
   anchorAt: string | null;
-  legs: { fromStopId: string; toStopId: string; kind: Leg['kind']; reason?: string; readyAt: string; departAt: string; arriveAt: string; segments: Segment[]; choices?: DwellChoice[] }[];
+  legs: { fromStopId: string; toStopId: string; kind: Leg['kind']; reason?: string; lastHomeAt?: string; readyAt: string; departAt: string; arriveAt: string; segments: Segment[]; choices?: DwellChoice[] }[];
 };
 
 export async function previewPlan(plan: StagedPlan, itineraryId: string): Promise<{ legs: Leg[]; clockRevision?: number; choices: Record<string, DwellChoice[]> }> {
@@ -30,6 +30,7 @@ export async function previewPlan(plan: StagedPlan, itineraryId: string): Promis
     ready_at: leg.readyAt,
     depart_at: leg.departAt,
     arrive_at: leg.arriveAt,
+    last_home_at: leg.lastHomeAt,
     segments: leg.segments,
     computed_at: ''
   } as Leg));

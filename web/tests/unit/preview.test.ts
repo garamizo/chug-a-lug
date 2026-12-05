@@ -10,8 +10,8 @@ vi.mock('$lib/api', () => ({
       segments: [{ kind: 'train', tripId: 'BN4', routeId: 'BNSF', headsign: 'Chicago', from: 'LAGRANGE', to: 'CUS', dep: '2026-12-26T18:30:00.000Z', arr: '2026-12-26T18:55:00.000Z' }],
       choices: [{ total: 55, boardAt: '2026-12-26T18:30:00.000Z', departAt: '2026-12-26T18:30:00.000Z' }]
     }, {
-      fromStopId: 'b', toStopId: null, kind: 'walk',
-      readyAt: '2026-12-26T20:00:00.000Z', departAt: '2026-12-26T20:00:00.000Z', arriveAt: '2026-12-26T20:10:00.000Z', segments: []
+      fromStopId: 'b', toStopId: '', kind: 'impossible', reason: 'after_midnight', lastHomeAt: '2026-12-27T05:35:00.000Z',
+      readyAt: '2026-12-26T20:00:00.000Z', departAt: '2026-12-26T20:00:00.000Z', arriveAt: '2026-12-26T20:00:00.000Z', segments: []
     }] };
   }
 }));
@@ -55,6 +55,8 @@ describe('previewPlan', () => {
       ready_at: '2026-12-26T18:00:00.000Z', depart_at: '2026-12-26T18:30:00.000Z', arrive_at: '2026-12-26T18:59:00.000Z'
     });
     expect(legs[0].segments[0]).toMatchObject({ kind: 'train', tripId: 'BN4' });
+    // The night's end rides along, so a preview cannot disagree with a save.
+    expect(legs[1]).toMatchObject({ to_stop: '', kind: 'impossible', reason: 'after_midnight', last_home_at: '2026-12-27T05:35:00.000Z' });
   });
 
   it('keys each leg\'s train choices by the stop it leaves', async () => {

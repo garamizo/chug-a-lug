@@ -335,13 +335,15 @@ function planGroup(
     // A train home that lands after midnight is never offered: picking it would only make the leg impossible.
     const home = walking ? {} : { choices: choose((j) => j.arriveMin < MINUTES_PER_DAY).choices };
     // An impossible run home still ends the night: walking, at the walk's arrival; by train, when the
-    // last train home gets in, or (no service at all) when the crew reaches the station. The leg
-    // stays impossible: the crew still has no way home.
-    const lastHomeMin = () => (walking ? plan.arriveMin : lastTrainHome(s, last.station_id, toStation, opts.date) ?? atStation);
-    out = plan.kind !== 'impossible' && plan.arriveMin >= MINUTES_PER_DAY
-      ? { fromStopId: last.id, toStopId: '', kind: 'impossible', readyMin, departMin: atStation, arriveMin: atStation, segments: [], reason: 'after_midnight', lastHomeMin: lastHomeMin(), ...home }
-      : { fromStopId: last.id, toStopId: '', kind: plan.kind, readyMin, departMin: plan.departMin, arriveMin: plan.kind === 'impossible' ? atStation : plan.arriveMin, segments: plan.segments,
-          ...(plan.kind === 'impossible' ? { lastHomeMin: lastHomeMin() } : {}), ...home };
+    // last train home gets in, but never before the crew reaches the station (with no service at all,
+    // that is the end). The leg stays impossible: the crew still has no way home.
+    const afterMidnight = plan.kind !== 'impossible' && plan.arriveMin >= MINUTES_PER_DAY;
+    const end = plan.kind === 'impossible' || afterMidnight
+      ? { lastHomeMin: walking ? plan.arriveMin : Math.max(lastTrainHome(s, last.station_id, toStation, opts.date) ?? atStation, atStation) }
+      : {};
+    out = afterMidnight
+      ? { fromStopId: last.id, toStopId: '', kind: 'impossible', readyMin, departMin: atStation, arriveMin: atStation, segments: [], reason: 'after_midnight', ...end, ...home }
+      : { fromStopId: last.id, toStopId: '', kind: plan.kind, readyMin, departMin: plan.departMin, arriveMin: plan.kind === 'impossible' ? atStation : plan.arriveMin, segments: plan.segments, ...end, ...home };
   }
   if (out) nextArrival = out.arriveMin;
 

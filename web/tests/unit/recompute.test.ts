@@ -190,10 +190,10 @@ it('stores why a run home is impossible in the leg row', async () => {
 it('stores when the last train home gets in on an impossible run home, and nothing on a possible leg', async () => {
   vi.mocked(metra.getSchedule).mockResolvedValueOnce(fixtureSchedule());
   state.startStation = 'OTC';
-  state.stops = [{ id: 's1', order: 1, station_id: 'WHEATON', dwell_min: 600, walk_min: 4 }];
+  state.stops = [{ id: 's1', order: 1, station_id: 'WHEATON', dwell_min: 590, walk_min: 4 }];
   await recomputeItinerary('aaaaaaaaaaaaaaa');
   const legs = state.created.filter((c) => c.collection === 'legs').map((c) => c.body);
-  // UW8 is the last train from Wheaton to Ogilvie: 23:35 Chicago.
+  // On the platform at 23:28, after UW8 left; it is the last train from Wheaton, into Ogilvie at 23:35 Chicago.
   expect(legs[1]).toMatchObject({ to_stop: '', kind: 'impossible', last_home_at: '2026-12-27T05:35:00.000Z' });
   expect(legs[0]).toMatchObject({ kind: 'train', last_home_at: '' });
 });

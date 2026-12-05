@@ -162,17 +162,18 @@ describe('POST /api/plan/commit', () => {
   });
 
   it('a saved route whose run home is impossible stores when the last train home gets in', async () => {
-    // The real recompute, over what this commit wrote: no train home after a 600-minute layover at
-    // Union, so the closing leg stays impossible, but the night ends when BN3 reaches Aurora at 14:42.
+    // The real recompute, over what this commit wrote: no train home after a two-hour layover at
+    // Union, so the closing leg stays impossible. BN3 reached Aurora at 14:42, before the crew is back
+    // at Union's platform at 17:03, so the night ends there.
     const actual = await vi.importActual<typeof import('$lib/server/recompute')>('$lib/server/recompute');
     vi.mocked(recomputeItinerary).mockImplementationOnce(actual.recomputeItinerary);
     state.itinerary = { ...state.itinerary, start_station: 'AURORA', start_station_name: 'Aurora' };
-    const stops = [rideable.stops[0], { ...rideable.stops[1], dwell_min: 600 }];
+    const stops = [rideable.stops[0], { ...rideable.stops[1], dwell_min: 120 }];
     state.stopRows = stops.map((s) => ({ ...s, itinerary: state.itinerary.id }));
     const res = await call({ ...rideable, anchorStopId: 's3', stops });
     expect(res.status).toBe(200);
     const legs = state.writes.filter((w) => w.op === 'create' && w.collection === 'legs').map((w) => w.body!);
-    expect(legs.at(-1)).toMatchObject({ from_stop: 's3', to_stop: '', kind: 'impossible', last_home_at: '2026-12-26T20:42:00.000Z' });
+    expect(legs.at(-1)).toMatchObject({ from_stop: 's3', to_stop: '', kind: 'impossible', last_home_at: '2026-12-26T23:03:00.000Z' });
     expect(legs[0]).toMatchObject({ last_home_at: '' });
   });
 

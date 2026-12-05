@@ -216,6 +216,15 @@ describe('currentStop', () => {
       const stale = { stopId: 'C', at: '2026-12-26T22:30:00.000Z' };
       expect(run('2026-12-27T09:00:00.000Z', stale, ls).source).toBe('override');
     });
+    it('an impossible run home ending at the station: the last stop is still reached first', () => {
+      // Nothing home after the last train left: the night ends when the crew reaches the station (ready + walk).
+      const bad = closing('2026-12-26T22:20:00.000Z', '2026-12-26T22:25:00.000Z', '2026-12-26T22:25:00.000Z',
+        { kind: 'impossible', last_home_at: '2026-12-26T22:25:00.000Z' });
+      const ls = [...legs, bad];
+      expect(run('2026-12-26T21:20:00.000Z', undefined, ls)).toMatchObject({ source: 'clock', stop: { id: 'C' } });
+      expect(run('2026-12-26T22:24:00.000Z', undefined, ls).source).toBe('clock');
+      expect(run('2026-12-26T22:25:00.000Z', undefined, ls).source).toBe('after');
+    });
     it('an impossible run home without a last train home (older rows) never ends the crawl', () => {
       const bad = closing('2026-12-26T22:20:00.000Z', '', '', { kind: 'impossible', reason: 'after_midnight' });
       const ls = [...legs, bad];

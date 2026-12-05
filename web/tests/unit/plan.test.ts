@@ -298,15 +298,20 @@ describe('the night always ends: the last train home', () => {
   const closingAt = (sc: typeof s, date: string, startMin: number, home: string, station: string, dwell = 5) =>
     recomputeLegs(sc, { date, startMin, startStation: home }, [{ id: 'a', order: 1, station_id: station, dwell_min: dwell, walk_min: 2 }]).pop()!;
 
+  const wheaton = (dwell: number) => recomputeLegs(s, { date: D, startMin: 600, startStation: 'OTC' }, [
+    { id: 's1', order: 1, station_id: 'ELMHURST', dwell_min: 30, walk_min: 5 },
+    { id: 's2', order: 2, station_id: 'WHEATON', dwell_min: dwell, walk_min: 4 }
+  ]).pop()!;
   it('records the last train home when none is left: UW8 reaches Ogilvie at 23:35', () => {
-    const late = [
-      { id: 's1', order: 1, station_id: 'ELMHURST', dwell_min: 30, walk_min: 5 },
-      { id: 's2', order: 2, station_id: 'WHEATON', dwell_min: 600, walk_min: 4 }
-    ];
-    const leg = recomputeLegs(s, { date: D, startMin: 600, startStation: 'OTC' }, late).pop()!;
-    expect(leg).toMatchObject({ kind: 'impossible', arriveMin: 1418, lastHomeMin: 1415 });
+    // At Wheaton's platform at 23:28, after UW8 left (22:45) but before it gets in.
+    const leg = wheaton(590);
+    expect(leg).toMatchObject({ kind: 'impossible', arriveMin: 1408, lastHomeMin: 1415 });
     expect(leg.reason).toBeUndefined();
     expect(lastTrainHome(s, 'WHEATON', 'OTC', D)).toBe(1415);
+  });
+  it('never ends the night before the crew reaches the last stop\'s station', () => {
+    // At the platform at 23:38: UW8 got home at 23:35, so the night ends on reaching the station.
+    expect(wheaton(600)).toMatchObject({ kind: 'impossible', arriveMin: 1418, lastHomeMin: 1418 });
   });
   it('after midnight, the last train home is the latest one arriving before midnight (UW7, 23:50), not UW9', () => {
     const legs = recomputeLegs(s, { date: D, startMin: 1300, startStation: 'GENEVA' }, [{ id: 'a', order: 1, station_id: 'OTC', dwell_min: 10, walk_min: 2 }]);
@@ -324,7 +329,8 @@ describe('the night always ends: the last train home', () => {
     // The dominance filter the train choices use would keep only the express.
     expect(journeysByBoard(sc, 'HOMEA', 'HOMEB', 0, 1440, D).map((j) => j.arriveMin)).toEqual([1350]);
     expect(lastTrainHome(sc, 'HOMEA', 'HOMEB', D)).toBe(1380);
-    expect(closingAt(sc, D, 1400, 'HOMEB', 'HOMEA')).toMatchObject({ kind: 'impossible', lastHomeMin: 1380 });
+    // At the platform at 1309: both trains have left, the local is still on its way.
+    expect(closingAt(sc, D, 1300, 'HOMEB', 'HOMEA')).toMatchObject({ kind: 'impossible', arriveMin: 1309, lastHomeMin: 1380 });
   });
   it('a transfer downtown that lands later than any direct train wins', () => {
     const sc = sched(
