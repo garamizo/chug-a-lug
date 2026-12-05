@@ -20,8 +20,6 @@ items visibly marked, and wants role changes (and now renames) in one place: the
      - **Live** (`/live`): the event day, until Closing Time.
      - **Closing Time** (`/live/closing`): the event day once the train home has arrived
        (`liveDay.closedAt` set), and every day after the event date.
-     - Exception: a past route with no run home (legacy or impossible closing leg, so no Closing
-       Time can be computed) shows Route Planner, not a Closing Time that can never play.
    - Your Ticket (`/account`).
    - Conductor only, in red (`--danger`): **Shakedown Run** (`/sim`, still only when the simulation
      clock is enabled, i.e. staging) and **Manifest** (`/crew/access`).
@@ -79,19 +77,18 @@ items visibly marked, and wants role changes (and now renames) in one place: the
      seal happen later, from the database as it is then: accepted, and logged to `event_log`.
    - **"Closing Time has passed", defined once** (shared by the watcher, the endpoint and the phone's
      `liveDay.closedAt`):
-     - *Closing instant*: the run home's arrival from the stored legs (`closingLeg`, `crawlEnd`).
-       None when the route has no run home or its closing leg is impossible: such a night is never
-       sealed, and the menu shows Route Planner after the day (goal 1).
+     - *Closing instant* (goal 6): the run home's arrival from the stored legs (`closingLeg`,
+       `crawlEnd`); when the crew missed the last train home, that last train's arrival at the home
+       station. Every route with stops has one, so every night gets a snapshot.
      - *On the event day*: sealing is permitted under exactly today's `closedAt` rule
        (`currentStop` with the event-day anchor gate, `source === 'after'`, including its
-       stale-legs/`closingFresh` protection).
+       stale-legs/`closingFresh` protection), extended to the missed-last-train case of goal 6.
      - *After the event date*: permitted when the event clock is past the closing instant (this also
        covers an arrival after Chicago midnight).
-   - **Consistent reads:** the build reads its inputs, builds, then re-reads a fingerprint (the
-     route's and its legs' `updated`, and row counts/ids of what it read); if anything moved, it
-     rebuilds, up to 3 times, then gives up for this tick. It runs under the clock's event-write
-     lease (`withEventWrite`) so a clock seek cannot land mid-seal; the key's run id and event date
-     come from the same `ClockContext` sample.
+   - **One build, no second guesses:** once a build starts it reads its inputs once and its result
+     is the record. Changes that land while it runs are not chased (no fingerprint, no rebuild). It
+     runs under the clock's event-write lease (`withEventWrite`) so a clock seek cannot land
+     mid-seal; the key's run id and event date come from the same `ClockContext` sample.
    - **What it holds:** a `closing_snapshots` record, unique on (route, event date, `run_id`; empty
      outside simulation, else `ClockContext.runId`):
      - `slides`: JSON in a **persisted slide contract** defined for this (not the client's current
@@ -128,6 +125,29 @@ items visibly marked, and wants role changes (and now renames) in one place: the
      auto-open on later days; Live off the day still says See you, and the live day's today-only
      reads (feed, chat, Tab, Bulletins, Spike celebrations; `liveDay.here` null off the day) are not
      touched.
+
+6. **The night always ends.** The end of the route is either the crew reaching the home station
+   (Board at) or the trains stopping for the night: the last train home reaching the home station.
+   - Today the planner (`lib/metra/plan.ts`, the run-home branch) makes the closing leg
+     `impossible` when no train gets the crew home before midnight (none left, or only ones landing
+     at or after midnight, `reason: 'after_midnight'`), and then `crawlEnd` returns no end,
+     `currentStop` never reaches `after`, and Closing Time never comes.
+   - New: when the closing leg is impossible, the planner also records **the night's last train
+     home**: the latest arrival before midnight at the home station among the trains (with the same
+     transfers `planLeg` allows) leaving the last stop's station that service day. It is stored on the
+     closing leg as a new optional field (proposed `last_home_at`, ISO, migration on `legs`), written
+     only by `computeLegs`' output so preview, commit and recompute agree. The leg stays
+     `impossible`: the planner and its Save gate still say the crew has no way home.
+   - `crawlEnd` (and so `closedAt`, `currentStop`'s `after`, the server's seal rule and
+     `routeFinish` in `lib/routeStats.ts`) uses `last_home_at` as the end when the closing leg is
+     impossible. Builder: audit every reader of `closingLeg`/`crawlEnd`/`no_run_home` and keep
+     "impossible" meaning "no ride home" everywhere it is shown to people.
+   - No train at all that day from that station (no service): the end is the crew's arrival at the
+     last stop's station (the leg's existing `arrive_at`), so the night still closes. *(My call.)*
+   - Legacy routes without a closing leg keep `crawlEnd`'s existing fallback (last stop's departure,
+     else arrival).
+   - On the event day an anchor correction recomputes the closing leg as today; `last_home_at`
+     follows the recompute.
 
 ## Non-goals
 
@@ -169,11 +189,14 @@ items visibly marked, and wants role changes (and now renames) in one place: the
   contract.
 - Icon for the edit button (existing `icons.ts` set, or add a pencil path).
 - Window title and label wording (in `labels.ts`).
+- End-of-night tests at least: a closing leg made impossible by a late last stop gets `last_home_at`
+  = the last train's arrival before midnight; Live reaches Closing Time then and the snapshot seals;
+  no service that day falls back to the station arrival; preview, commit and recompute agree.
 - Snapshot tests at least: refused before Closing Time, sealed after (event day, and later day
   including an arrival after midnight); the watcher seals with no phone asking; watcher and phone at
   once give one record and both get it; a photo deleted, a person renamed or put off after the seal
   leaves the replay unchanged; a last-stop correction with its recompute pending does not seal early;
-  a legs change mid-build triggers a rebuild; a 404 picture drops its slide, a 5xx retries; images
+  a 404 picture drops its slide, a 5xx retries; images
   unreadable signed out and for a put-off person; auto-open on Live without visiting the reel page,
   including a failed first fetch; a clock test that sets the clock to the day after a crawl and plays
   the reel from the menu; the reel's error state with Try again.
