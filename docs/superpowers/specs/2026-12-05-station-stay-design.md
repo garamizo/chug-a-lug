@@ -130,9 +130,10 @@ alone does not keep the train when places are added, removed or reordered (their
 invariant is therefore the **station's departure**: every edit except a dropdown pick keeps the
 train the station leaves on, and `total` is solved for it:
 
-`total' = T + (W(0) + walkL) − (W'(0) + walkL')`: the stored sum plus the walk budget before the
-edit, minus the walk budget after it (the first place's walk, part of the station arrival `S`, is
-counted in the same way if the first place changes). That keeps the planner's **target** minute
+`total' = T + 2·Σwalk − 2·Σwalk'`. The station's walk budget is the first place's walk (inside the
+arrival `S`) plus `W(0)` plus `walkL`, which is **twice the sum of the group's `walk_min`** whatever
+the order: every place is walked to once and away from once. So a reorder keeps `T`, adding a place
+takes `2·walk` of the newcomer off `T`, and removing one gives `2·walk` back. That keeps the planner's **target** minute
 `S + T + W(0) + walkL` exactly, and the planner's pick (nearest train, tie later; first train for
 the run home) is a function of the target, so the train stays. It needs only stored rows — no
 preview choices — so the add page and the remove path can compute it. Every earlier station keeps
