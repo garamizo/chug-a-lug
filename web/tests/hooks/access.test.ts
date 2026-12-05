@@ -140,7 +140,7 @@ describe('put off, manifest and names (spec §2.9–2.11)', () => {
     const rowOf = async () => (await (await fetch(`${PB}/api/collections/users/records/${rider.id}`, { headers: await su() })).json());
     const on = await roleBody(rider.id, { muted: true }, boss.token);
     expect(on.status).toBe(200);
-    expect(await on.json()).toEqual({ role: 'crew', muted: true });
+    expect(await on.json()).toMatchObject({ role: 'crew', muted: true });
     let row = await rowOf();
     expect(row.muted).toBe(true);
     expect(row.mutes).toHaveLength(1);
@@ -149,7 +149,7 @@ describe('put off, manifest and names (spec §2.9–2.11)', () => {
     expect((await logRows(`user = "${rider.id}" && event = "muted"`)).length).toBe(1);
     expect((await roleBody(rider.id, { muted: true }, boss.token)).status).toBe(200);   // same again: no change
     expect((await logRows(`user = "${rider.id}" && event = "muted"`)).length).toBe(1);
-    expect(await (await roleBody(rider.id, { muted: false }, boss.token)).json()).toEqual({ role: 'crew', muted: false });
+    expect(await (await roleBody(rider.id, { muted: false }, boss.token)).json()).toMatchObject({ role: 'crew', muted: false });
     row = await rowOf();
     expect(row.muted).toBe(false);
     expect(row.mutes).toHaveLength(1);
@@ -166,9 +166,85 @@ describe('put off, manifest and names (spec §2.9–2.11)', () => {
     const boss = await loginToken(`Chief ${uid()}`, ADMIN_LOGIN_PASSWORD);
     const rider = await loginToken(`Both ${uid()}`);
     const res = await roleBody(rider.id, { role: 'trainspotter', muted: true }, boss.token);
-    expect(await res.json()).toEqual({ role: 'trainspotter', muted: true });
+    expect(await res.json()).toMatchObject({ role: 'trainspotter', muted: true });
     expect((await logRows(`user = "${rider.id}" && event = "role_changed"`)).length).toBe(1);
     expect((await logRows(`user = "${rider.id}" && event = "muted"`)).length).toBe(1);
+  });
+
+  it('the Conductor renames crew through the person-edit endpoint', async () => {
+    const boss = await loginToken(`Chief ${uid()}`, ADMIN_LOGIN_PASSWORD);
+    const old = `Oldname ${uid()}`, fresh = `Newname ${uid()}`;
+    const rider = await loginToken(old);
+    const rowOf = async () => (await (await fetch(`${PB}/api/collections/users/records/${rider.id}`, { headers: await su() })).json());
+    const res = await roleBody(rider.id, { name: fresh }, boss.token);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ name: fresh, role: 'crew', muted: false });
+    const row = await rowOf();
+    expect(row).toMatchObject({ name: fresh, name_key: fresh.toLowerCase() });
+    const rows = await logRows(`event = "name_changed" && user = "${rider.id}"`);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ actor: boss.id, detail: `was ${old}` });
+  });
+
+  it('rename and role in one call save both and log both', async () => {
+    const boss = await loginToken(`Chief ${uid()}`, ADMIN_LOGIN_PASSWORD);
+    const rider = await loginToken(`Both ${uid()}`);
+    const fresh = `Renamed ${uid()}`;
+    const res = await roleBody(rider.id, { name: fresh, role: 'trainspotter' }, boss.token);
+    expect(await res.json()).toEqual({ name: fresh, role: 'trainspotter', muted: false });
+    expect((await logRows(`event = "name_changed" && user = "${rider.id}"`)).length).toBe(1);
+    expect((await logRows(`event = "role_changed" && user = "${rider.id}"`)).length).toBe(1);
+  });
+
+  it('a taken name is a 409 and nothing in the call is saved', async () => {
+    const boss = await loginToken(`Chief ${uid()}`, ADMIN_LOGIN_PASSWORD);
+    const holder = `Holder ${uid()}`;
+    await loginToken(holder);
+    const rider = await loginToken(`Wanter ${uid()}`);
+    const res = await roleBody(rider.id, { name: holder.toUpperCase(), role: 'trainspotter' }, boss.token);
+    expect(res.status).toBe(409);
+    expect((await res.json()).message).toBe('That name is taken.');
+    const row = await (await fetch(`${PB}/api/collections/users/records/${rider.id}`, { headers: await su() })).json();
+    expect(row.role).not.toBe('trainspotter');
+    expect(row.name).toMatch(/^Wanter /);
+    expect(await logRows(`user = "${rider.id}" && (event = "name_changed" || event = "role_changed")`)).toEqual([]);
+  });
+
+  it('a name is saved normalised; a case or spacing change logs nothing', async () => {
+    const boss = await loginToken(`Chief ${uid()}`, ADMIN_LOGIN_PASSWORD);
+    const rider = await loginToken(`Bob ${uid()}`);
+    const rowOf = async () => (await (await fetch(`${PB}/api/collections/users/records/${rider.id}`, { headers: await su() })).json());
+    const before = (await rowOf()).name as string;
+    const res = await roleBody(rider.id, { name: `  ${before.toLowerCase().replace(' ', '   ')} ` }, boss.token);
+    expect(res.status).toBe(200);
+    expect((await res.json()).name).toBe(before.toLowerCase());
+    expect((await rowOf()).name).toBe(before.toLowerCase());
+    expect(await logRows(`event = "name_changed" && user = "${rider.id}"`)).toEqual([]);
+    const bad = await roleBody(rider.id, { name: 'x' }, boss.token);
+    expect(bad.status).toBe(400);
+    expect((await bad.json()).message).toBe("Enter a name: 2 to 32 letters, numbers, spaces, or . ' -");
+  });
+
+  it('a name alone may change another Conductor; their role may not; your own name goes elsewhere', async () => {
+    const boss = await loginToken(`Chief ${uid()}`, ADMIN_LOGIN_PASSWORD);
+    const other = await loginToken(`Deputy ${uid()}`, ADMIN_LOGIN_PASSWORD);
+    const fresh = `Deputy2 ${uid()}`;
+    const ok = await roleBody(other.id, { name: fresh }, boss.token);
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toEqual({ name: fresh, role: 'crew', muted: false });
+    expect((await roleBody(other.id, { role: 'put_off' }, boss.token)).status).toBe(400);
+    expect((await roleBody(other.id, { name: `${fresh}b`, muted: true }, boss.token)).status).toBe(400);
+    const self = await roleBody(boss.id, { name: `Mine ${uid()}` }, boss.token);
+    expect(self.status).toBe(400);
+    expect((await self.json()).message).toBe('Change your own name on Your ticket.');
+  });
+
+  it('person-edit keeps 403 for crew and 400 for an empty body', async () => {
+    const boss = await loginToken(`Chief ${uid()}`, ADMIN_LOGIN_PASSWORD);
+    const rider = await loginToken(`Plain ${uid()}`);
+    expect((await roleBody(boss.id, { name: 'Anything Goes' }, rider.token)).status).toBe(403);
+    expect((await roleBody(rider.id, {}, boss.token)).status).toBe(400);
+    expect((await roleBody(rider.id, { name: 7 }, boss.token)).status).toBe(400);
   });
 
   it('the mute keeps the guards', async () => {
@@ -189,7 +265,7 @@ describe('put off, manifest and names (spec §2.9–2.11)', () => {
     const rider = await loginToken(`Sticky ${uid()}`);
     await roleBody(rider.id, { muted: true }, boss.token);
     await roleBody(rider.id, { role: 'put_off' }, boss.token);
-    expect(await (await roleBody(rider.id, { role: 'crew' }, boss.token)).json()).toEqual({ role: 'crew', muted: true });
+    expect(await (await roleBody(rider.id, { role: 'crew' }, boss.token)).json()).toMatchObject({ role: 'crew', muted: true });
   });
 
   it('the manifest carries muted', async () => {
@@ -228,21 +304,21 @@ describe('put off, manifest and names (spec §2.9–2.11)', () => {
     expect((await get('/api/crawl/me', rider.token)).status).toBe(200);
     const off = await setRoleAs(rider.id, 'put_off', boss.token);
     expect(off.status).toBe(200);
-    expect(await off.json()).toEqual({ role: 'put_off', muted: false });
+    expect(await off.json()).toMatchObject({ role: 'put_off', muted: false });
     expect((await get('/api/crawl/me', rider.token)).status).toBe(401);
     // A list rule filters rather than rejects (200, zero rows), so prove the token is dead where PocketBase must reject it.
     expect((await fetch(`${PB}/api/collections/users/auth-refresh`, { method: 'POST', headers: { Authorization: rider.token } })).status).toBe(401);
     expect((await (await fetch(`${PB}/api/collections/users/records`, { headers: { Authorization: rider.token } })).json()).items).toEqual([]);
     const on = await setRoleAs(rider.id, 'crew', boss.token);
     expect(on.status).toBe(200);
-    expect(await on.json()).toEqual({ role: 'crew', muted: false });
+    expect(await on.json()).toMatchObject({ role: 'crew', muted: false });
     const [putOff] = await logRows(`event = "put_off" && user = "${rider.id}"`);
     const [backOn] = await logRows(`event = "let_back_on" && user = "${rider.id}"`);
     expect(putOff).toMatchObject({ actor: boss.id, detail: 'Crew → Put off' });
     expect(backOn).toMatchObject({ actor: boss.id, detail: 'Put off → Crew' });
     expect(Date.parse(putOff.created)).toBeLessThanOrEqual(Date.parse(backOn.created));
     // The same role again changes nothing and logs nothing.
-    expect(await (await setRoleAs(rider.id, 'crew', boss.token)).json()).toEqual({ role: 'crew', muted: false });
+    expect(await (await setRoleAs(rider.id, 'crew', boss.token)).json()).toMatchObject({ role: 'crew', muted: false });
     expect((await logRows(`user = "${rider.id}" && (event = "let_back_on" || event = "role_changed")`)).length).toBe(1);
   });
 
@@ -251,7 +327,7 @@ describe('put off, manifest and names (spec §2.9–2.11)', () => {
     const rider = await loginToken(`Spotter ${uid()}`);
     const res = await setRoleAs(rider.id, 'trainspotter', boss.token);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ role: 'trainspotter', muted: false });
+    expect(await res.json()).toMatchObject({ role: 'trainspotter', muted: false });
     expect((await get('/api/crawl/me', rider.token)).status).toBe(200);   // a Trainspotter keeps their seat
     expect((await setRoleAs(rider.id, 'crew', boss.token)).status).toBe(200);
     const rows = await logRows(`event = "role_changed" && user = "${rider.id}"`);

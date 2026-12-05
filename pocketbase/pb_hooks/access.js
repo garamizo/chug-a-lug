@@ -5,22 +5,32 @@ const isConductor = (e) => !!e.auth && e.auth.collection().name === 'users' && e
 // Role labels for the access log's `from → to` detail (spec 2026-11-19 "Data").
 const ROLE_LABELS = { crew: 'Crew', trainspotter: 'Trainspotter', put_off: 'Put off' }
 
-// POST /api/crawl/users/{id}/role, body { role?, muted? }, at least one.
+// POST /api/crawl/users/{id}/role, body { name?, role?, muted? }, at least one: the Conductor's person edit.
 exports.setRole = function (e) {
   const crew = require(`${__hooks}/crew.js`)
   if (!isConductor(e)) return e.json(403, { message: 'Only the Conductor can do that.' })
   const id = e.request.pathValue('id')
-  if (id === e.auth.id) return e.json(400, { message: "You can't change your own role." })
   const body = e.requestInfo().body || {}
   const role = body.role, muted = body.muted
-  if (role === undefined && muted === undefined) return e.json(400, { message: 'Pick Crew, Trainspotter or Put off.' })
+  if (id === e.auth.id) return e.json(400, { message: role === undefined && muted === undefined && body.name !== undefined ? 'Change your own name on Your ticket.' : "You can't change your own role." })
+  if (body.name === undefined && role === undefined && muted === undefined) return e.json(400, { message: 'Pick Crew, Trainspotter or Put off.' })
+  let n = null
+  if (body.name !== undefined) {
+    n = require(`${__hooks}/names.js`)(body.name)
+    if (!n) return e.json(400, { message: "Enter a name: 2 to 32 letters, numbers, spaces, or . ' -" })
+  }
   if (role !== undefined && (typeof role !== 'string' || !Object.prototype.hasOwnProperty.call(ROLE_LABELS, role))) return e.json(400, { message: 'Pick Crew, Trainspotter or Put off.' })
   if (muted !== undefined && typeof muted !== 'boolean') return e.json(400, { message: 'Muted is true or false.' })
   // Refetched inside the transaction: a concurrent sign-in or role change cannot be written back stale.
-  let u = null, from = null, refusal = null, to = null, flipped = false
+  let u = null, from = null, refusal = null, to = null, flipped = false, renamed = null
   $app.runInTransaction((tx) => {
     try { u = tx.findRecordById('users', id) } catch (_) { return }
-    if (u.getBool('is_admin')) { refusal = [400, "The Conductor's role can't be changed."]; return }
+    if (u.getBool('is_admin') && (role !== undefined || muted !== undefined)) { refusal = [400, "The Conductor's role can't be changed."]; return }
+    if (n && n.key !== u.getString('name_key')) {
+      try { if (tx.findFirstRecordByData('users', 'name_key', n.key).id !== u.id) { refusal = [409, 'That name is taken.']; return } } catch (_) {}
+      renamed = u.getString('name')
+    }
+    if (n) { u.set('name', n.display); u.set('name_key', n.key) }
     from = crew.roleOf(u)
     to = role === undefined ? from : role
     if (to !== from) {
@@ -37,17 +47,18 @@ exports.setRole = function (e) {
         u.set('mutes', mutes)
       }
     }
-    if (to !== from || flipped) tx.save(u)
+    if (to !== from || flipped || n) tx.save(u)
   })
   if (!u) return e.json(404, { message: 'Not found.' })
   if (refusal) return e.json(refusal[0], { message: refusal[1] })
   const who = { actor: e.auth.id, user: u.id, name: u.getString('name'), email: u.email() }
+  if (renamed !== null) crew.logEvent($app, { event: 'name_changed', ...who, detail: 'was ' + renamed }, crew.clientInfo(e))
   if (from !== to) {
     const event = to === 'put_off' ? 'put_off' : from === 'put_off' ? 'let_back_on' : 'role_changed'
     crew.logEvent($app, { event, ...who, detail: ROLE_LABELS[from] + ' → ' + ROLE_LABELS[to] }, crew.clientInfo(e))
   }
   if (flipped) crew.logEvent($app, { event: muted ? 'muted' : 'unmuted', ...who, detail: '' }, crew.clientInfo(e))
-  return e.json(200, { role: to, muted: u.getBool('muted') })
+  return e.json(200, { name: u.getString('name'), role: to, muted: u.getBool('muted') })
 }
 
 exports.manifest = function (e) {

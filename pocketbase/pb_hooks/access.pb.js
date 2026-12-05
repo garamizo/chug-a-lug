@@ -72,6 +72,7 @@ onRecordConfirmPasswordResetRequest((e) => {
   crew.logEvent($app, { event: 'password_set', method: 'password', user: e.record.id, email: e.record.email() }, crew.clientInfo(e))
 }, 'users')
 
+// The Conductor's person edit: name, role and Mute in one call (body { name?, role?, muted? }).
 routerAdd('POST', '/api/crawl/users/{id}/role', (e) => require(`${__hooks}/access.js`).setRole(e))
 routerAdd('GET', '/api/crawl/manifest', (e) => require(`${__hooks}/access.js`).manifest(e))
 cronAdd('crew_access_daily', '17 3 * * *', () => require(`${__hooks}/access.js`).daily($app))
