@@ -48,15 +48,16 @@ test('stop cards show the venue’s photo; return links are a back arrow and edi
 
 test('the Bulletin composer closes on a tap outside, Escape, or going to another screen', async ({ page }) => {
   await login(page, 'E2E Composer', ADMIN);
+  await clearRoutes();
+  await seedLockedCrawl({ ownerName: 'E2E Composer', eventDate: '2026-12-26', startTime: '12:00',
+    departAt: '2026-12-26T20:34:00.000Z', arriveAt: '2026-12-26T20:49:00.000Z' });
   const open = async () => {
-    await page.getByTestId('menu').click();
-    await page.getByTestId('menu-bulletin').click();
+    await page.getByTestId('action-bulletin').click();
     await expect(page.getByTestId('bulletin-sheet')).toBeVisible();
   };
   await page.goto('/');
-  await page.getByTestId('menu').click();
-  await page.getByTestId('menu-plan').click();
-  await expect(page).toHaveURL(/\/plan$/);
+  await page.getByTestId('nav-live').click();
+  await expect(page).toHaveURL(/\/live$/);
   await open();
   await page.getByTestId('bulletin-scrim').click({ position: { x: 10, y: 10 } });
   await expect(page.getByTestId('bulletin-sheet')).toBeHidden();
@@ -66,6 +67,6 @@ test('the Bulletin composer closes on a tap outside, Escape, or going to another
   await open();
   // Back is a client-side navigation here, the same as leaving through any other control.
   await page.evaluate(() => history.back());
-  await expect(page).not.toHaveURL(/\/plan$/);
+  await expect(page).not.toHaveURL(/\/live$/);
   await expect(page.getByTestId('bulletin-sheet')).toBeHidden();
 });

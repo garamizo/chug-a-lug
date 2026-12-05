@@ -127,7 +127,7 @@
     {/if}
   </div>
 </header>
-<AppMenu open={ui.menuOpen} {unread} onclose={() => (ui.menuOpen = false)} oncompose={() => (liveDay.composing = true)} />
+<AppMenu open={ui.menuOpen} {unread} onclose={() => (ui.menuOpen = false)} />
 <main class="col" style:--top-bar="{topBar}px">{@render children()}</main>
 <footer class="col credit" data-testid="metra-credit">{copy.notAffiliated}{#if creditDate}{' '}{copy.timetablePublished} {creditDate}.{/if}</footer>
 

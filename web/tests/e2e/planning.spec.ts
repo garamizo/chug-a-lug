@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { PB, clearRoutes, expectRaisedClose, login, openSheetFromScrolledPage, seedDraftRoute, seedLockedCrawl, openHome, superuserToken } from './helpers';
-import { copy } from '../../src/lib/labels';
+import { copy, labels } from '../../src/lib/labels';
 import { todayInTz } from '../../src/lib/time';
 
 // Titles are unique: a Playwright retry must not collide with its own first attempt's draft.
@@ -526,7 +526,7 @@ test('on the event day the planner sends everyone to The Route', async ({ page, 
     }
     await crew.getByTestId('menu').click();
     await expect(crew.getByTestId('menu-notifications')).toBeVisible();
-    await expect(crew.getByTestId('menu-plan')).toHaveCount(0);
+    await expect(crew.getByTestId('menu-phase')).toHaveText(labels.livePhase);
   } finally { await crew.close(); }
 
   await page.goto('/plan');

@@ -3,16 +3,15 @@
   // column of guesses would be a lie.
   import { clientClock } from '$lib/sim/clock.svelte';
   import { copy, labels, drinkIcons } from '$lib/labels';
-  import { auth, pb, subscribe } from '$lib/pb';
+  import { pb, subscribe } from '$lib/pb';
   import { liveDay } from '$lib/live/day.svelte';
   import { coalesce, crewScore, compareScores, hasSeen as seenBulletin } from '$lib/live/crew';
   import { dayBounds } from '$lib/time';
   import { spikes, spikeTally, SPIKE_LABELS, type SpikeKind } from '$lib/live/spikes';
   import type { BroadcastAck, ChatMessage, DrinkEntry, Media, UserRecord } from '$lib/types';
   import IconLink from '$lib/components/IconLink.svelte';
-  import RoleWindow from '$lib/components/RoleWindow.svelte';
   import { countingMutes, forfeited, latestCutoffs } from '$lib/live/mutes';
-  import { riderFilter, ridersOnly, roleOf, type Role } from '$lib/roles';
+  import { riderFilter, ridersOnly, roleOf } from '$lib/roles';
 
   let crew = $state<UserRecord[]>([]);
   let drinks = $state<DrinkEntry[]>([]);
@@ -20,25 +19,17 @@
   let media = $state<Media[]>([]);
   let messages = $state<ChatMessage[]>([]);
   let error = $state('');
-  let editing = $state<{ id: string; name: string; role: Role; muted: boolean } | null>(null);
-  // The live effect's read, so a role save need not wait for the users subscription.
-  let reloadNow: (() => void) | null = null;
 
   const current = $derived(liveDay.bulletins[0] ?? null);
   const date = $derived(liveDay.clockKnown ? liveDay.today : '');
-  // Only riders are ranked and win Golden Spikes; Trainspotters are listed by name, and put-off people
-  // only for the Conductor.
+  // Only riders are ranked and win Golden Spikes; Trainspotters are listed by name. Put-off people are
+  // hidden from everyone, the Conductor included (the Manifest lists them).
   const isRider = $derived(riderFilter(crew));
   const cutoffs = $derived(latestCutoffs(countingMutes(crew, date, liveDay.closedAt)));
   const riderDrinks = $derived(forfeited(ridersOnly(drinks, isRider), cutoffs));
   const ranked = $derived(crew.filter((p) => isRider(p.id)).map(person => ({ person, score: crewScore(riderDrinks, person.id, date) })).sort((a, b) => compareScores(a.score, b.score) || a.person.name.localeCompare(b.person.name)));
   const trainspotters = $derived(crew.filter((p) => roleOf(p) === 'trainspotter'));
-  const conductor = $derived(!!$auth.user?.is_admin);
-  const putOff = $derived(conductor ? crew.filter((p) => roleOf(p) === 'put_off') : []);
   const tally = $derived(spikeTally(spikes({ drinks: riderDrinks, media: forfeited(ridersOnly(media, isRider), cutoffs), messages: forfeited(ridersOnly(messages, isRider), cutoffs), stops: liveDay.stops, date, closedAt: liveDay.closedAt })));
-  // The Conductor taps a name to set a role; never their own, nor another Conductor's.
-  const canEdit = (person: UserRecord) => conductor && !person.is_admin && person.id !== $auth.user?.id;
-  const edit = (person: UserRecord) => { editing = { id: person.id, name: person.name, role: roleOf(person), muted: person.muted ?? false }; };
   // "Pathfinder ×2": a Pathfinder is won once per Tab kind, so a person can hold several.
   const laurelNames = (kinds: SpikeKind[]) => [...new Set(kinds)].map((k) => {
     const n = kinds.filter((x) => x === k).length;
@@ -85,10 +76,8 @@
     // Recover changes missed while the realtime connection was down.
     const timer = setInterval(() => void load(), 30_000);
     void load();
-    reloadNow = () => void load();
     return () => {
       active = false;
-      reloadNow = null;
       reload.cancel();
       clearInterval(timer);
       unsubs.forEach((unsubscribe) => unsubscribe());
@@ -103,8 +92,7 @@
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 
 {#snippet name(person: UserRecord)}
-  {#if canEdit(person)}<button type="button" class="name link" aria-label="{copy.changeRole}: {person.name}" onclick={() => edit(person)} data-testid="crew-name-button">{person.name}</button>
-  {:else}<span class="name">{person.name}{#if person.is_admin}<small> · {labels.admin}</small>{/if}</span>{/if}
+  <span class="name">{person.name}{#if person.is_admin}<small> · {labels.admin}</small>{/if}</span>
 {/snippet}
 
 {#each ranked as { person, score } (person.id)}
@@ -133,20 +121,6 @@
   </section>
 {/if}
 
-{#if putOff.length}
-  <section class="put-off" data-testid="crew-put-off">
-    <h2>{copy.putOffHeading}</h2>
-    {#each putOff as person (person.id)}
-      <div class="row" data-testid="crew-row">{@render name(person)}</div>
-    {/each}
-  </section>
-{/if}
-
-<!-- Keyed by person: a window retargeted to someone else starts from their role, not the last choice. -->
-{#if editing}
-  {#key editing.id}<RoleWindow person={editing} onclose={() => (editing = null)} onsaved={() => reloadNow?.()} />{/key}
-{/if}
-
 <style>
   .row { display: flex; align-items: baseline; gap: 12px; padding: 13px 0; border-bottom: 1px solid #2a2a2a; }
   .name { flex-grow: 1; font-size: 16px; }
@@ -158,7 +132,4 @@
   .seen { font-size: 12px; color: #9a9a9a; }
   .seen.yes { color: #7fd17f; }
   h2 { margin: 24px 0 0; font-size: 15px; color: #9a9a9a; font-weight: 600; }
-  .put-off { opacity: .55; }
-  .name.link { flex-grow: 1; width: auto; min-height: 44px; margin: 0; padding: 0; border: 0; background: none; color: inherit;
-    text-align: left; font: inherit; font-size: 16px; text-decoration: underline dotted; text-underline-offset: 4px; }
 </style>

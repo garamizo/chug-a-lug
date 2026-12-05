@@ -1,11 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { guide } from '../../src/lib/guide';
-import { clearRoutes, inviteLink, login, openHome, seedLockedCrawl } from './helpers';
+import { inviteLink, login, openHome } from './helpers';
 
 const ADMIN = process.env.ADMIN_PASSWORD ?? 'admin-test-password';
 const CREW = process.env.CREW_PASSWORD ?? 'crew-test-password';
-// The Bulletin composer pins at once only on the event day (bulletins.spec.ts).
-const EVENT_DAY = new Date('2026-12-26T19:00:00Z');
 
 // The family guide at /docs (spec: docs/superpowers/specs/2026-12-05-family-guide-design.md).
 test('the guide opens signed out', async ({ page }) => {
@@ -49,21 +47,6 @@ test('a half-filled join form survives How it works', async ({ page, context }) 
   const [guideTab] = await Promise.all([context.waitForEvent('page'), page.getByTestId('how-it-works').click()]);
   await expect(guideTab).toHaveURL(/\/docs/);
   await expect(page.getByTestId('name-input')).toHaveValue('Aunt Jo');
-});
-test('the Conductor can post a Bulletin from the guide', async ({ page }) => {
-  await login(page, 'Guide Conductor', ADMIN);
-  await clearRoutes();
-  await seedLockedCrawl({ ownerName: 'Guide Conductor', eventDate: '2026-12-26', startTime: '12:00',
-    departAt: '2026-12-26T20:34:00.000Z', arriveAt: '2026-12-26T20:49:00.000Z' });
-  await page.clock.install({ time: EVENT_DAY });
-  await page.goto('/docs');
-  await page.getByTestId('menu').click();
-  await page.getByTestId('menu-bulletin').click();
-  await expect(page).toHaveURL(/\/live$/);
-  await expect(page.getByTestId('bulletin-sheet')).toBeVisible();
-  await page.getByTestId('bulletin-body').fill('Guide bulletin test');
-  await page.getByTestId('bulletin-send').click();
-  await expect(page.getByTestId('pinned-bulletin')).toContainText('Guide bulletin test');
 });
 test('the Conductor reaches Sign out in the menu on a short phone', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 548 }); // iPhone SE's Safari with its bars showing

@@ -27,20 +27,14 @@ test('the header carries no date on the phone; desktop gets a wider, capped colu
   await expect(header.getByTestId('menu')).toBeInViewport();
 });
 
-test('the menu holds logout, opens the Crew Board, and keeps the Drink scoreboard visible but disabled', async ({ page }) => {
+test('the menu holds logout and no longer offers the Drink scoreboard or the Crew Board', async ({ page }) => {
   await login(page, 'E2E Desk', CREW);
   await openHome(page, 'E2E Desk');
   await page.getByTestId('menu').click();
   await expect(page.getByTestId('logout')).toBeVisible();
-  const scoreboard = page.getByRole('button', { name: /Drink scoreboard/ });
-  await expect(scoreboard).toBeVisible();
-  await expect(scoreboard).toBeDisabled();
-
-  const crewBoard = page.getByRole('button', { name: 'Crew Board', exact: true });
-  await expect(crewBoard).toBeVisible();
-  await expect(crewBoard).toBeEnabled();
-  await crewBoard.click();
-  await expect(page).toHaveURL(/\/crew$/);
+  await expect(page.getByRole('button', { name: /Drink scoreboard/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Crew Board', exact: true })).toHaveCount(0);
+  await page.goto('/crew');
   await expect(page.getByRole('heading', { name: 'Crew Board', exact: true })).toBeVisible();
   await expect(page.getByTestId('crew-row').filter({ hasText: 'E2E Desk' })).toBeVisible();
 });

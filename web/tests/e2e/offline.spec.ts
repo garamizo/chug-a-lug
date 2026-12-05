@@ -176,8 +176,8 @@ for (const storage of ['missing', 'getter throws', 'transaction throws', 'transa
 
 test('an acknowledgement with no signal keeps the Bulletin and reports the failure', async ({ page }) => {
   await arrive(page);
-  await page.getByTestId('menu').click();
-  await page.getByText(copy.postBulletin, { exact: true }).click();
+  await page.goto('/live');
+  await page.getByTestId('action-bulletin').click();
   await page.getByTestId('bulletin-body').fill('Wait at the first stop.');
   await page.getByTestId('bulletin-send').click();
   await expect(page.getByTestId('pinned-bulletin')).toContainText('Wait at the first stop.');

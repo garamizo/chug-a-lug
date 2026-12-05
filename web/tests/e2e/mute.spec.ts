@@ -92,11 +92,11 @@ async function openRoleWindow(page: Page, name: string) {
     departAt: '2026-12-26T20:34:00.000Z', arriveAt: '2026-12-26T20:49:00.000Z' });
   await stubMetra(page);
   await page.clock.install({ time: EVENT_DAY });
-  await page.goto('/crew');
-  await page.getByTestId('crew-row').filter({ hasText: name }).getByTestId('crew-name-button').click();
+  await page.goto('/crew/access');
+  await page.getByTestId('manifest-person').filter({ hasText: name }).getByTestId('open-role-window').click();
 }
 
-test('the Conductor mutes from the Crew Board and the spikes pass', async ({ page, browser }) => {
+test('the Conductor mutes from the Manifest and the spikes pass', async ({ page, browser }) => {
   await login(page, 'E2E Mute Conductor', ADMIN);
   await clearRoutes();
   await seedLockedCrawl({ ownerName: 'E2E Mute Conductor', eventDate: '2026-12-26', startTime: '12:00',
@@ -129,8 +129,8 @@ test('the Conductor mutes from the Crew Board and the spikes pass', async ({ pag
 
       await stubMetra(page);
       await page.clock.install({ time: EVENT_DAY });
-      await page.goto('/crew');
-      await page.getByTestId('crew-row').filter({ hasText: 'Joe' }).getByTestId('crew-name-button').click();
+      await page.goto('/crew/access');
+      await page.getByTestId('manifest-person').filter({ hasText: 'Joe' }).getByTestId('open-role-window').click();
       await page.getByTestId('role-option-mute').check();
       page.once('dialog', (d) => { expect(d.message()).toBe(copy.muteConfirm.replace('{name}', 'Joe')); void d.accept(); });
       await page.getByTestId('role-save').click();

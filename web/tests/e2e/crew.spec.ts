@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { clearRoutes, login, openTab, PB, PROOF_JPEG, seedLockedCrawl, sessionFor, setRole, superuserToken, tapDrink } from './helpers';
+import { clearRoutes, login, openTab, PB, PROOF_JPEG, seedLockedCrawl, sessionFor, setRole, tapDrink } from './helpers';
 
 const CREW = process.env.CREW_PASSWORD ?? 'crew-test-password';
 const ADMIN = process.env.ADMIN_PASSWORD ?? 'admin-test-password';
@@ -45,10 +45,11 @@ test('the open Crew Board follows new users, drinks, undo and acknowledgements',
     await crew.getByTestId('tab-undo').click();
     await expect(row.locator('.tab > span[title="Beer"]')).toContainText('0');
     await crew.getByTestId('tab-close').click();
-    await page.getByTestId('menu').click();
-    await page.getByTestId('menu-bulletin').click();
+    await page.getByTestId('tab-live').click();
+    await page.getByTestId('action-bulletin').click();
     await page.getByTestId('bulletin-body').fill('Crew Board acknowledgement test.');
     await page.getByTestId('bulletin-send').click();
+    await page.getByTestId('tab-crew').click();
     await expect(row.locator('.seen')).toHaveText(copy.unseenBulletin);
     await crew.getByTestId('bulletin-ack').click();
     await expect(row.locator('.seen')).toHaveText(copy.seenBulletin);
@@ -116,67 +117,12 @@ test('the Crew Board shows a laurel and a count for each Golden Spike, live', as
   } finally { await context.close(); }
 });
 
-test('the Conductor makes someone a Trainspotter from the Crew Board', async ({ page }) => {
-  await sessionFor('E2E Role Rider');
-  await openBoard(page, 'E2E Role Conductor');
-  await page.getByTestId('crew-row').filter({ hasText: 'E2E Role Rider' }).getByTestId('crew-name-button').click();
-  const window = page.getByTestId('role-window');
-  await expect(window).toContainText('E2E Role Rider');
-  await expect(page.getByTestId('role-option-crew')).toBeChecked();
-  await page.getByTestId('role-option-trainspotter').check();
-  await page.getByTestId('role-save').click();
-  await expect(window).toHaveCount(0);
-  const spotted = page.getByTestId('crew-trainspotters').getByTestId('crew-row').filter({ hasText: 'E2E Role Rider' });
-  await expect(spotted).toBeVisible();
-  await expect(spotted.locator('.tab')).toHaveCount(0);
-  await expect(spotted.getByTestId('spike-laurel')).toHaveCount(0);
-});
-
-test('the role window is a modal: Cancel and Escape save nothing, and each person opens on their own role', async ({ page }) => {
-  const rider = await sessionFor('E2E Cancel Rider');
-  const spotter = await sessionFor('E2E Cancel Spotter');
-  await setRole(String(rider.record.id), 'crew');
-  await setRole(String(spotter.record.id), 'trainspotter');
-  await openBoard(page, 'E2E Cancel Conductor');
-  const window = page.getByTestId('role-window');
-  const riderRow = page.getByTestId('crew-row').filter({ hasText: 'E2E Cancel Rider' });
-  await riderRow.getByTestId('crew-name-button').click();
-  await expect(page.getByTestId('role-option-crew')).toBeChecked();
-  // Focus moved into the window.
-  await expect(window.locator(':focus')).toHaveCount(1);
-  await page.getByTestId('role-option-trainspotter').check();
-  await page.getByTestId('role-cancel').click();
-  await expect(window).toHaveCount(0);
-  const saved = await (await fetch(`${PB}/api/collections/users/records/${rider.record.id}`, { headers: { Authorization: await superuserToken() } })).json();
-  expect(saved.role).toBe('crew');
-  await expect(page.getByTestId('crew-trainspotters').getByTestId('crew-row').filter({ hasText: 'E2E Cancel Rider' })).toHaveCount(0);
-
-  // Another person opens on their own role, not on the choice just cancelled.
-  await page.getByTestId('crew-trainspotters').getByTestId('crew-row').filter({ hasText: 'E2E Cancel Spotter' }).getByTestId('crew-name-button').click();
-  await expect(window).toContainText('E2E Cancel Spotter');
-  await expect(page.getByTestId('role-option-trainspotter')).toBeChecked();
-  await page.getByTestId('role-option-put_off').check();
-  await page.keyboard.press('Escape');
-  await expect(window).toHaveCount(0);
-
-  await riderRow.getByTestId('crew-name-button').click();
-  await expect(window).toContainText('E2E Cancel Rider');
-  await expect(page.getByTestId('role-option-crew')).toBeChecked();
-});
-
-test('a put-off person is gone for the crew and dimmed for the Conductor', async ({ page, browser }) => {
-  await sessionFor('E2E Putoff Rider');
+test('a put-off person is gone for everyone, the Conductor included', async ({ page, browser }) => {
+  const rider = await sessionFor('E2E Putoff Rider');
+  await setRole(String(rider.record.id), 'put_off');
   await openBoard(page, 'E2E Putoff Conductor');
-  await page.getByTestId('crew-row').filter({ hasText: 'E2E Putoff Rider' }).getByTestId('crew-name-button').click();
-  await page.getByTestId('role-option-put_off').check();
-  // Declining the confirmation saves nothing and keeps the window open.
-  page.once('dialog', (d) => d.dismiss());
-  await page.getByTestId('role-save').click();
-  await expect(page.getByTestId('role-window')).toBeVisible();
-  page.once('dialog', (d) => d.accept());
-  await page.getByTestId('role-save').click();
-  await expect(page.getByTestId('role-window')).toHaveCount(0);
-  await expect(page.getByTestId('crew-put-off').getByTestId('crew-row').filter({ hasText: 'E2E Putoff Rider' })).toBeVisible();
+  await expect(page.getByTestId('crew-row').filter({ hasText: 'E2E Putoff Rider' })).toHaveCount(0);
+  await expect(page.getByTestId('crew-put-off')).toHaveCount(0);
   const other = await browser.newContext();
   try {
     const crew = await other.newPage();
@@ -190,11 +136,11 @@ test('a put-off person is gone for the crew and dimmed for the Conductor', async
   } finally { await other.close(); }
 });
 
-test('crew see plain names and the Conductor has no button on themselves', async ({ page, browser }) => {
+test('names are plain text for the crew and the Conductor alike', async ({ page, browser }) => {
   await sessionFor('E2E Plain Rider');
   await openBoard(page, 'E2E Plain Conductor');
-  await expect(page.getByTestId('crew-row').filter({ hasText: 'E2E Plain Rider' }).getByTestId('crew-name-button')).toBeVisible();
-  await expect(page.getByTestId('crew-row').filter({ hasText: 'E2E Plain Conductor' }).getByTestId('crew-name-button')).toHaveCount(0);
+  await expect(page.getByTestId('crew-row').filter({ hasText: 'E2E Plain Rider' })).toBeVisible();
+  await expect(page.getByTestId('crew-name-button')).toHaveCount(0);
   const other = await browser.newContext();
   try {
     const crew = await other.newPage();
@@ -241,16 +187,4 @@ test("the board's Golden Spikes skip a trainspotter", async ({ page }) => {
   // What they posted stays: the proof photo is still in Crew chat under their name.
   await page.goto('/live');
   await expect(page.getByTestId('crew-chat').locator('article').filter({ hasText: 'E2E Spotter Big' }).first()).toBeVisible();
-});
-
-test('a role save that fails shows inline', async ({ page }) => {
-  const rider = await sessionFor('E2E Vanishing Rider');
-  await openBoard(page, 'E2E Vanishing Conductor');
-  await page.getByTestId('crew-row').filter({ hasText: 'E2E Vanishing Rider' }).getByTestId('crew-name-button').click();
-  const del = await fetch(`${PB}/api/collections/users/records/${rider.record.id}`, { method: 'DELETE', headers: { Authorization: await superuserToken() } });
-  expect(del.status).toBe(204);
-  await page.getByTestId('role-option-trainspotter').check();
-  await page.getByTestId('role-save').click();
-  await expect(page.getByTestId('role-error')).toBeVisible();
-  await expect(page.getByTestId('role-window')).toBeVisible();
 });

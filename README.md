@@ -125,7 +125,7 @@ users see. Bars and restaurants keep their plain names.
 | Admin | **Conductor** | Rail | |
 | Users | **Crew** | Rail | |
 | Trainspotter role | **Trainspotter** | Rail | Signed up, not riding: plans routes, Cheers, Highball and chat; no Tab, no Golden Spikes, not in Closing Time. The 🍻 Tab button shows disabled |
-| Role window | **Role** | Plain | Conductor only, opened from a name on the Crew Board or the Manifest: Crew / Trainspotter / Put off, plus a Mute box |
+| Role window | **Role** | Plain | Conductor only, Manifest only (the Crew Board has no role button): Crew / Trainspotter / Put off, plus a Mute box |
 | Muted | **Muted** | Rail | A flag on Crew or Trainspotter, set from the Role window (not on Put off): can read along; no posts, no Tab, no Cheers, no route edits; loses their Golden Spikes. The Manifest status reads `Crew · Muted`; their phone shows the muted notice |
 | Mute line | **🔇 {name} was muted by the Conductor** | Rail | Crew chat line when someone is muted, with each Golden Spike that passes (`🏅 Pathfinder (🍺 Beer) passes to Ana`, or `is open again`) |
 | Sign-in page `/login` | **Sign in** | Plain | "Welcome back"; email and password, with a reset link by email |
@@ -136,7 +136,7 @@ users see. Bars and restaurants keep their plain names.
 | Account page `/account` | **Your ticket** | Rail | Name edit, email, sign out |
 | Family guide `/docs` | **Guide** | Plain | Menu item; public how-to ("How Chug-a-Lug works"), no date and no spoilers, hidden from search engines. Opens in a new tab in a browser, in the same window inside the installed app |
 | Guide link on `/login` and `/join` | **How it works** | Plain | Opens the Guide in a new tab, so a half-filled form stays put |
-| User roster | **Crew Board** | Rail | |
+| User roster | **Crew Board** | Rail | The same for every role: plain names, put-off people hidden from everyone |
 | Stop (a bar or restaurant on the route) | **Stop** | Plain | A station is always a Metra station |
 | Start station | **Board at** | Plain | Draft header select; the station the crew boards at, at Start; the Start field then reads "At the boarding station by". Stop 1's arrival counts the ride in. Defaults to Aurora and is never empty. |
 | Run home | **Run home to** | Plain | The planner's closing leg: the last train from the final stop back to Board at, which must arrive before midnight. Finish is its arrival. |

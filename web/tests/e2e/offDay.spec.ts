@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { PB, clearRoutes, login, seedLockedCrawl, superuserToken, openTab, stubLiveStatus } from './helpers';
-import { copy, seeYou, thatWas } from '../../src/lib/labels';
+import { copy, labels, seeYou, thatWas } from '../../src/lib/labels';
 import { fmtDate } from '../../src/lib/time';
 
 const ADMIN = process.env.ADMIN_PASSWORD ?? 'admin-test-password';
@@ -70,14 +70,13 @@ test('off the event day Live says see you and its chat shows only today’s acti
 test('off the event day a Bulletin pins on Live but not on the planner', async ({ page }) => {
   await offDay(page, 'E2E Off Day Bulletin');
   await page.goto('/live');
-  await page.getByTestId('menu').click();
-  await page.getByTestId('menu-bulletin').click();
+  await page.getByTestId('action-bulletin').click();
   await page.getByTestId('bulletin-body').fill('Off day: meet at the clock.');
   await page.getByTestId('bulletin-send').click();
   await expect(page.getByTestId('pinned-bulletin')).toBeVisible();
   // In-app navigation keeps the loaded live day, so the Bulletin and the banner would show at once.
   await page.getByTestId('menu').click();
-  await page.getByTestId('menu-plan').click();
+  await page.getByTestId('menu-phase').click();
   await expect(page).toHaveURL(/\/plan$/);
   await expect(page.locator('h1').first()).toBeVisible();
   await expect(page.getByTestId('pinned-bulletin')).toHaveCount(0);
@@ -86,6 +85,39 @@ test('off the event day a Bulletin pins on Live but not on the planner', async (
   await page.goto('/notifications');
   await expect(page.getByTestId('bulletin-list')).toContainText('Off day: meet at the clock.');
 });
+
+test('off the day the menu has Notifications, Route Planner, Your ticket and Log out; the Conductor also sees Manifest in red', async ({ page }) => {
+  await offDay(page, 'E2E Off Day Menu');
+  await page.goto('/');
+  await page.getByTestId('menu').click();
+  for (const id of ['menu-notifications', 'menu-phase', 'menu-account', 'logout', 'menu-manifest']) await expect(page.getByTestId(id)).toBeVisible();
+  await expect(page.getByTestId('menu-phase')).toHaveText(labels.planningPhase);
+  for (const id of ['menu-crew', 'menu-route', 'menu-bulletin']) await expect(page.getByTestId(id)).toHaveCount(0);
+  // Shakedown Run is staging-only: it follows the simulation clock being enabled.
+  await expect(page.getByTestId('menu-manifest')).toHaveClass(/conductor/);
+  await expect(page.getByTestId('menu-manifest')).toHaveCSS('color', 'rgb(255, 138, 128)');
+  await expect(page.getByTestId('menu-notifications')).not.toHaveClass(/conductor/);
+});
+
+for (const [name, time, label, href] of [
+  ['on the event day', EVENT_DAY, labels.livePhase, '/live'],
+  ['the day after', new Date('2026-12-27T19:00:00Z'), labels.wrapUpPhase, '/live/closing']
+] as const) {
+  test(`the menu's phase item ${name} reads ${label}`, async ({ page }) => {
+    await page.route('**/api/metra/**', (r) => r.fulfill({ json: { mode: 'schedule_only', fetchedAt: null, trips: [], alerts: [] } }));
+    await login(page, `E2E Menu Phase ${label}`, ADMIN);
+    await clearRoutes();
+    await seedLockedCrawl({ ownerName: `E2E Menu Phase ${label}`, eventDate: '2026-12-26', startTime: '12:00', departAt: '2026-12-26T20:34:00Z', arriveAt: '2026-12-26T20:49:00Z' });
+    await page.clock.install({ time });
+    // The phase reads the server's day, so the server's answer is the faked time too.
+    await page.route('**/api/day', (r) => r.fulfill({ json: { today: time.toISOString().slice(0, 10), now: time.toISOString() } }));
+    await page.goto('/live');
+    await page.getByTestId('menu').click();
+    await expect(page.getByTestId('menu-phase')).toHaveText(label);
+    await page.getByTestId('menu-phase').click();
+    await expect(page).toHaveURL(new RegExp(`${href}$`));
+  });
+}
 
 test('the Conductor makes a route current and another phone’s Live follows it', async ({ page, browser }) => {
   const first = await offDay(page, 'E2E Make Current');

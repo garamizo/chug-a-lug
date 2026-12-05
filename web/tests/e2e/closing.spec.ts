@@ -19,8 +19,7 @@ test('before Closing Time the reel says when it starts, links back to Live, and 
 
   // A Bulletin to pin, posted from Live, and the event day's chrome on another screen.
   await page.goto('/live');
-  await page.getByTestId('menu').click();
-  await page.getByTestId('menu-bulletin').click();
+  await page.getByTestId('action-bulletin').click();
   await page.getByTestId('bulletin-body').fill('Meet at the clock.');
   await page.getByTestId('bulletin-send').click();
   await expect(page.getByTestId('pinned-bulletin')).toBeVisible();
