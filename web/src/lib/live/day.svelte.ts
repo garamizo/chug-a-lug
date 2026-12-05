@@ -193,13 +193,10 @@ export class LiveDay {
         const ours = record.itinerary === scope.itinerary && record.event_date === scope.date && (record.run_id ?? '') === (scope.runId ?? '');
         this.night = ours ? { key, state: 'ready', record } : { key, state: 'idle', record: null };
       } else this.night = { key, state: reply.status === 'not_yet' ? 'not_yet' : 'error', record: null };
-    } catch (err) {
-      if (!current()) return;
-      // "Not the current route": this phone's route is stale, and its route read will catch up.
-      // A rehearsal's clock conflict (`sim…`) is a passing failure like any other.
-      const e = err as { status?: number; message?: string };
-      const stale = e.status === 409 && !e.message?.startsWith('sim');
-      this.night = { key, state: stale ? 'idle' : 'error', record: null };
+    } catch {
+      // Any failure, a rehearsal's clock conflict or a route that moved on included, is an error with
+      // Try again. A route that moved on reads as idle anyway once the route read catches up.
+      if (current()) this.night = { key, state: 'error', record: null };
     }
   }
   /**

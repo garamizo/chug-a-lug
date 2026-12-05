@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Itinerary } from '$lib/types';
+import { copy } from '$lib/labels';
 
 const mocks = vi.hoisted(() => ({
   getList: vi.fn(), getFullList: vi.fn(), getOne: vi.fn(), filter: vi.fn((raw: string, _params: unknown) => raw),
@@ -763,20 +764,18 @@ describe('the run home', () => {
       mocks.api.mockRejectedValueOnce(new Error('offline'));
       await day.fetchSnapshot();
       expect(day.snapshotState).toBe('error');
-      // A clock conflict in a rehearsal is a passing failure like any other.
-      mocks.api.mockRejectedValueOnce(conflict('simClockConflict'));
-      await day.fetchSnapshot();
-      expect(day.snapshotState).toBe('error');
       mocks.api.mockResolvedValueOnce({ status: 'sealed', snapshot: sealed() });
       await day.fetchSnapshot();
       expect(day.snapshotState).toBe('ready');
     });
 
-    it('"not the current route" is a stale request: dropped, not an error', async () => {
+    // The endpoint's 409s as they arrive: the copy text of a rehearsal's clock conflict, and the
+    // stale-route refusal. Each is an error with Try again; the poller asks again on its next round.
+    it.each([copy.simClockConflict, copy.simClockBusy, 'That is not the current route.'])('a 409 "%s" is an error', async (message) => {
       const day = closedDay();
-      mocks.api.mockRejectedValueOnce(conflict('That is not the current route.'));
+      mocks.api.mockRejectedValueOnce(conflict(message));
       await day.fetchSnapshot();
-      expect(day.snapshotState).toBe('idle');
+      expect(day.snapshotState).toBe('error');
       expect(day.snapshot).toBeNull();
     });
 
@@ -800,7 +799,7 @@ describe('the run home', () => {
       mocks.api.mockResolvedValueOnce({ status: 'sealed', snapshot: sealed({ run_id: 'run-b' }) });
       await day.fetchSnapshot();
       expect(day.snapshot).toBeNull();
-      expect(day.snapshotState).not.toBe('ready');
+      expect(day.snapshotState).toBe('idle');
       mocks.api.mockResolvedValueOnce({ status: 'sealed', snapshot: sealed({ run_id: 'run-a', event_date: '2026-12-25' }) });
       await day.fetchSnapshot();
       expect(day.snapshot).toBeNull();
