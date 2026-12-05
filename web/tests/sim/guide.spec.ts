@@ -16,6 +16,8 @@ test('a phone that opened the app reads the guide with no signal', async ({ page
   expect(res?.fromServiceWorker()).toBe(true);
   await fresh.getByTestId('guide-summary-live').click();
   await expect(fresh.getByTestId('guide-section-live')).toHaveAttribute('open', '');
+  const shown = fresh.getByTestId('guide-section-live').getByTestId('walk-image');
+  await expect.poll(() => shown.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
   // Every screenshot a step can show, from the worker's cache, decodes.
   const shots = Object.keys(targets);
   expect(shots.length).toBe(11);
