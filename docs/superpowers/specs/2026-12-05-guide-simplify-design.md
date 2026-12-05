@@ -116,11 +116,13 @@ A section's steps render as one walkthrough:
 
 ### Print
 
-Print expansion is kept apart from reading. On `beforeprint`: remember which section is open and the
-step each walkthrough is on, set a `printing` flag (the `toggle` listener and the step-1 reset do
-nothing while it is set), remove `name` from every `<details>` (with `name` set, opening one closes the
-others), then open them all. On `afterprint`: close them all, restore the names, reopen the remembered
-section, clear the flag; every walkthrough is still on its remembered step. Cancelling the print dialog
+Print expansion is kept apart from reading. The step-1 reset happens only on the reader's own click on
+a header (Enter and Space on a header fire `click` too), never on `toggle`; opening a section from code
+never resets a walkthrough. The `toggle` fallback reads each section's live `open` state, so toggle
+events the browser delivers late are harmless. On `beforeprint`: remember which section is open, remove
+`name` from every `<details>` (with `name` set, opening one closes the others), then open them all. On
+`afterprint`: close them all, restore the names, reopen the remembered section; every walkthrough is
+still on its step. Cancelling the print dialog
 fires `afterprint` too, so it ends in the same place.
 
 In print every walkthrough renders as a numbered list of its step texts (an `<ol>` hidden on screen);
