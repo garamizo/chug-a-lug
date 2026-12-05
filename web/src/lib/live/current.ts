@@ -31,14 +31,16 @@ export function closingLeg(stops: Stop[], legs: Leg[]): Leg | null {
   return last ? legs.find((l) => l.from_stop === last.id && l.to_stop === '') ?? null : null;
 }
 
-/** When the crawl is over: the train home's arrival; null when no run home is possible. Without a
+/** When the crawl is over: the train home's arrival. An impossible run home ends when the night's
+ *  last train home gets in (`last_home_at`); only an older row without it has no end. Without a
  *  closing leg (older data) it is the last stop's departure if it has one, else its arrival. */
 export function crawlEnd(stops: Stop[], legs: Leg[], startAt: Date): CrawlEnd {
   const last = lastStop(stops);
   if (!last) return { at: startAt };
   const closing = closingLeg(stops, legs);
   if (closing) {
-    return closing.kind === 'impossible' ? { at: null, reason: 'no_run_home' } : { at: new Date(closing.arrive_at) };
+    if (closing.kind !== 'impossible') return { at: new Date(closing.arrive_at) };
+    return closing.last_home_at ? { at: new Date(closing.last_home_at) } : { at: null, reason: 'no_run_home' };
   }
   const out = legs.find((l) => l.from_stop === last.id);
   if (out?.depart_at) return { at: new Date(out.depart_at) };
@@ -103,7 +105,7 @@ export function currentStop(
 
   const at = now.getTime();
   const last = ts[ts.length - 1];
-  // The crawl is over once the train home has arrived. With no run home (impossible) it never ends.
+  // The crawl is over once the train home has arrived, or with no run home, once the last one has.
   const end = crawlEnd(stops, legs, opts.startAt);
   const finished = (t: Timing) => t === last && end.at !== null && at >= end.at.getTime();
 
@@ -130,7 +132,7 @@ export function currentStop(
     if (t !== last) return result(t, 'override');
     const closing = closingLeg(stops, legs);
     if (!closing) return result(t, finished(t) && checkedIn <= t.arriveAt ? 'after' : 'override');
-    const done = closing.kind !== 'impossible' && closingFresh(stops, legs, override) && finished(t);
+    const done = closingFresh(stops, legs, override) && finished(t);
     return result(t, done ? 'after' : 'override');
   }
 

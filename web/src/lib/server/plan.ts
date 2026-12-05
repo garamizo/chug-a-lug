@@ -12,6 +12,8 @@ export type PlanStop = { id: string; order: number; station_id: string; dwell_mi
 export type PlannedLeg = {
   fromStopId: string; toStopId: string; kind: 'train' | 'walk' | 'impossible';
   readyAt: string; departAt: string; arriveAt: string; segments: Segment[]; reason?: 'after_midnight';
+  /** An impossible run home only: when the night ends anyway (the last train home's arrival). */
+  lastHomeAt?: string;
   /** Trains out of a station-last stop, as station totals (not persisted). */
   choices?: DwellChoice[];
 };

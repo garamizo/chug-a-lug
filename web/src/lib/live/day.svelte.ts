@@ -110,7 +110,8 @@ export class LiveDay {
   }
   /**
    * Closing Time on the activity clock: when the train home arrives, as the day's own instants (ISO).
-   * Null until the crawl is over, and on routes with no run home (legacy, or an impossible one).
+   * Null until the crawl is over, and on routes with no run home (legacy, or an impossible one stored
+   * before it carried the last train home); an impossible run home closes at that train's arrival.
    * The arrival itself, an absolute instant from the stored legs: the same on every phone, whatever
    * each one measured as its server offset, so a row near Closing Time counts on all of them or on none.
    * Derived, so a clock tick that leaves Closing Time alone wakes nothing that reads it.
@@ -118,7 +119,7 @@ export class LiveDay {
   closedAt = $derived.by((): string | null => {
     if (this.here?.source !== 'after') return null;
     const closing = closingLeg(this.stops, this.legs);
-    if (!closing || closing.kind === 'impossible') return null;
+    if (!closing) return null;
     const end = crawlEnd(this.stops, this.legs, this.startAt).at;
     return end ? end.toISOString() : null;
   });

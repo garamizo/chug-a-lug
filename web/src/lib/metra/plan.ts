@@ -18,6 +18,8 @@ export type Choice = { total: number; boardMin: number; departMin: number };
 export type ComputedLeg = {
   fromStopId: string; toStopId: string; kind: LegPlan['kind']; readyMin: number; departMin: number; arriveMin: number;
   segments: PlanSegment[]; reason?: 'after_midnight'; choices?: Choice[];
+  /** On an impossible run home only: when the night ends anyway, as the last train home's arrival (see `recomputeLegs`). */
+  lastHomeMin?: number;
 };
 
 /** Where the crawl actually is, and when it got there: the tail of the day is planned from here. */
@@ -124,6 +126,34 @@ export function planLeg(s: Schedule, from: string, to: string, atStationMin: num
 }
 
 const walkOnly = (from: string, to: string) => from === to || (DOWNTOWN.has(from) && DOWNTOWN.has(to));
+
+/**
+ * The night's last train home: the latest arrival before midnight at `to` over every journey of
+ * `planLeg`'s train shapes leaving `from` on `date`, null when there is none. Unlike
+ * `journeysByBoard` nothing is dropped for being overtaken: a slow local that an express beats
+ * still runs, and it may be the last one home. Keep these shapes in step with `planLeg`'s.
+ */
+export function lastTrainHome(s: Schedule, from: string, to: string, date: string): number | null {
+  if (walkOnly(from, to)) return null;
+  let last = -1;
+  const consider = (arr: number) => { if (arr < MINUTES_PER_DAY && arr > last) last = arr; };
+  const all = (a: string, b: string, after: number) => nextTrips(s, a, b, after, date, Infinity);
+  for (const c of all(from, to, 0)) consider(c.arr);
+  if (DOWNTOWN.has(to)) for (const d of DOWNTOWN) if (d !== to && d !== from) for (const c of all(from, d, 0)) consider(c.arr + DOWNTOWN_WALK_MIN);
+  if (DOWNTOWN.has(from)) for (const d of DOWNTOWN) if (d !== from && d !== to) for (const c of all(d, to, DOWNTOWN_WALK_MIN)) consider(c.arr);
+  for (const d1 of DOWNTOWN) {
+    for (const d2 of DOWNTOWN) {
+      if (d1 === from || d2 === to) continue;
+      const hop = d1 === d2 ? 0 : DOWNTOWN_WALK_MIN;
+      const inbound = all(from, d1, 0);
+      if (!inbound.length) continue;
+      // Any train out after the first arrival downtown makes a journey: waiting there is allowed.
+      const first = Math.min(...inbound.map((c) => c.arr));
+      for (const c2 of all(d2, to, first + hop)) consider(c2.arr);
+    }
+  }
+  return last < 0 ? null : last;
+}
 
 /**
  * Every journey of `planLeg`'s train shapes boarding `from` in [fromMin, toMin], sorted by board
@@ -301,11 +331,17 @@ function planGroup(
       if (beat) plan = { kind: 'train', segments: [{ kind: 'train', ...beat }], departMin: beat.dep, arriveMin: beat.arr };
     }
     const readyMin = atStation - walkL;
+    const walking = walkOnly(last.station_id, toStation);
     // A train home that lands after midnight is never offered: picking it would only make the leg impossible.
-    const home = walkOnly(last.station_id, toStation) ? {} : { choices: choose((j) => j.arriveMin < MINUTES_PER_DAY).choices };
+    const home = walking ? {} : { choices: choose((j) => j.arriveMin < MINUTES_PER_DAY).choices };
+    // An impossible run home still ends the night: walking, at the walk's arrival; by train, when the
+    // last train home gets in, or (no service at all) when the crew reaches the station. The leg
+    // stays impossible: the crew still has no way home.
+    const lastHomeMin = () => (walking ? plan.arriveMin : lastTrainHome(s, last.station_id, toStation, opts.date) ?? atStation);
     out = plan.kind !== 'impossible' && plan.arriveMin >= MINUTES_PER_DAY
-      ? { fromStopId: last.id, toStopId: '', kind: 'impossible', readyMin, departMin: atStation, arriveMin: atStation, segments: [], reason: 'after_midnight', ...home }
-      : { fromStopId: last.id, toStopId: '', kind: plan.kind, readyMin, departMin: plan.departMin, arriveMin: plan.kind === 'impossible' ? atStation : plan.arriveMin, segments: plan.segments, ...home };
+      ? { fromStopId: last.id, toStopId: '', kind: 'impossible', readyMin, departMin: atStation, arriveMin: atStation, segments: [], reason: 'after_midnight', lastHomeMin: lastHomeMin(), ...home }
+      : { fromStopId: last.id, toStopId: '', kind: plan.kind, readyMin, departMin: plan.departMin, arriveMin: plan.kind === 'impossible' ? atStation : plan.arriveMin, segments: plan.segments,
+          ...(plan.kind === 'impossible' ? { lastHomeMin: lastHomeMin() } : {}), ...home };
   }
   if (out) nextArrival = out.arriveMin;
 

@@ -34,7 +34,9 @@ const state = vi.hoisted(() => ({
   /** Whether the admin's `getList` on `itineraries` should report the checked title as taken. */
   titleTaken: false,
   /** Whether `userPb`'s update should fail as if the name was taken after the preflight check. */
-  userFail: false
+  userFail: false,
+  /** Full stop rows for a test that lets the real recompute read them back. */
+  stopRows: null as Record<string, unknown>[] | null
 }));
 
 vi.mock('$lib/server/pb', () => ({
@@ -48,7 +50,7 @@ vi.mock('$lib/server/pb', () => ({
         if (state.found.includes(id)) return { id, itinerary: state.itinerary.id as string };
         throw Object.assign(new Error('not found'), { status: 404 });
       },
-      getFullList: async () => (collection === 'stops' ? state.persisted.map((id) => ({ id })) : []),
+      getFullList: async () => (collection === 'stops' ? state.stopRows ?? state.persisted.map((id) => ({ id })) : []),
       getList: async () => ({ totalItems: state.titleTaken ? 1 : 0, items: [] }),
       create: async (body: Record<string, unknown>) => {
         const key = `create:${collection}:${body.id ?? ''}`;
@@ -109,6 +111,7 @@ beforeEach(() => {
   state.fail = {};
   state.titleTaken = false;
   state.userFail = false;
+  state.stopRows = null;
   vi.mocked(recomputeItinerary).mockClear().mockResolvedValue({ legs: 1, impossible: 0, impossibleFromAnchor: 0 });
   vi.setSystemTime(new Date('2026-12-26T18:00:00.000Z'));
 });
@@ -156,6 +159,21 @@ describe('POST /api/plan/commit', () => {
     });
     expect(res.status).toBe(200);
     expect(recomputeItinerary).toHaveBeenCalled();
+  });
+
+  it('a saved route whose run home is impossible stores when the last train home gets in', async () => {
+    // The real recompute, over what this commit wrote: no train home after a 600-minute layover at
+    // Union, so the closing leg stays impossible, but the night ends when BN3 reaches Aurora at 14:42.
+    const actual = await vi.importActual<typeof import('$lib/server/recompute')>('$lib/server/recompute');
+    vi.mocked(recomputeItinerary).mockImplementationOnce(actual.recomputeItinerary);
+    state.itinerary = { ...state.itinerary, start_station: 'AURORA', start_station_name: 'Aurora' };
+    const stops = [rideable.stops[0], { ...rideable.stops[1], dwell_min: 600 }];
+    state.stopRows = stops.map((s) => ({ ...s, itinerary: state.itinerary.id }));
+    const res = await call({ ...rideable, anchorStopId: 's3', stops });
+    expect(res.status).toBe(200);
+    const legs = state.writes.filter((w) => w.op === 'create' && w.collection === 'legs').map((w) => w.body!);
+    expect(legs.at(-1)).toMatchObject({ from_stop: 's3', to_stop: '', kind: 'impossible', last_home_at: '2026-12-26T20:42:00.000Z' });
+    expect(legs[0]).toMatchObject({ last_home_at: '' });
   });
 
   it('says why when the only train home arrives after midnight', async () => {

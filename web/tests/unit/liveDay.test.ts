@@ -676,10 +676,19 @@ describe('the run home', () => {
       at(day, '2026-12-27T03:00:00Z');
       expect(day.closedAt).toBeNull();
     });
-    it('is null when the run home is impossible', () => {
+    it('is null when the run home is impossible on an older row with no last train home', () => {
       const day = homeDay({ ...home, kind: 'impossible', reason: 'after_midnight', segments: [] });
       at(day, '2026-12-27T03:00:00Z');
       expect(day.closedAt).toBeNull();
+    });
+    it('is the last train home\'s arrival when the run home is impossible', () => {
+      const lastHome = '2026-12-27T05:30:00.000Z';
+      const day = homeDay({ ...home, kind: 'impossible', reason: 'after_midnight', segments: [], last_home_at: lastHome });
+      at(day, '2026-12-27T05:29:00Z');
+      expect(day.closedAt).toBeNull();
+      at(day, '2026-12-27T05:31:00Z');
+      expect(day.here?.source).toBe('after');
+      expect(day.closedAt).toBe(lastHome);
     });
   });
 

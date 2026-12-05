@@ -200,7 +200,23 @@ describe('currentStop', () => {
       expect(run('2026-12-26T22:59:00.000Z').source).toBe('clock');
       expect(run('2026-12-26T23:00:00.000Z').source).toBe('after');
     });
-    it('an impossible run home never ends the crawl', () => {
+    it('an impossible run home ends the crawl when the last train home gets in', () => {
+      const lastHome = '2026-12-27T05:35:00.000Z';
+      const bad = closing('2026-12-26T22:20:00.000Z', '2026-12-26T22:30:00.000Z', '2026-12-26T22:30:00.000Z',
+        { kind: 'impossible', reason: 'after_midnight', last_home_at: lastHome });
+      const ls = [...legs, bad];
+      expect(crawlEnd(stops, ls, startAt)).toEqual({ at: new Date(lastHome) });
+      expect(run('2026-12-27T05:34:00.000Z', undefined, ls).source).toBe('clock');
+      expect(run(lastHome, undefined, ls).source).toBe('after');
+      // Checked in at the last stop, closing leg replanned from it (ready = check-in + the 60-minute dwell).
+      const o = { stopId: 'C', at: '2026-12-26T21:20:00.000Z' };
+      expect(run('2026-12-27T05:34:00.000Z', o, ls).source).toBe('override');
+      expect(run(lastHome, o, ls).source).toBe('after');
+      // Stale legs (not replanned from this check-in) say nothing about the end.
+      const stale = { stopId: 'C', at: '2026-12-26T22:30:00.000Z' };
+      expect(run('2026-12-27T09:00:00.000Z', stale, ls).source).toBe('override');
+    });
+    it('an impossible run home without a last train home (older rows) never ends the crawl', () => {
       const bad = closing('2026-12-26T22:20:00.000Z', '', '', { kind: 'impossible', reason: 'after_midnight' });
       const ls = [...legs, bad];
       expect(run('2026-12-27T09:00:00.000Z', undefined, ls).source).toBe('clock');

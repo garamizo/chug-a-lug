@@ -11,6 +11,7 @@ export function computeLegs(schedule: Schedule, opts: {
   return recomputeLegs(schedule, { date: opts.date, startMin: opts.startMin, anchor, startStation: opts.startStation }, opts.stops).map((leg) => ({
     fromStopId: leg.fromStopId, toStopId: leg.toStopId, kind: leg.kind, ...(leg.reason ? { reason: leg.reason } : {}),
     readyAt: toIso(leg.readyMin), departAt: toIso(leg.departMin), arriveAt: toIso(leg.arriveMin),
+    ...(leg.lastHomeMin !== undefined ? { lastHomeAt: toIso(leg.lastHomeMin) } : {}),
     segments: leg.segments.map((seg) => (seg.kind === 'train' ? { ...seg, dep: toIso(seg.dep), arr: toIso(seg.arr) } : seg)) as Segment[],
     ...(leg.choices ? { choices: leg.choices.map((c): DwellChoice => ({ total: c.total, boardAt: toIso(c.boardMin), departAt: toIso(c.departMin) })) } : {})
   }));

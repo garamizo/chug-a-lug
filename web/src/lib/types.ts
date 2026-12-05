@@ -60,6 +60,8 @@ export type DwellChoice = { total: number; boardAt: string; departAt: string };
 export type Leg = RecordModel & {
   itinerary: string; from_stop: string; to_stop: string; kind: 'train' | 'walk' | 'impossible';
   ready_at: string; depart_at: string; arrive_at: string; segments: Segment[]; computed_at: string; reason?: string;
+  /** On an impossible run home: when the night ends anyway, the last train home's arrival. Empty elsewhere and on older rows. */
+  last_home_at?: string;
 };
 
 export type Vote = RecordModel & { user: string; target_collection: string; target_id: string; value: 'up' | 'down' };

@@ -55,7 +55,7 @@ async function doRecompute(itineraryId: string, context: ClockContext) {
     await pb.collection('legs').create({
       itinerary: itineraryId, from_stop: leg.fromStopId, to_stop: leg.toStopId, kind: leg.kind, reason: leg.reason ?? '',
       ready_at: leg.readyAt, depart_at: leg.departAt, arrive_at: leg.arriveAt,
-      segments: leg.segments, computed_at: now
+      segments: leg.segments, last_home_at: leg.lastHomeAt ?? '', computed_at: now
     });
   }
   const impossible = computed.filter((l) => l.kind === 'impossible').length;

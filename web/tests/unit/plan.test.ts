@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { journeysByBoard, nextTrips, planLeg, recomputeLegs, type StopInput } from '../../src/lib/metra/plan';
+import { journeysByBoard, lastTrainHome, nextTrips, planLeg, recomputeLegs, type StopInput } from '../../src/lib/metra/plan';
 import { fixtureSchedule } from '../fixtures/loadFixture';
 import { spreadTotal } from '../../src/lib/dwell';
 
@@ -287,6 +287,70 @@ describe('recomputeLegs: the run home', () => {
   it('replans the run home from an anchor at the last stop', () => {
     const legs = run({ anchor: { stopId: 's2', atMin: 900 } });
     expect(legs[2]).toMatchObject({ readyMin: 920, departMin: 1005, arriveMin: 1055 });
+  });
+});
+
+describe('the night always ends: the last train home', () => {
+  const svc = { days: [true, true, true, true, true, true, true], start: '20260101', end: '20271231' };
+  const trip = (id: string, ...stops: [string, number][]) =>
+    ({ id, routeId: 'BNSF', serviceId: 'LATE', directionId: 0, headsign: 'Aurora', stops: stops.map(([stopId, t], i) => ({ stopId, arr: t, dep: t, seq: i + 1 })) });
+  const sched = (...trips: ReturnType<typeof trip>[]): typeof s => ({ ...s, services: new Map([['LATE', svc]]), exceptions: new Map(), trips });
+  const closingAt = (sc: typeof s, date: string, startMin: number, home: string, station: string, dwell = 5) =>
+    recomputeLegs(sc, { date, startMin, startStation: home }, [{ id: 'a', order: 1, station_id: station, dwell_min: dwell, walk_min: 2 }]).pop()!;
+
+  it('records the last train home when none is left: UW8 reaches Ogilvie at 23:35', () => {
+    const late = [
+      { id: 's1', order: 1, station_id: 'ELMHURST', dwell_min: 30, walk_min: 5 },
+      { id: 's2', order: 2, station_id: 'WHEATON', dwell_min: 600, walk_min: 4 }
+    ];
+    const leg = recomputeLegs(s, { date: D, startMin: 600, startStation: 'OTC' }, late).pop()!;
+    expect(leg).toMatchObject({ kind: 'impossible', arriveMin: 1418, lastHomeMin: 1415 });
+    expect(leg.reason).toBeUndefined();
+    expect(lastTrainHome(s, 'WHEATON', 'OTC', D)).toBe(1415);
+  });
+  it('after midnight, the last train home is the latest one arriving before midnight (UW7, 23:50), not UW9', () => {
+    const legs = recomputeLegs(s, { date: D, startMin: 1300, startStation: 'GENEVA' }, [{ id: 'a', order: 1, station_id: 'OTC', dwell_min: 10, walk_min: 2 }]);
+    expect(legs[1]).toMatchObject({ kind: 'impossible', reason: 'after_midnight', lastHomeMin: 1430 });
+  });
+  it('a day with no service ends when the crew reaches the station', () => {
+    expect(lastTrainHome(s, 'WHEATON', 'OTC', '2026-12-27')).toBeNull();
+    const leg = closingAt(s, '2026-12-27', 600, 'OTC', 'WHEATON', 30);
+    expect(leg.kind).toBe('impossible');
+    expect(leg.lastHomeMin).toBe(leg.arriveMin);
+    expect(leg.lastHomeMin).toBe(634);
+  });
+  it('a slower local overtaken by an express still counts: the latest arrival wins', () => {
+    const sc = sched(trip('LOCAL', ['HOMEA', 1290], ['HOMEB', 1380]), trip('EXPRESS', ['HOMEA', 1300], ['HOMEB', 1350]));
+    // The dominance filter the train choices use would keep only the express.
+    expect(journeysByBoard(sc, 'HOMEA', 'HOMEB', 0, 1440, D).map((j) => j.arriveMin)).toEqual([1350]);
+    expect(lastTrainHome(sc, 'HOMEA', 'HOMEB', D)).toBe(1380);
+    expect(closingAt(sc, D, 1400, 'HOMEB', 'HOMEA')).toMatchObject({ kind: 'impossible', lastHomeMin: 1380 });
+  });
+  it('a transfer downtown that lands later than any direct train wins', () => {
+    const sc = sched(
+      trip('DIRECT', ['FARA', 1200], ['HOMEB', 1260]),
+      trip('IN', ['FARA', 1250], ['OTC', 1280]),
+      trip('OUT1', ['CUS', 1300], ['HOMEB', 1350]),
+      trip('OUT2', ['CUS', 1310], ['HOMEB', 1400]),
+      trip('OWL', ['CUS', 1420], ['HOMEB', 1445])
+    );
+    // IN, the walk to Union, then OUT2: not the soonest connection, but the latest home before midnight.
+    expect(lastTrainHome(sc, 'FARA', 'HOMEB', D)).toBe(1400);
+    expect(closingAt(sc, D, 1300, 'HOMEB', 'FARA')).toMatchObject({ kind: 'impossible', lastHomeMin: 1400 });
+    // Train then the walk across downtown: UW8 reaches Ogilvie at 23:35, Union six minutes later.
+    expect(lastTrainHome(s, 'ELMHURST', 'CUS', D)).toBe(1421);
+  });
+  it('is never set on a run home that works', () => {
+    const legs = recomputeLegs(s, { date: D, startMin: 600, startStation: 'OTC' }, [{ id: 's1', order: 1, station_id: 'ELMHURST', dwell_min: 30, walk_min: 5 }]);
+    expect(legs.pop()).not.toHaveProperty('lastHomeMin');
+  });
+  it('walking home: before midnight a walk, past it impossible and ending at the walk\'s arrival', () => {
+    const at = (dwell: number) => recomputeLegs(s, { date: D, startMin: 1000, startStation: 'CUS' }, [{ id: 'a', order: 1, station_id: 'OTC', dwell_min: dwell, walk_min: 10 }]).pop()!;
+    // Ogilvie at 1000 + 6 + 10, the venue walk back makes the station 1026 + dwell; the walk to Union adds 6.
+    const ok = at(407);
+    expect(ok).toMatchObject({ kind: 'walk', arriveMin: 1439 });
+    expect(ok).not.toHaveProperty('lastHomeMin');
+    expect(at(410)).toMatchObject({ kind: 'impossible', reason: 'after_midnight', lastHomeMin: 1442 });
   });
 });
 

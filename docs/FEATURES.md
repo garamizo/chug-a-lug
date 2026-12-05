@@ -62,6 +62,12 @@ Goal: nobody misses a train, nobody is lost, and the plan can change without cha
 
 - **The crawl ends when the train home arrives.** After the last stop the board counts down to the run
   home, then shows the crew riding it, and goes quiet on arrival.
+- **The night always ends.** When no train gets the crew home before midnight, the run home stays
+  flagged in the planner (no Finish, and Save still names it), but the planner also records the night's
+  last train home: the latest arrival before midnight at the Board at station from the last stop's
+  station that day, transfers downtown included. The crawl ends, and Closing Time starts, when that
+  train gets in; with no train at all that day, when the crew reaches the last stop's station. A walk
+  home that would end after midnight ends the night at the walk's arrival.
 - **Departure Board** is read-only: the full board on Live and a compact banner on every other
   signed-in screen on the event day. It shows the current stop, next train (scheduled and live ETA),
   walk time to the platform and countdown, with Last Call and All Aboard warnings. On Live it is cut
