@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { PB, clearRoutes, inviteLink, login, openTab, seedDraftRoute, seedLockedCrawl, sessionFor, settledOn, superuserToken, tapDrink } from './helpers';
+import { PB, clearRoutes, closingLegOf, inviteLink, login, openTab, sealSnapshot, seedDraftRoute, seedLockedCrawl, sessionFor, settledOn, superuserToken, tapDrink } from './helpers';
 import { expectSaneLayout, type LayoutRule } from './layoutRules';
 import { copy } from '../../src/lib/labels';
 
@@ -139,6 +139,19 @@ test('a route with a run home', async ({ page }) => {
   const ids = await eventDay(page, 'E2E Sweep Home', BEFORE_DAY, { id: 'AURORA', name: 'Aurora' });
   await sweep(page, [
     { name: 'route view, run home', open: (p) => p.goto(`/plan/${ids.itineraryId}`), ready: (p) => p.getByTestId('closing-leg') }
+  ]);
+});
+
+test('a later day: Closing Time replays the sealed night', async ({ page }) => {
+  const ids = await eventDay(page, 'E2E Sweep After', AFTER_DAY, { id: 'AURORA', name: 'Aurora' });
+  const place = `place_${ids.firstStopId}.jpg`;
+  await sealSnapshot({ itinerary: ids.itineraryId, eventDate: '2026-12-26', closedAt: (await closingLegOf(ids.itineraryId)).arrive_at, images: [place], slides: [
+    { kind: 'title', title: 'A night with a rather long name for its title slide', date: '2026-12-26' },
+    { kind: 'stop', stopId: ids.firstStopId, name: 'The Whistle Stop', station: 'La Grange Road', at: '2026-12-26T18:05:00.000Z', image: place },
+    { kind: 'finale', holders: [], caboose: [], total: 0 }
+  ] });
+  await sweep(page, [
+    { name: 'closing time, a later day', open: (p) => p.goto('/live/closing'), ready: (p) => p.getByTestId('reel-slide-title') }
   ]);
 });
 

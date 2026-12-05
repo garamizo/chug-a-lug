@@ -1,17 +1,20 @@
 <script lang="ts">
-  // Closing Time's reel, full screen: the slides `buildReel` works out from the night, played like a
-  // story. The slide list is taken once, when the feed read after Closing Time lands, so a Cheers or a
-  // reload arriving mid-play never reshuffles it. Timing is the playhead's (`reelPlayer.ts`), counted
-  // on the frame clock: wall time, like any timeout.
+  // Closing Time's reel, full screen: the night the server sealed (`liveDay.snapshot`), played like a
+  // story, on the night and on every day after. Nothing here builds slides: they and their pictures are
+  // the snapshot's own. It plays only once Closing Time has passed on this phone's event clock, even
+  // when a snapshot exists (a staging clock set back says not yet). Timing is the playhead's
+  // (`reelPlayer.ts`), counted on the frame clock: wall time, like any timeout.
   import { onDestroy, onMount, untrack } from 'svelte';
   import { fade } from 'svelte/transition';
   import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
   import { pb } from '$lib/pb';
-  import { stopPhoto } from '$lib/photo';
   import { copy, drinkIcons, labels } from '$lib/labels';
   import { fmtDate, fmtTime } from '$lib/time';
   import { liveDay } from '$lib/live/day.svelte';
-  import { REEL_DURATIONS, slideText, type Slide } from '$lib/live/reel';
+  import { REEL_DURATIONS, slideText } from '$lib/live/reel';
+  import type { SealedSlide } from '$lib/live/sealed';
+  import { closingPassed } from '$lib/live/closingTime';
+  import { reelImages } from '$lib/live/reelImages';
   import { closingKey, closingSession, closingStore, leaveUnplayed, liveIsBehind } from '$lib/live/closing';
   import {
     advance, isPaused, isRunning, nextSlide, pauseReel, prevSlide, progressOf, replayReel, resumeReel, skipSlide, startReel, type ReelState
@@ -26,33 +29,68 @@
 
   let dialog = $state<HTMLDialogElement>();
   let stage = $state<HTMLDivElement>();
-  let reel = $state.raw<{ key: string; slides: Slide[]; images: (string | null)[] } | null>(null);
+  let reel = $state.raw<{ key: string; slides: SealedSlide[] } | null>(null);
   let play = $state.raw<ReelState | null>(null);
   /** The frame clock, `performance.now()`'s timeline: the progress bar redraws on it. */
   let t = $state(0);
+  /** Each slide's picture URL, once loaded with a token of its own. */
+  let urls = $state.raw<(string | null)[]>([]);
   /** Stop slides whose venue photo failed: the stop still shows, without it. */
   let brokenStops = $state.raw<number[]>([]);
+  let images: ReturnType<typeof reelImages> | null = null;
 
   const slide = $derived(reel && play ? reel.slides[play.index] : null);
   const paused = $derived(!!play && isPaused(play));
 
-  // The snapshot: once, the first time the night's feed is ready. Playback starts with it, and so the
-  // phone remembers the reel as shown only now, never when it was merely scheduled.
+  /**
+   * Whether Closing Time has passed, on this phone's event clock: the live day's own `closedAt` on the
+   * event day, the closing instant alone on the days after. Null before then, whatever the server holds.
+   */
+  const passed = $derived.by(() => {
+    const it = liveDay.itinerary;
+    if (!it || !liveDay.clockKnown) return null;
+    return closingPassed({ eventDate: it.event_date, startTime: it.start_time, stops: liveDay.stops, legs: liveDay.legs,
+      anchor: liveDay.effectiveAnchor, now: liveDay.now });
+  });
+  const nightKey = $derived(liveDay.closingScope ? closingKey(liveDay.closingScope) : null);
+
+  // Ask for the sealed night once it is over: on arrival, when the route or run changes, and every 30 s
+  // while it is not in (on the event day the layout's poller asks too; the asks are shared).
   $effect(() => {
-    if (reel || !liveDay.reelReady) return;
-    const closedAt = liveDay.closedAt, scope = liveDay.closingScope, route = liveDay.itinerary;
-    if (!closedAt || !scope || !route) return;
+    if (passed === null || !nightKey) return;
+    untrack(() => { if (liveDay.snapshotState !== 'ready') void liveDay.fetchSnapshot(); });
+  });
+  onMount(() => {
+    const retry = setInterval(() => { if (passed !== null) liveDay.pollSnapshot(true); }, 1000);
+    return () => clearInterval(retry);
+  });
+
+  function forget() {
+    images?.dispose(); images = null;
+    reel = null; play = null; urls = []; brokenStops = [];
+  }
+  // The snapshot is taken once, the first time it is in and the night is over. Playback starts with it,
+  // and so the phone remembers the reel as shown only now, never when it was merely asked for. A clock
+  // set back before Closing Time, or a route or run that moves on, puts the page back to waiting.
+  $effect(() => {
+    const snapshot = liveDay.snapshot, key = nightKey;
+    if (reel && (passed === null || reel.key !== key)) { untrack(forget); return; }
+    if (reel || !snapshot || passed === null || !key) return;
     untrack(() => {
-      const slides = liveDay.closingReel();
-      if (!slides) return;
-      const media = new Map(liveDay.feed.media.map((m) => [m.id, m]));
-      const images = slides.map((s) => {
-        if (s.kind === 'stop') return stopPhoto(liveDay.stops.find((x) => x.id === s.stopId) ?? { expand: undefined });
-        const m = s.kind === 'photo' ? media.get(s.mediaId) : undefined;
-        return m ? pb.files.getURL(m, m.file, { thumb: '1200x0' }) : null;
+      const slides = snapshot.slides;
+      reel = { key, slides };
+      urls = slides.map(() => null);
+      images = reelImages(slides.map((s) => (s.kind === 'stop' || s.kind === 'photo' ? s.image : null)), {
+        mint: async (name) => pb.files.getURL(snapshot, name, { token: await pb.files.getToken() }),
+        load: (url) => new Promise<void>((resolve, reject) => {
+          const img = new Image();
+          img.onload = () => resolve();
+          img.onerror = () => reject(new Error('image'));
+          img.src = url;
+        }),
+        show: (i, url) => { urls = urls.map((u, j) => (j === i ? url : u)); },
+        broken: (i) => fail(i)
       });
-      const key = closingKey(scope);
-      reel = { key, slides, images };
       play = startReel(slides.map((s) => REEL_DURATIONS[s.kind]), performance.now());
       closingStore().add(key);
     });
@@ -64,20 +102,11 @@
     play = skipSlide(play, index, performance.now());
   }
 
-  // Preloading: the next few images, each fetched once. A photo that cannot load is dropped before its
-  // turn; a stop whose venue photo cannot load shows without it.
-  const preloaded = new Set<number>();
+  // Preloading: the next few pictures, each with its own token when its turn comes near. A photo that
+  // cannot load is dropped before its turn; a stop whose venue photo cannot load shows without it.
   $effect(() => {
-    if (!reel || !play) return;
-    const { images } = reel;
-    for (let i = play.index; i < Math.min(images.length, play.index + PRELOAD_AHEAD + 1); i++) {
-      const url = images[i];
-      if (!url || preloaded.has(i)) continue;
-      preloaded.add(i);
-      const img = new Image();
-      img.onerror = () => fail(i);
-      img.src = url;
-    }
+    if (!reel || !play || !images) return;
+    for (let i = play.index; i < Math.min(reel.slides.length, play.index + PRELOAD_AHEAD + 1); i++) images.want(i);
   });
 
   // Leaving: back when Live is the entry behind the reel (`liveIsBehind`), else replace this entry with
@@ -131,6 +160,7 @@
 
   onDestroy(() => {
     leaving = destroyed = true;
+    images?.dispose();
     clearTimeout(backTimer);
     clearTimeout(press?.timer);
     // Left before it played (✕, or Back while it was still loading): not shown, but not to be opened
@@ -186,7 +216,7 @@
   tabindex="-1" autofocus
   oncancel={(e) => { e.preventDefault(); leave(); }}
   onclose={leave}>
-  {#if reel && play && slide}
+  {#if reel && play && slide && passed !== null}
     <div class="progress" data-testid="reel-progress" aria-hidden="true">
       {#each reel.slides as _, i (i)}
         {#if !play.skipped.includes(i)}
@@ -208,8 +238,8 @@
             <h2 class="big">{s.title}</h2>
             <p class="sub">{fmtDate(s.date)}</p>
           {:else if s.kind === 'stop'}
-            {#if reel.images[i] && !brokenStops.includes(i)}
-              <img class="backdrop drift" src={reel.images[i]} alt="" draggable="false" onerror={() => fail(i)} />
+            {#if urls[i] && !brokenStops.includes(i)}
+              <img class="backdrop drift" src={urls[i]} alt="" draggable="false" onerror={() => images?.failed(i)} />
             {/if}
             <div class="over">
               {#if s.at}<p class="eyebrow">{fmtTime(s.at)}</p>{/if}
@@ -217,7 +247,7 @@
               <p class="sub">{s.station}</p>
             </div>
           {:else if s.kind === 'photo'}
-            {#if reel.images[i]}<img class="photo drift" src={reel.images[i]} alt={s.caption} draggable="false" onerror={() => fail(i)} />{/if}
+            {#if urls[i]}<img class="photo drift" src={urls[i]} alt={s.caption} draggable="false" onerror={() => images?.failed(i)} />{/if}
             <div class="caption">
               <span>{s.caption}</span>
               {#if s.cheers}<span class="cheers">{s.cheers} {copy.closingCheers}</span>{/if}
@@ -268,12 +298,12 @@
     <div class="wait">
       {#if !liveDay.routeKnown || !liveDay.clockKnown}
         <p data-testid="reel-loading" role="status">{copy.closingLoading}</p>
-      {:else if liveDay.closedAt === null}
+      {:else if passed === null || liveDay.snapshotState === 'not_yet'}
         <p data-testid="reel-not-yet">{copy.closingNotYet}</p>
         <a href="/live" onclick={(e) => { e.preventDefault(); leave(); }}>{copy.backToLive}</a>
-      {:else if liveDay.feedError}
+      {:else if liveDay.snapshotState === 'error'}
         <p role="alert">{copy.noSignal}</p>
-        <button type="button" data-testid="reel-retry" onclick={() => void liveDay.loadFeed()}>{copy.closingRetry}</button>
+        <button type="button" data-testid="reel-retry" onclick={() => void liveDay.fetchSnapshot()}>{copy.closingRetry}</button>
       {:else}
         <p data-testid="reel-loading" role="status">{copy.closingLoading}</p>
       {/if}

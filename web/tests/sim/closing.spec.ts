@@ -6,8 +6,9 @@ import { admin } from './setup';
 import { copy } from '../../src/lib/labels';
 
 // The whole night in order, on the server's event clock: the crew posts while the clock is inside the
-// first stop, then the clock moves past the train home and Closing Time's reel takes over. Only this
-// suite moves the server clock, and the server stamps every drink, photo, message and Cheers with it.
+// first stop, then the clock moves past the train home, the server seals the night, and every phone
+// plays that snapshot. Only this suite moves the server clock, and the server stamps every drink,
+// photo, message and Cheers with it.
 // It runs after the rehearsal (playwright.sim.config.ts): it archives that route and ends its day.
 
 const BASE = 'http://127.0.0.1:15173';
@@ -41,11 +42,13 @@ async function current(page: Page): Promise<string> {
   return (await slides.getAttribute('data-testid'))!.replace('reel-slide-', '');
 }
 
-/** Holds the feed's drinks read until released, so the reel cannot be ready yet. */
-async function holdFeed(page: Page): Promise<() => Promise<void>> {
+const SEAL = '**/api/closing/seal';
+
+/** Holds the phone's asks for the sealed night until released, so the reel cannot be ready yet. */
+async function holdSeal(page: Page): Promise<() => Promise<void>> {
   let release!: () => void;
   const held = new Promise<void>((resolve) => { release = resolve; });
-  const pattern = '**/api/collections/drink_entries/records**';
+  const pattern = SEAL;
   await page.route(pattern, async (r) => { await held; await r.continue().catch(() => {}); });
   return async () => { release(); await page.unroute(pattern); };
 }
@@ -231,7 +234,7 @@ test.describe.serial('Closing Time, the night end to end', () => {
   test('leaving while it loads keeps it closed this session, unmarked; it waits for the Tab sheet', async ({ page }) => {
     test.setTimeout(90_000);
     await login(page, TWO, CREW);
-    let release = await holdFeed(page);
+    let release = await holdSeal(page);
     await page.goto('/live');
     await expect(page.getByTestId('closing-card')).toBeVisible();
     await page.getByTestId('closing-play').click();
@@ -245,7 +248,7 @@ test.describe.serial('Closing Time, the night end to end', () => {
     expect(await shownKeys(page)).not.toContain(closingKey());
 
     // A new session: it would open by itself, but not over the Tab sheet.
-    release = await holdFeed(page);
+    release = await holdSeal(page);
     await page.reload();
     await openTab(page);
     await release();
@@ -262,7 +265,7 @@ test.describe.serial('Closing Time, the night end to end', () => {
   test('it waits while something on Live is being typed, then opens', async ({ page }) => {
     test.setTimeout(60_000);
     await login(page, TWO, CREW);
-    const release = await holdFeed(page);
+    const release = await holdSeal(page);
     await page.goto('/live');
     const input = page.getByTestId('chat-input');
     await input.fill('Half a thought');
@@ -284,21 +287,35 @@ test.describe.serial('Closing Time, the night end to end', () => {
     await expect(page.getByTestId('reel-slide-title')).toBeVisible();
   });
 
-  test('with the feed failing, Try again recovers, and reduced motion still plays', async ({ page }) => {
+  test('with the snapshot out of reach, Try again recovers, and reduced motion still plays', async ({ page }) => {
     test.setTimeout(60_000);
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await login(page, TWO, CREW);
-    const pattern = '**/api/collections/drink_entries/records**';
-    await page.route(pattern, (r) => r.abort());
+    await page.route(SEAL, (r) => r.abort());
     await page.goto('/live');
     await page.getByTestId('closing-play').click();
     const reel = page.getByTestId('closing-reel');
     await expect(reel.getByRole('alert')).toHaveText(copy.noSignal);
-    await page.unroute(pattern);
+    await page.unroute(SEAL);
     await reel.getByTestId('reel-retry').click();
     await expect(reel.getByTestId('reel-slide-title')).toBeVisible();
     // It plays on by itself.
     await expect(reel.getByTestId('reel-slide-stop')).toBeVisible({ timeout: 6000 });
+  });
+
+  test('a first ask that fails is asked again on the poller\'s next round, and the reel still opens by itself', async ({ page }) => {
+    test.setTimeout(90_000);
+    await login(page, TWO, CREW);
+    let asks = 0;
+    await page.route(SEAL, (r) => (++asks === 1 ? r.abort() : r.continue()));
+    await page.goto('/live');
+    await expect(page.getByTestId('closing-card')).toBeVisible();
+    await expect.poll(() => asks).toBe(1);
+    await expect(page).toHaveURL(/\/live$/);
+    await expect(page).toHaveURL(/\/live\/closing$/, { timeout: 45_000 });
+    await expect(page.getByTestId('reel-slide-title')).toBeVisible();
+    expect(asks).toBeGreaterThanOrEqual(2);
+    expect(await shownKeys(page)).toContain(closingKey());
   });
 
   test('on Live at Closing Time, the Caboose card plays out before the reel opens', async ({ page }) => {

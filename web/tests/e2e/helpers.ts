@@ -162,6 +162,36 @@ export async function seedLockedCrawl(opts: {
   return { itineraryId: itinerary.id, title: itinerary.title as string, firstStopId: first.id, middleStopId: middle?.id ?? null, secondStopId: second.id };
 }
 
+/** The run home the planner wrote for a route that boards somewhere (`startStation`): waits for it. */
+export async function closingLegOf(itineraryId: string): Promise<{ arrive_at: string; kind: string }> {
+  const token = await superuserToken();
+  const filter = encodeURIComponent(`itinerary="${itineraryId}" && to_stop=""`);
+  for (let i = 0; i < 100; i++) {
+    const res = await fetch(`${PB}/api/collections/legs/records?filter=${filter}`, { headers: { Authorization: token } });
+    const leg = (await res.json()).items?.[0];
+    if (leg?.arrive_at) return leg;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  throw new Error(`No run home on ${itineraryId}`);
+}
+
+/**
+ * A sealed Closing Time snapshot, written as the server writes one (superuser; outside a rehearsal the
+ * run id is empty). Picture names must be `media_<15>.jpg` / `place_<15>.jpg` (pb_hooks/closing.pb.js).
+ */
+export async function sealSnapshot(o: { itinerary: string; eventDate: string; closedAt: string; slides: unknown[]; images?: string[]; runId?: string }) {
+  const form = new FormData();
+  form.set('itinerary', o.itinerary);
+  form.set('event_date', o.eventDate);
+  form.set('run_id', o.runId ?? '');
+  form.set('closed_at', o.closedAt);
+  form.set('slides', JSON.stringify(o.slides));
+  for (const name of o.images ?? []) form.append('images', new Blob([PROOF_JPEG.buffer], { type: 'image/jpeg' }), name);
+  const res = await fetch(`${PB}/api/collections/closing_snapshots/records`, { method: 'POST', headers: { Authorization: await superuserToken() }, body: form });
+  if (!res.ok) throw new Error(`Seal snapshot failed: ${res.status} ${await res.text()}`);
+  return res.json();
+}
+
 /** The newest Conductor position for the crawl, so a test can assert what a save wrote. */
 export async function latestAnchor(itineraryId?: string): Promise<{ stop: string; at: string } | null> {
   const token = await superuserToken();

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
-import { clearRoutes, latestAnchor, login, PB, seedLockedCrawl, superuserToken } from '../e2e/helpers';
-import { copy } from '../../src/lib/labels';
+import { clearRoutes, closingLegOf, latestAnchor, login, PB, seedLockedCrawl, superuserToken } from '../e2e/helpers';
+import { copy, labels } from '../../src/lib/labels';
 import { fmtTime } from '../../src/lib/time';
 
 // Staging: Railroad Time without a rehearsal (CLOCK=1, SIM=0). The tests share one clock row and run
@@ -85,6 +85,59 @@ test('the Conductor sets the clock to the event day, checks in, and goes back to
   await page.goto('/live');
   await expect(page.getByTestId('see-you')).toBeVisible();
   await expect(page.getByTestId('departure-board')).toHaveCount(0);
+});
+
+/** Seeks the shared clock through its API, paused, as the /sim page's Set does; a recompute in progress holds it off. */
+async function seekClock(page: Page, at: string) {
+  const headers = { Authorization: await token(page) };
+  for (const body of [{ action: 'pause' }, { action: 'seek', at }]) {
+    await expect(async () => {
+      const current = await (await page.request.get('/api/sim/clock', { headers })).json();
+      if (body.action === 'pause' && !current.rate) return;
+      const res = await page.request.post('/api/sim/clock', { headers, data: { expectedRevision: current.revision, ...body } });
+      expect(res.ok(), await res.text()).toBe(true);
+    }).toPass({ timeout: 20_000 });
+  }
+}
+
+test('the day after, the menu\'s Closing Time plays the sealed night; set back before Closing Time, it is not yet', async ({ page }) => {
+  test.setTimeout(90_000);
+  await login(page, 'Clock Conductor', ADMIN);
+  await clearRoutes();
+  // Boards at La Grange, so the planner writes the run home: the night has a Closing Time.
+  const seeded = await seedLockedCrawl({
+    ownerName: 'Clock Conductor', eventDate: DATE, startTime: '12:00',
+    departAt: '2026-12-26T20:34:00.000Z', arriveAt: '2026-12-26T20:49:00.000Z', startStation: { id: 'LAGRANGE', name: 'La Grange Road' }
+  });
+  const home = Date.parse((await closingLegOf(seeded.itineraryId)).arrive_at);
+  await seekClock(page, '2026-12-27T18:00:00.000Z');
+
+  // The watcher is off here: the reel page's own ask seals the night, on the staging clock.
+  await page.goto('/live');
+  await expect(page.getByTestId('see-you')).toBeVisible();
+  await page.getByTestId('menu').click();
+  await expect(page.getByTestId('menu-phase')).toHaveText(labels.wrapUpPhase);
+  await page.getByTestId('menu-phase').click();
+  await expect(page).toHaveURL(/\/live\/closing$/);
+  const reel = page.getByTestId('closing-reel');
+  await expect(reel.getByTestId('reel-slide-title')).toBeVisible();
+
+  // Set back to the crawl itself, in the same run: the snapshot stands, but Closing Time has not come.
+  await seekClock(page, new Date(home - 3 * 3600_000).toISOString());
+  await expect(reel.getByTestId('reel-not-yet')).toBeVisible({ timeout: 10_000 });
+  await expect(reel.locator('[data-testid^="reel-slide-"]')).toHaveCount(0);
+  // Opened afresh, the same: the server still holds the night, the phone's clock says not yet.
+  await page.goto('/live/closing');
+  await expect(page.getByTestId('reel-not-yet')).toBeVisible();
+  await page.getByTestId('closing-reel').getByRole('link', { name: copy.backToLive }).click();
+  await expect(page.getByTestId('departure-board')).toBeVisible();
+  await page.getByTestId('menu').click();
+  await expect(page.getByTestId('menu-phase')).toHaveText(labels.livePhase);
+
+  // Back to real time for the tests after this one.
+  await page.goto('/sim');
+  await page.getByTestId('clock-follow').click();
+  await expect(page.getByTestId('clock-follow')).toBeDisabled();
 });
 
 test('an open page adopts a replaced clock run without a reload', async ({ page }) => {

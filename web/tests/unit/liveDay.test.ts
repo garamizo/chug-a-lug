@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => ({
   getList: vi.fn(), getFullList: vi.fn(), getOne: vi.fn(), filter: vi.fn((raw: string, _params: unknown) => raw),
   /** The collection each getFullList call read, in call order. */
   fullLists: [] as string[],
-  resolve: vi.fn(), fetchDay: vi.fn(), fetchNext: vi.fn(), fetchAlerts: vi.fn(),
+  resolve: vi.fn(), fetchDay: vi.fn(), fetchNext: vi.fn(), fetchAlerts: vi.fn(), api: vi.fn(),
   callbacks: new Map<string, () => void>(), unsubs: [] as ReturnType<typeof vi.fn>[]
 }));
 vi.mock('$lib/pb', () => ({
@@ -17,6 +17,7 @@ vi.mock('$lib/pb', () => ({
   }
 }));
 vi.mock('$lib/live/route', () => ({ resolveCurrentRoute: mocks.resolve }));
+vi.mock('$lib/api', () => ({ api: mocks.api }));
 vi.mock('$lib/live/feed', () => ({ fetchStatus: async () => ({ mode: 'schedule_only' }), fetchDay: mocks.fetchDay, fetchNext: mocks.fetchNext, fetchAlerts: mocks.fetchAlerts }));
 const { LiveDay } = await import('$lib/live/day.svelte');
 const { milestones } = await import('$lib/live/milestones');
@@ -692,25 +693,20 @@ describe('the run home', () => {
     });
   });
 
-  describe('reelReady: the reel is built from a read that started after Closing Time', () => {
+  describe('fetchSnapshot: the night the server sealed', () => {
     const at = (day: ReturnType<typeof homeDay>, iso: string) => { day.realNow = new Date(iso); return day; };
-    /** Holds each `loadFeed` (four lists and the roster asked together) until the test lets it answer or fail. */
-    function heldReads() {
-      const reads: { ok: () => void; fail: () => void; promise: Promise<unknown[]> }[] = [];
-      let calls = 0;
-      mocks.getFullList.mockImplementation(() => {
-        const n = Math.floor(calls++ / 5);
-        while (reads.length <= n) {
-          let ok!: () => void, fail!: () => void;
-          const promise = new Promise<unknown[]>((resolve, reject) => { ok = () => resolve([]); fail = () => reject(new Error('offline')); });
-          promise.catch(() => {});
-          reads.push({ ok, fail, promise });
-        }
-        return reads[n].promise;
-      });
-      return reads;
-    }
     const settle = () => vi.advanceTimersByTimeAsync(0);
+    const sealed = (o: object = {}) => ({
+      id: 'snap1', collectionId: 'cs', collectionName: 'closing_snapshots', itinerary: 'r1', event_date: '2026-12-26', run_id: '',
+      closed_at: trainSeg.arr, slides: [{ kind: 'title', title: 'Night', date: '2026-12-26' }], images: [], sealed_late: false, ...o
+    });
+    /** Holds each seal request until the test answers it. */
+    function heldSeals() {
+      const asks: { answer: (v: unknown) => void; fail: (e: unknown) => void }[] = [];
+      mocks.api.mockImplementation(() => new Promise((resolve, reject) => { asks.push({ answer: resolve, fail: reject }); }));
+      return asks;
+    }
+    const conflict = (message: string) => Object.assign(new Error(message), { status: 409 });
     function closedDay(iso = '2026-12-26T23:41:00Z') {
       const day = homeDay();
       day.enterScope(false);
@@ -718,9 +714,10 @@ describe('the run home', () => {
     }
     afterEach(() => { clientClock.enabled = false; });
 
-    it('has no scope without a route or before the clock is known, and carries the run id', () => {
+    it('is scoped to the route, the event date and the run, and needs a known clock', () => {
       expect(new LiveDay().closingScope).toBeNull();
-      const day = closedDay();
+      // The day after: still the event date, not today.
+      const day = closedDay('2026-12-28T19:00:00Z');
       expect(day.closingScope).toEqual({ itinerary: 'r1', date: '2026-12-26', runId: null });
       vi.spyOn(clientClock, 'runId', 'get').mockReturnValue('run-a');
       expect(day.closingScope).toEqual({ itinerary: 'r1', date: '2026-12-26', runId: 'run-a' });
@@ -729,162 +726,163 @@ describe('the run home', () => {
       expect(day.closingScope).toBeNull();
     });
 
-    it('is not ready before Closing Time, and asks for nothing', () => {
-      const day = closedDay('2026-12-26T23:39:59Z');
-      heldReads();
-      day.checkClosing();
-      expect(day.closedAt).toBeNull();
-      expect(day.closingRead).toBeNull();
-      expect(day.reelReady).toBe(false);
+    it('asks the server for the current route and is ready with the record; the feed is untouched', async () => {
+      const day = closedDay();
+      const asks = heldSeals();
+      expect(day.snapshotState).toBe('idle');
+      const done = day.fetchSnapshot();
+      expect(day.snapshotState).toBe('loading');
+      expect(mocks.api).toHaveBeenCalledWith('/api/closing/seal', { method: 'POST', json: { itinerary: 'r1' } });
+      asks[0].answer({ status: 'sealed', snapshot: sealed() });
+      await done;
+      expect(day.snapshotState).toBe('ready');
+      expect(day.snapshot?.id).toBe('snap1');
+      expect(day.feed).toEqual({ drinks: [], media: [], messages: [], reactions: [] });
       expect(mocks.getFullList).not.toHaveBeenCalled();
+      // Ready is ready: asking again does not go back to the server.
+      await day.fetchSnapshot();
+      expect(mocks.api).toHaveBeenCalledOnce();
     });
 
-    it('a read in flight when Closing Time arrives does not make it ready; the one started after it does', async () => {
-      const day = closedDay('2026-12-26T23:39:00Z');
-      const reads = heldReads();
-      const early = day.loadFeed();
-      at(day, '2026-12-26T23:40:00Z');
-      expect(day.reelReady).toBe(false);
-      day.checkClosing();
-      expect(day.closingRead).not.toBeNull();
-      // Asked once: another check in the same scope does not start a second read.
-      day.checkClosing();
-      expect(reads).toHaveLength(2);
-      reads[0].ok(); await early;
-      expect(day.reelReady).toBe(false);
-      reads[1].ok(); await settle();
-      expect(day.feedOkRead).toBe(day.closingRead);
-      expect(day.reelReady).toBe(true);
-    });
-
-    it('stays not ready when the qualifying read fails, and turns ready on a later success', async () => {
+    it('a request in flight is shared, not repeated', async () => {
       const day = closedDay();
-      const reads = heldReads();
-      day.checkClosing();
-      reads[0].fail(); await settle();
-      expect(day.feedError).toBe(true);
-      expect(day.reelReady).toBe(false);
-      const again = day.loadFeed();
-      reads[1].ok(); await again;
-      expect(day.reelReady).toBe(true);
+      const asks = heldSeals();
+      const one = day.fetchSnapshot(), two = day.fetchSnapshot();
+      expect(asks).toHaveLength(1);
+      asks[0].answer({ status: 'sealed', snapshot: sealed() });
+      await Promise.all([one, two]);
+      expect(day.snapshotState).toBe('ready');
     });
 
-    it('a confirmed write is not a read: the optimistic upsert never certifies the reel', async () => {
+    it('not yet, then an error, then sealed', async () => {
       const day = closedDay();
-      const reads = heldReads();
-      day.checkClosing();
-      const before = day.feedOkRead;
-      day.upsertDrink({ id: 'new', stop: 'b' } as never);
-      reads[0].ok(); await settle();
-      expect(day.feedOkRead).toBe(before);
-      expect(day.reelReady).toBe(false);
-      const next = day.loadFeed();
-      reads[1].ok(); await next;
-      expect(day.reelReady).toBe(true);
+      mocks.api.mockResolvedValueOnce({ status: 'not_yet' });
+      await day.fetchSnapshot();
+      expect(day.snapshotState).toBe('not_yet');
+      expect(day.snapshot).toBeNull();
+      mocks.api.mockRejectedValueOnce(new Error('offline'));
+      await day.fetchSnapshot();
+      expect(day.snapshotState).toBe('error');
+      // A clock conflict in a rehearsal is a passing failure like any other.
+      mocks.api.mockRejectedValueOnce(conflict('simClockConflict'));
+      await day.fetchSnapshot();
+      expect(day.snapshotState).toBe('error');
+      mocks.api.mockResolvedValueOnce({ status: 'sealed', snapshot: sealed() });
+      await day.fetchSnapshot();
+      expect(day.snapshotState).toBe('ready');
     });
 
-    it('a response for an old scope never certifies the new one', async () => {
+    it('"not the current route" is a stale request: dropped, not an error', async () => {
       const day = closedDay();
-      const reads = heldReads();
-      day.checkClosing();
-      // The Conductor switches the current route: same stops, new route id.
+      mocks.api.mockRejectedValueOnce(conflict('That is not the current route.'));
+      await day.fetchSnapshot();
+      expect(day.snapshotState).toBe('idle');
+      expect(day.snapshot).toBeNull();
+    });
+
+    it('a reply after the route changed is ignored, and the new route starts empty', async () => {
+      const day = closedDay();
+      const asks = heldSeals();
+      void day.fetchSnapshot();
       day.itinerary = { ...day.itinerary!, id: 'r2' };
-      day.enterScope(false);
-      expect(day.reelReady).toBe(false);
-      day.checkClosing();
-      expect(day.closingScope?.itinerary).toBe('r2');
-      reads[0].ok(); await settle();
-      expect(day.reelReady).toBe(false);
-      reads[1].ok(); await settle();
-      expect(day.reelReady).toBe(true);
+      asks[0].answer({ status: 'sealed', snapshot: sealed() });
+      await settle();
+      expect(day.snapshot).toBeNull();
+      expect(day.snapshotState).toBe('idle');
+      // Back on r1, the old night is not resurrected either: it was never published.
+      day.itinerary = { ...day.itinerary!, id: 'r1' };
+      expect(day.snapshot).toBeNull();
     });
 
-    it('a run change resets it, and the old run\'s answer never certifies the new run', async () => {
-      const runId = vi.spyOn(clientClock, 'runId', 'get').mockReturnValue('run-a');
+    it('a reply for another night or run is discarded', async () => {
+      vi.spyOn(clientClock, 'runId', 'get').mockReturnValue('run-a');
       const day = closedDay();
-      const reads = heldReads();
-      day.checkClosing();
-      runId.mockReturnValue('run-b');
-      // The old run's read lands (the route reload has not caught up yet): it was asked for another run.
-      reads[0].ok(); await settle();
-      expect(day.reelReady).toBe(false);
-      day.checkClosing();
-      expect(day.closingScope?.runId).toBe('run-b');
-      expect(day.reelReady).toBe(false);
-      reads[1].ok(); await settle();
-      expect(day.reelReady).toBe(true);
+      mocks.api.mockResolvedValueOnce({ status: 'sealed', snapshot: sealed({ run_id: 'run-b' }) });
+      await day.fetchSnapshot();
+      expect(day.snapshot).toBeNull();
+      expect(day.snapshotState).not.toBe('ready');
+      mocks.api.mockResolvedValueOnce({ status: 'sealed', snapshot: sealed({ run_id: 'run-a', event_date: '2026-12-25' }) });
+      await day.fetchSnapshot();
+      expect(day.snapshot).toBeNull();
+      mocks.api.mockResolvedValueOnce({ status: 'sealed', snapshot: sealed({ run_id: 'run-a' }) });
+      await day.fetchSnapshot();
+      expect(day.snapshot?.id).toBe('snap1');
+      // The run moves on: the record belongs to the old run.
+      vi.spyOn(clientClock, 'runId', 'get').mockReturnValue('run-c');
+      expect(day.snapshot).toBeNull();
+      expect(day.snapshotState).toBe('idle');
     });
 
-    it('resets when Closing Time goes back to null, and the next Closing Time asks again', async () => {
-      const day = closedDay();
-      mocks.getFullList.mockResolvedValue([]);
-      day.checkClosing(); await settle();
-      expect(day.reelReady).toBe(true);
-      at(day, '2026-12-26T23:30:00Z');
-      expect(day.reelReady).toBe(false);
-      day.checkClosing();
-      expect(day.closingRead).toBeNull();
-      const reads = heldReads();
-      at(day, '2026-12-26T23:45:00Z');
-      day.checkClosing();
-      expect(day.reelReady).toBe(false);
-      reads[0].ok(); await settle();
-      expect(day.reelReady).toBe(true);
-    });
-
-    it('the layout asks for the read itself once the crawl closes, and a seek starts over', async () => {
-      vi.setSystemTime(new Date('2026-12-26T23:41:00Z'));
+    /** The layout's poller with everything but the seal stubbed out. */
+    function polled(now: string) {
+      vi.setSystemTime(new Date(now));
       let seek!: () => void;
       vi.spyOn(clientClock, 'onRevision').mockImplementation((fn) => { seek = fn; return () => {}; });
       const day = homeDay();
       vi.spyOn(day, 'loadRoute').mockResolvedValue(undefined);
-      for (const method of ['loadBulletins', 'loadTrains', 'loadAlerts'] as const) vi.spyOn(day, method).mockResolvedValue(undefined);
+      for (const method of ['loadBulletins', 'loadTrains', 'loadAlerts', 'loadFeed'] as const) vi.spyOn(day, method).mockResolvedValue(undefined);
       mocks.fetchDay.mockRejectedValue(new Error('offline'));
-      mocks.getFullList.mockResolvedValue([]);
-      const stop = day.start();
+      return { day, stop: day.start(), seek: () => seek() };
+    }
+
+    it('the poller asks nothing before Closing Time, asks once it comes, and retries every 30 s until ready', async () => {
+      mocks.api.mockResolvedValue({ status: 'not_yet' });
+      const { day, stop } = polled('2026-12-26T23:39:50Z');
       try {
         await settle();
-        expect(day.closedAt).toBe(trainSeg.arr);
-        expect(day.reelReady).toBe(true);
-        const first = day.closingRead!;
-        const reads = heldReads();
-        seek();
-        // A seek resets at once; the reload after it is the next qualifying read.
-        expect(day.closingRead).toBeNull();
-        expect(day.reelReady).toBe(false);
-        await settle();
-        expect(day.closingRead).toBeGreaterThan(first);
-        expect(day.reelReady).toBe(false);
-        reads[reads.length - 1].ok(); await settle();
-        expect(day.reelReady).toBe(true);
-        // The poller's next tick leaves a settled reel alone.
-        const settled = day.closingRead;
+        expect(mocks.api).not.toHaveBeenCalled();
+        // The poller's own tick notices Closing Time.
         await vi.advanceTimersByTimeAsync(15_000);
-        expect(day.closingRead).toBe(settled);
+        expect(day.closedAt).toBe(trainSeg.arr);
+        expect(mocks.api).toHaveBeenCalledOnce();
+        expect(day.snapshotState).toBe('not_yet');
+        mocks.api.mockRejectedValue(new Error('offline'));
+        await vi.advanceTimersByTimeAsync(30_000);
+        expect(mocks.api).toHaveBeenCalledTimes(2);
+        expect(day.snapshotState).toBe('error');
+        mocks.api.mockResolvedValue({ status: 'sealed', snapshot: sealed() });
+        await vi.advanceTimersByTimeAsync(30_000);
+        expect(mocks.api).toHaveBeenCalledTimes(3);
+        expect(day.snapshotState).toBe('ready');
+        // Ready: the poller stops asking.
+        await vi.advanceTimersByTimeAsync(120_000);
+        expect(mocks.api).toHaveBeenCalledTimes(3);
       } finally { stop(); }
-      expect(day.closingRead).toBeNull();
+      // Teardown forgets the night (a sign-out must not leave it for the next person).
+      expect(day.snapshot).toBeNull();
     });
 
-    it('the poller\'s tick notices Closing Time without any other trigger', async () => {
-      vi.setSystemTime(new Date('2026-12-26T23:39:50Z'));
-      const day = homeDay();
-      vi.spyOn(day, 'loadRoute').mockResolvedValue(undefined);
-      for (const method of ['loadBulletins', 'loadTrains', 'loadAlerts'] as const) vi.spyOn(day, method).mockResolvedValue(undefined);
-      mocks.fetchDay.mockRejectedValue(new Error('offline'));
-      mocks.getFullList.mockResolvedValue([]);
-      const stop = day.start();
+    it('the poller never asks off the event day: the days after are the reel page\'s to ask', async () => {
+      mocks.api.mockResolvedValue({ status: 'sealed', snapshot: sealed() });
+      const { stop } = polled('2026-12-27T19:00:00Z');
+      try {
+        await vi.advanceTimersByTimeAsync(120_000);
+        expect(mocks.api).not.toHaveBeenCalled();
+      } finally { stop(); }
+    });
+
+    it('a seek drops the reply in flight and asks again at once', async () => {
+      const asks = heldSeals();
+      const { day, stop, seek } = polled('2026-12-26T23:41:00Z');
       try {
         await settle();
-        expect(day.closedAt).toBeNull();
-        expect(day.reelReady).toBe(false);
-        await vi.advanceTimersByTimeAsync(15_000);
-        expect(day.closedAt).toBe(trainSeg.arr);
-        expect(day.reelReady).toBe(true);
+        expect(asks).toHaveLength(1);
+        seek();
+        asks[0].answer({ status: 'not_yet' });
+        await settle();
+        expect(day.snapshotState).not.toBe('not_yet');
+        expect(asks).toHaveLength(2);
+        asks[1].answer({ status: 'sealed', snapshot: sealed() });
+        await settle();
+        expect(day.snapshotState).toBe('ready');
+        // Within the same run the sealed record stands across a seek: it is the same night.
+        seek(); await settle();
+        expect(day.snapshot?.id).toBe('snap1');
       } finally { stop(); }
     });
   });
 
-  describe('riders: only Crew count in Spikes, milestones, the reel and the Tab', () => {
+  describe('riders: only Crew count in Spikes, milestones and the Tab', () => {
     const at = (day: ReturnType<typeof homeDay>, iso: string) => { day.realNow = new Date(iso); return day; };
     const settle = () => vi.advanceTimersByTimeAsync(0);
     const roster = [
@@ -917,7 +915,7 @@ describe('the run home', () => {
       return at(day, '2026-12-26T23:41:00Z');
     }
 
-    it('spike events and the reel skip a trainspotter and a put-off person', async () => {
+    it('spike events skip a trainspotter and a put-off person', async () => {
       const day = closedDay();
       feedRows({
         drink_entries: [drink('spotter', 1), drink('gone', 2), drink('rider', 3)],
@@ -927,31 +925,10 @@ describe('the run home', () => {
       expect(day.spikeEvents.length).toBeGreaterThan(0);
       expect(new Set(day.spikeEvents.map((e) => e.user))).toEqual(new Set(['rider']));
       expect(day.spikeEvents.find((e) => e.kind === 'pathfinder')?.user).toBe('rider');
-      const reel = day.closingReel()!;
-      const text = JSON.stringify(reel);
-      expect(text).toContain('Rider');
-      expect(text).not.toContain('Spotter');
-      expect(text).not.toContain('Gone');
-      expect(reel.filter((s) => s.kind === 'photo')).toEqual([]);
-      expect(reel.find((s) => s.kind === 'finale')).toMatchObject({ total: 1 });
+      expect(day.riderFeed.media).toEqual([]);
       // Chat is not filtered: the trainspotter's photo is still in the feed.
       expect(day.feed.media.map((m) => m.id)).toEqual(['p-spotter']);
       expect(day.feed.drinks).toHaveLength(3);
-    });
-
-    it('reelReady waits for a roster read in the qualifying round', async () => {
-      const day = closedDay();
-      feedRows({ drink_entries: [drink('rider', 1)], users: new Error('offline') });
-      day.checkClosing(); await settle();
-      // The feed itself is published, but the reel is not built without a roster.
-      expect(day.feed.drinks).toHaveLength(1);
-      expect(day.feedOkRead).toBe(day.closingRead);
-      expect(day.feedError).toBe(false);
-      expect(day.reelReady).toBe(false);
-      feedRows({ drink_entries: [drink('rider', 1)], users: roster });
-      await day.loadFeed();
-      expect(day.rosterOk).toBe(day.feedOkRead);
-      expect(day.reelReady).toBe(true);
     });
 
     it('celebrations wait for the first roster: before it, a trainspotter would still look like a rider', async () => {
@@ -1008,8 +985,6 @@ describe('the run home', () => {
       expect(ids(day.feed.messages)).toEqual(['c-spotter']);
       expect(day.riderFeed.messages).toEqual([]);
       expect(reactionSummary(day.riderFeed.reactions, '').get('media:p-cheered')?.count).toBe(1);
-      const photos = day.closingReel()!.filter((s) => s.kind === 'photo');
-      expect(photos.map((s) => s.kind === 'photo' && s.mediaId)).toEqual(['p-cheered']);
     });
   });
 

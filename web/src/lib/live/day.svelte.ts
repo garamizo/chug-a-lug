@@ -6,10 +6,10 @@ import { pb, subscribe } from '$lib/pb';
 import { dayBounds, localToUtc, parseHm, todayInTz } from '$lib/time';
 import { clearMirror, mirrorPayload, readMirror, saveMirror, scopeMirror } from '$lib/offline';
 import { anchorOnEventDay } from '$lib/anchor';
+import { api } from '$lib/api';
 import { closingKey, type ClosingScope } from './closing';
 import { currentStop, type Current } from './current';
 import { closingPassed } from './closingTime';
-import { buildReel, stopWindows, type Slide } from './reel';
 import { boardingJourney, pickTrip, plannedTrain, rideHome, type Boarding, type RideHome } from './board';
 import { fetchAlerts, fetchDay, fetchNext, fetchStatus } from './feed';
 import { isEventDay as onEventDate } from './planClock';
@@ -17,7 +17,12 @@ import { resolveCurrentRoute } from './route';
 import { ROSTER_FIELDS, riderFilter, ridersOnly } from '$lib/roles';
 import { spikes, type SpikeEvent } from './spikes';
 import { celebrationWithPasses, countingMutes, forfeited, latestCutoffs, mutePasses, type MuteResult } from './mutes';
-import type { Alert, Broadcast, BroadcastAck, ChatMessage, Checkin, DrinkEntry, FeedMode, Itinerary, Leg, Media, NextTrip, Reaction, Stop, UserRecord } from '$lib/types';
+import type { Alert, Broadcast, BroadcastAck, ChatMessage, Checkin, ClosingSnapshot, DrinkEntry, FeedMode, Itinerary, Leg, Media, NextTrip, Reaction, Stop, UserRecord } from '$lib/types';
+
+export type SnapshotState = 'idle' | 'loading' | 'not_yet' | 'error' | 'ready';
+type SealReply = { status: 'not_yet' | 'sealed' | 'no_route'; snapshot?: ClosingSnapshot };
+/** The poller asks the server for the sealed night at most this often (wall time) until it has it. */
+const SNAPSHOT_RETRY_MS = 30_000;
 
 export class LiveDay {
   itinerary = $state<Itinerary | null>(null);
@@ -41,11 +46,11 @@ export class LiveDay {
   feed = $state<{ drinks: DrinkEntry[]; media: Media[]; messages: ChatMessage[]; reactions: Reaction[] }>({ drinks: [], media: [], messages: [], reactions: [] });
   /** Everyone's role (id, name, role, is_admin), read with the feed. Memory only: there is no feed mirror. */
   roster = $state<UserRecord[]>([]);
-  /** The request number of the last feed read whose roster answered: the reel waits for one. */
+  /** The request number of the last feed read whose roster answered: celebrations wait for one. */
   rosterOk = $state(0);
   /**
    * The feed as the night's aggregates count it: riders' drinks, photos and messages only, for Spikes,
-   * milestones, the reel and the Tab's crew count. Cheers stay unfiltered: anyone's counts toward the reel.
+   * milestones and the Tab's crew count. Cheers stay unfiltered.
    */
   riderFeed = $derived.by(() => {
     const { drinks, media, messages, reactions } = this.riderRows;
@@ -97,7 +102,7 @@ export class LiveDay {
     return this.isEventDay && anchorOnEventDay(this.itinerary!.event_date, this.anchor, this.realNow) ? this.anchor : null;
   }
   syncNow() { this.realNow = clientClock.eventNow() ?? this.realNow; }
-  /** Off the event day the live day is idle: no position, so no board, Closing Time, reel or trains. */
+  /** Off the event day the live day is idle: no position, so no board, Closing Time or trains. */
   get here(): Current | null {
     if (!this.isEventDay) return null;
     return currentStop(this.stops, this.legs, this.now, { startAt: this.startAt, override: this.effectiveAnchor });
@@ -140,61 +145,80 @@ export class LiveDay {
     return this.rosterOk > 0 && this.isEventDay ? celebrationWithPasses(this.spikeEvents, this.mutePassList) : [];
   }
   /**
-   * The night a Closing Time reel belongs to: the route, the server's Chicago day and the simulation run.
+   * The night a Closing Time snapshot belongs to: the route, its event date and the simulation run.
    * Null without a route, or before a rehearsal's clock is known.
    */
   get closingScope(): ClosingScope | null {
     if (!this.itinerary || !this.clockKnown) return null;
-    return { itinerary: this.itinerary.id, date: this.today, runId: clientClock.runId ?? null };
+    return { itinerary: this.itinerary.id, date: this.itinerary.event_date, runId: clientClock.runId ?? null };
   }
-  // The reel may only be built from a feed read that started after Closing Time was seen for this
-  // scope: rows posted up to the last second must be in it. Request numbers, not timestamps, decide
-  // that, so no two clocks are ever compared and a read in flight across the boundary never counts.
-  private closingAsk = $state<number | null>(null);
-  private closingFor = $state<string | null>(null);
-  private feedOk = $state(0);
-  /** The `loadFeed` request started once Closing Time was seen for `closingScope`; null until then. */
-  get closingRead(): number | null { return this.closingAsk; }
-  /** The request number of the last feed read whose answer was published. */
-  get feedOkRead(): number { return this.feedOk; }
+  // The sealed night, kept with the scope it was asked for: a route switch or a new run reads as
+  // nothing at once, without anyone having to clear it. Raw: a record, never a proxy.
+  private night = $state.raw<{ key: string; state: SnapshotState; record: ClosingSnapshot | null }>({ key: '', state: 'idle', record: null });
+  private nightKey(): string | null { const scope = this.closingScope; return scope ? closingKey(scope) : null; }
+  /** Closing Time's sealed snapshot for the current route's night, once the server has it. */
+  get snapshot(): ClosingSnapshot | null {
+    return this.night.key === this.nightKey() ? this.night.record : null;
+  }
+  get snapshotState(): SnapshotState {
+    return this.night.key === this.nightKey() ? this.night.state : 'idle';
+  }
+  private snapshotRead = 0;
+  private snapshotAsk: { key: string; at: number; done: Promise<void> | null } | null = null;
   /**
-   * The feed holds the whole night: a read started after Closing Time, for this scope, was accepted,
-   * and so was a roster read from that round or later, so the reel never counts unfiltered rows.
+   * Asks the server for the night's snapshot (sealing it if Closing Time has passed and nobody has).
+   * One request at a time; a reply for a scope, route or run that has moved on is dropped. Never
+   * touches the feed: the snapshot is its own record.
    */
-  get reelReady(): boolean {
+  fetchSnapshot(): Promise<void> {
     const scope = this.closingScope;
-    return this.closedAt !== null && this.closingAsk !== null && !!scope && this.closingFor === closingKey(scope)
-      && this.feedOk >= this.closingAsk && this.rosterOk >= this.closingAsk;
-  }
-  /**
-   * Closing Time's reel from the feed as it stands: null before Closing Time or without a route. The
-   * reel takes it once, when it is ready; Live reads it to know whether the night has anything to show.
-   */
-  closingReel(): Slide[] | null {
-    const closedAt = this.closedAt, route = this.itinerary;
-    if (!closedAt || !route) return null;
-    const windows = stopWindows(this.stops, this.legs, this.startAt, closedAt);
-    return buildReel({
-      itineraryTitle: route.title, eventDate: route.event_date, stops: this.stops, windows,
-      drinks: this.riderFeed.drinks, media: this.riderFeed.media, messages: this.riderFeed.messages, reactions: this.riderFeed.reactions,
-      spikes: this.spikeEvents, date: this.today, closedAt
-    });
-  }
-  private resetClosing() { this.closingAsk = null; this.closingFor = null; }
-  /**
-   * Starts the qualifying read the first time Closing Time is seen for the current scope, and forgets it
-   * when Closing Time goes away or the scope (route, day, run) moves on. True if it started a read.
-   * The layout's poller calls it on every tick and after every route load.
-   */
-  checkClosing(): boolean {
-    const scope = this.closingScope;
-    if (this.closedAt === null || !scope) { this.resetClosing(); return false; }
+    if (!scope) return Promise.resolve();
     const key = closingKey(scope);
-    if (this.closingFor === key && this.closingAsk !== null) return false;
-    void this.loadFeed();
-    // `loadFeed` numbers its request before its first await.
-    this.closingAsk = this.feedRead; this.closingFor = key;
-    return true;
+    if (this.snapshotState === 'ready') return Promise.resolve();
+    if (this.snapshotAsk?.key === key && this.snapshotAsk.done) return this.snapshotAsk.done;
+    const request = ++this.snapshotRead;
+    this.night = { key, state: 'loading', record: null };
+    const done: Promise<void> = this.askSeal(scope, key, request)
+      .finally(() => { if (this.snapshotAsk?.done === done) this.snapshotAsk.done = null; });
+    this.snapshotAsk = { key, at: Date.now(), done };
+    return done;
+  }
+  private async askSeal(scope: ClosingScope, key: string, request: number): Promise<void> {
+    const current = () => request === this.snapshotRead && key === this.nightKey();
+    try {
+      const reply = await api<SealReply>('/api/closing/seal', { method: 'POST', json: { itinerary: scope.itinerary } });
+      if (!current()) return;
+      const record = reply.status === 'sealed' ? reply.snapshot : undefined;
+      if (record) {
+        const ours = record.itinerary === scope.itinerary && record.event_date === scope.date && (record.run_id ?? '') === (scope.runId ?? '');
+        this.night = ours ? { key, state: 'ready', record } : { key, state: 'idle', record: null };
+      } else this.night = { key, state: reply.status === 'not_yet' ? 'not_yet' : 'error', record: null };
+    } catch (err) {
+      if (!current()) return;
+      // "Not the current route": this phone's route is stale, and its route read will catch up.
+      // A rehearsal's clock conflict (`sim…`) is a passing failure like any other.
+      const e = err as { status?: number; message?: string };
+      const stale = e.status === 409 && !e.message?.startsWith('sim');
+      this.night = { key, state: stale ? 'idle' : 'error', record: null };
+    }
+  }
+  /**
+   * The poller's ask: once Closing Time is seen (`over`, the event day's `closedAt` by default) and
+   * until the snapshot is in, at once the first time for a night and then every 30 s.
+   */
+  pollSnapshot(over = this.closedAt !== null) {
+    const key = this.nightKey();
+    if (!over || !key || this.snapshot) return;
+    const ask = this.snapshotAsk;
+    if (ask?.key === key && (ask.done || Date.now() - ask.at < SNAPSHOT_RETRY_MS)) return;
+    void this.fetchSnapshot();
+  }
+  /** A seek or a sign-out: drop any reply in flight and ask afresh. The sealed record itself stands. */
+  private resetSnapshotAsk(forget = false) {
+    this.snapshotRead++;
+    this.snapshotAsk = null;
+    if (forget) this.night = { key: '', state: 'idle', record: null };
+    else if (this.night.state !== 'ready') this.night = { ...this.night, state: 'idle' };
   }
   /** Before the crawl on a route that boards elsewhere: the ride to stop 1 (see `boardingJourney`). */
   get boarding(): Boarding | null {
@@ -415,7 +439,6 @@ export class LiveDay {
       if (request !== this.feedRead || scope !== this.scopeKey || id !== this.itinerary?.id) return;
       this.feed = { drinks, media, messages, reactions };
       this.feedError = false;
-      this.feedOk = request;
       if (roster) { this.roster = roster; this.rosterOk = request; }
     } catch { if (request === this.feedRead && scope === this.scopeKey) this.feedError = true; }
   }
@@ -490,20 +513,20 @@ export class LiveDay {
     let stopped = false;
     this.syncNow();
     const revisionRefresh = clientClock.onRevision(() => {
-      // A seek: whatever was read is from another moment of the run. The next Closing Time asks again.
-      this.resetClosing();
+      // A seek: whatever was read is from another moment of the run. A snapshot not yet in is asked again.
+      this.resetSnapshotAsk();
       this.syncNow();
       this.anchorRead++; this.feedRead++; this.bulletinRead++;
       this.trainRead++; this.alertRead++; this.trips = []; this.alerts = [];
       const reloads = this.scopeReloads;
       void this.loadRoute().then(() => {
         if (stopped) return;
-        const asked = this.checkClosing();
-        if (this.scopeReloads === reloads) { void this.loadBulletins(); void this.loadTrains(); void this.loadAlerts(); if (!asked) void this.loadFeed(); }
+        this.pollSnapshot();
+        if (this.scopeReloads === reloads) { void this.loadBulletins(); void this.loadTrains(); void this.loadAlerts(); void this.loadFeed(); }
       }).catch(() => {});
     });
     const refreshRoute = () => void this.loadRoute()
-      .then(() => { if (stopped) return; this.checkClosing(); return this.loadBulletins(); })
+      .then(() => { if (stopped) return; this.pollSnapshot(); return this.loadBulletins(); })
       .catch(() => {});
     let refreshTimer: ReturnType<typeof setTimeout> | undefined;
     // One Save produces many stop/leg events. Reload after the burst settles.
@@ -523,14 +546,14 @@ export class LiveDay {
     void this.loadDay().then(() => { if (!stopped) return this.loadRoute(early); })
       .then(() => {
         if (stopped) return;
-        const asked = this.checkClosing();
+        this.pollSnapshot();
         if (this.scopeReloads !== reloads) return;
-        void this.loadBulletins(); void this.loadTrains(); if (!asked) void this.loadFeed();
+        void this.loadBulletins(); void this.loadTrains(); void this.loadFeed();
       }).catch(() => {});
     void this.loadAlerts();
     void fetchStatus().then((s) => { if (stopped) return; this.rtFetchedAt = s.feeds?.tripupdates?.fetchedAt ?? null; this.mode = s.mode; }).catch(() => {});
     // `today` follows this phone's clock plus the server offset, so midnight is caught here without a fetch.
-    const tick = setInterval(() => { this.wallNow = new Date(); this.syncNow(); void this.checkScope(); this.checkClosing(); }, clientClock.enabled ? 250 : 15_000);
+    const tick = setInterval(() => { this.wallNow = new Date(); this.syncNow(); void this.checkScope(); this.pollSnapshot(); }, clientClock.enabled ? 250 : 15_000);
     const replayPoll = clientClock.enabled ? setInterval(() => { if (this.clockKnown) { void this.loadTrains(); void this.loadAlerts(); } }, 1000) : undefined;
     const poll = setInterval(() => { void this.loadDay(); refreshRoute(); void this.loadTrains(); void this.loadAlerts(); void this.loadFeed(); }, 30_000);
     // Unit tests run under Node, where there is no window.
@@ -548,7 +571,7 @@ export class LiveDay {
       ...['drink_entries', 'media', 'chat_messages', 'reactions', 'users'].map((name) => subscribe(name, '', () => void this.loadFeed()))
     ];
     return () => {
-      stopped = true; this.resetClosing(); this.routeRead++; this.anchorRead++; this.feedRead++; this.bulletinRead++; revisionRefresh(); this.trainRead++; this.alertRead++; clearInterval(replayPoll); clearTimeout(refreshTimer);
+      stopped = true; this.resetSnapshotAsk(true); this.routeRead++; this.anchorRead++; this.feedRead++; this.bulletinRead++; revisionRefresh(); this.trainRead++; this.alertRead++; clearInterval(replayPoll); clearTimeout(refreshTimer);
       clearInterval(tick); clearInterval(poll); unsubs.forEach((u) => u());
       if (typeof window !== 'undefined') window.removeEventListener('online', online);
     };

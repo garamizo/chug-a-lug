@@ -3,6 +3,7 @@ import {
   closingKey, closingSession, closingStore, eventfulReel, leaveUnplayed, leftThisSession, liveIsBehind, shouldAutoOpen, type ClosingSession
 } from '../../src/lib/live/closing';
 import type { Slide } from '../../src/lib/live/reel';
+import type { SealedSlide } from '../../src/lib/live/sealed';
 
 /** A localStorage stand-in; `fail` makes every call throw, as a private window can. */
 function stubStorage(fail = false) {
@@ -63,6 +64,11 @@ describe('eventfulReel: is there a night to show?', () => {
     ['drinks', { kind: 'drinks', stopId: 's1', counts: { beer: 1 } as never }]
   ])('when it has %s', (_name, slide) => {
     expect(eventfulReel([title, stop, slide, finale])).toBe(true);
+  });
+  it('reads a sealed snapshot\'s slides the same way: Live decides from the record', () => {
+    const sealedStop: SealedSlide = { kind: 'stop', stopId: 's1', name: 'Bar', station: 'CUS', at: '', image: 'place_aaaaaaaaaaaaaaa.jpg' };
+    expect(eventfulReel([title, sealedStop, finale])).toBe(false);
+    expect(eventfulReel([title, sealedStop, { kind: 'photo', image: 'media_aaaaaaaaaaaaaaa.jpg', cheers: 0, author: 'Ana', caption: 'Ana' }, finale])).toBe(true);
   });
 });
 

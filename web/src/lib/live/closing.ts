@@ -1,5 +1,5 @@
-// Closing Time's reel opens itself once per night per phone. Which night is the route, the server's
-// Chicago day and the simulation run; whether this phone has played it is a per-device marker like
+// Closing Time's reel opens itself once per night per phone. Which night is the route, its event date
+// and the simulation run (the snapshot's own key); whether this phone has played it is a per-device marker like
 // the alert read markers in `seen.ts`, guarded the same way because a private window, cleared site
 // data or a blocked store all make localStorage throw.
 import type { SealedSlide } from './sealed';

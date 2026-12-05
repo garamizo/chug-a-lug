@@ -34,10 +34,11 @@
   const daysLeft = $derived(liveDay.itinerary ? daysUntil(liveDay.itinerary.event_date, todayInTz(liveDay.realNow)) : 0);
 
   // Closing Time: once the train home has arrived, a card plays the night's reel, and the first time this
-  // phone is on Live with the whole night's feed in, the reel opens by itself if the night has anything in
-  // it. Not again once it has played here, not again this session once someone left it unplayed, and
-  // never while Live is `busy`: leaving Live unmounts it, so nothing may be open over it or still unsent
-  // in it, and a Golden Spike card on screen (Caboose arrives at Closing Time itself) plays out first.
+  // phone is on Live with the sealed night in, the reel opens by itself if the night has anything in it.
+  // Only on the event night: on the days after the menu opens it, Live says See you. Not again once it
+  // has played here, not again this session once someone left it unplayed, and never while Live is
+  // `busy`: leaving Live unmounts it, so nothing may be open over it or still unsent in it, and a Golden
+  // Spike card on screen (Caboose arrives at Closing Time itself) plays out first.
   const closings = closingStore();
   let playButton = $state<HTMLButtonElement>();
   let autoOpening = false;
@@ -57,10 +58,12 @@
     if (!scope) return false;
     const key = closingKey(scope);
     // Live is never quiet: off the event day there is no Closing Time to open anyway.
-    const now = { ready: liveDay.reelReady, shown: closings.has(key), busy, quiet: false,
-      leftThisSession: leftThisSession(closingSession, key, liveDay.closedAt !== null) };
-    // The reel is worked out only once everything else says go.
-    return shouldAutoOpen({ ...now, eventful: true }) && shouldAutoOpen({ ...now, eventful: eventfulReel(liveDay.closingReel() ?? []) });
+    return shouldAutoOpen({
+      ready: liveDay.isEventDay && liveDay.closedAt !== null && liveDay.snapshotState === 'ready',
+      eventful: eventfulReel(liveDay.snapshot?.slides ?? []),
+      shown: closings.has(key), busy, quiet: false,
+      leftThisSession: leftThisSession(closingSession, key, liveDay.closedAt !== null)
+    });
   }
   $effect(() => {
     // Asked before the guard, so every input is tracked and any of them changing asks again.
