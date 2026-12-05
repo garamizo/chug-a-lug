@@ -34,7 +34,7 @@ const EXT: Record<string, string> = {
  */
 export function sealNight(pb: PocketBase, itineraryId: string, context: ClockContext): Promise<SealResult> {
   return withItineraryQueue(itineraryId, () =>
-    simulationClock.withEventWrite(context.enabled ? context.revision : undefined, (captured) => seal(pb, itineraryId, context, captured)));
+    simulationClock.withEventWrite(context.enabled ? context.revision : undefined, () => seal(pb, itineraryId, context)));
 }
 
 const status = (err: unknown) => (err as { status?: number }).status;
@@ -45,10 +45,8 @@ function findSnapshot(pb: PocketBase, itinerary: string, eventDate: string, runI
     .catch((err) => { if (status(err) === 404) return null; throw err; });
 }
 
-async function seal(pb: PocketBase, itineraryId: string, context: ClockContext, captured: ClockContext): Promise<SealResult> {
-  // The run id comes from the request's context (the run its revision was checked against); the instant
-  // comes from the context captured under the lease, which is fresher after waiting in the queue.
-  const eventNow = captured.eventNow;
+async function seal(pb: PocketBase, itineraryId: string, context: ClockContext): Promise<SealResult> {
+  const eventNow = context.eventNow;
   let it: Itinerary;
   try {
     it = await pb.collection('itineraries').getOne<Itinerary>(itineraryId);
