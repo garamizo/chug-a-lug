@@ -150,4 +150,5 @@
   {#if error}<p class="error" role="alert" data-testid="error">{error}</p>{/if}
   {#if step === 'form'}<div class="switch">{authCopy.alreadyAccount} <a class="text-button" href="/login" onclick={() => typedEmail.set(email)}>{copy.signIn}</a></div>
   {:else if step !== 'maybe-ready'}<a class="text-button back" href="/login" onclick={() => typedEmail.set(email)}><span aria-hidden="true">←</span>{copy.backToSignIn}</a>{/if}
+  <p class="how"><a class="text-button" href="/docs" target="_blank" rel="noopener" data-testid="how-it-works">{copy.howItWorks}</a></p>
 </AuthCard>

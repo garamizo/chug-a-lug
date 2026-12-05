@@ -67,6 +67,7 @@
   .auth-card :global(.next-hint) { font-size: 12px; text-align: center; line-height: 1.5; margin: 12px 0 0; color: #aaa; }
   .auth-card :global(.switch) { border-top: 1px solid #333; margin-top: 24px; padding-top: 16px; text-align: center; font-size: 13px; color: #b5b5b5; }
   .auth-card :global(.switch .text-button) { margin-left: 4px; }
+  .auth-card :global(.how) { margin: 4px 0 0; text-align: center; }
   .state-icon { display: flex; align-items: center; justify-content: center; width: 52px; height: 52px; margin: 0 auto 22px; border-radius: 15px; background: #302719; border: 1px solid #685021; color: var(--gold-soft); }
   .state-icon svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
   .auth-card :global(.destination) { display: inline-block; margin-top: 4px; overflow-wrap: anywhere; color: #eee; font-weight: 550; }

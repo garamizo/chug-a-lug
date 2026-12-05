@@ -6,10 +6,22 @@
   import { copy, labels } from '$lib/labels';
   import { logout, auth } from '$lib/pb';
   import { liveDay } from '$lib/live/day.svelte';
+  import { isStandalone } from '$lib/standalone';
+  import { page } from '$app/state';
 
   let { open, unread, onclose, oncompose }: { open: boolean; unread: number; onclose: () => void; oncompose: () => void } = $props();
 
   const go = (href: string) => { onclose(); void goto(href); };
+  // A browser opens the guide beside the app; the installed app has no tabs, so it stays in the app.
+  const guideTarget = $derived(open && !isStandalone() ? '_blank' : undefined);
+  // The composer lives in the (app) layout, which closes it on every navigation: from anywhere else
+  // (the guide), open Live first and the composer only once that move has landed.
+  async function compose() {
+    onclose();
+    if (page.route.id?.startsWith('/(app)')) { oncompose(); return; }
+    try { await goto('/live'); } catch { return; }
+    oncompose();
+  }
 </script>
 
 {#if open}
@@ -32,7 +44,7 @@
     {/if}
     {#if $auth.user?.is_admin}
       {#if clientClock.enabled}<button type="button" class="item" onclick={() => go('/sim')}>{labels.simulationMode}</button>{/if}
-      <button type="button" class="item" onclick={() => { onclose(); oncompose(); }} data-testid="menu-bulletin">
+      <button type="button" class="item" onclick={compose} data-testid="menu-bulletin">
         <span class="label">{copy.postBulletin}</span>
       </button>
     {/if}
@@ -43,6 +55,9 @@
     {#if $auth.user?.is_admin}
       <button type="button" class="item" onclick={() => go('/crew/access')} data-testid="menu-manifest"><span class="label">{labels.manifest}</span></button>
     {/if}
+    <a class="item" href="/docs" target={guideTarget} rel={guideTarget ? 'noopener' : undefined} onclick={onclose} data-testid="menu-guide">
+      <span class="label">{copy.guide}</span>
+    </a>
     <button type="button" class="item" onclick={() => { onclose(); logout(); }} data-testid="logout">
       <span class="label">{copy.logout}</span>
     </button>
@@ -56,7 +71,7 @@
     background: #1a1a1a; border-left: 1px solid #2a2a2a; display: flex; flex-direction: column; padding-top: 57px; }
   .item { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 56px; padding: 14px 20px;
     margin: 0; border: 0; border-bottom: 1px solid #2a2a2a; border-radius: 0; background: transparent;
-    color: #eee; font-size: 16.5px; font-weight: 600; text-align: left; }
+    color: #eee; font-size: 16.5px; font-weight: 600; text-align: left; text-decoration: none; }
   .item:disabled { color: #6f6f6f; opacity: 1; cursor: default; }
   .label { flex-grow: 1; }
   .badge { font-size: 13px; font-weight: 700; color: #ffb400; }

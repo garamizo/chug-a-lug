@@ -134,6 +134,8 @@ users see. Bars and restaurants keep their plain names.
 | Conductor access panel `/crew/access` | **Manifest** | Rail | People, status, last seen, access log |
 | Put-off role / back to Crew | **Put off / Let back on** | Rail | A role, set by the Conductor from the Role window; Let back on = back to Crew. A put-off person can't sign in and is hidden from others' Crew Board, Golden Spikes and Closing Time; what they posted stays |
 | Account page `/account` | **Your ticket** | Rail | Name edit, email, sign out |
+| Family guide `/docs` | **Guide** | Plain | Menu item; public how-to ("How Chug-a-Lug works"), no date and no spoilers, hidden from search engines. Opens in a new tab in a browser, in the same window inside the installed app |
+| Guide link on `/login` and `/join` | **How it works** | Plain | Opens the Guide in a new tab, so a half-filled form stays put |
 | User roster | **Crew Board** | Rail | |
 | Stop (a bar or restaurant on the route) | **Stop** | Plain | A station is always a Metra station |
 | Start station | **Board at** | Plain | Draft header select; the station the crew boards at, at Start; the Start field then reads "At the boarding station by". Stop 1's arrival counts the ride in. Defaults to Aurora and is never empty. |

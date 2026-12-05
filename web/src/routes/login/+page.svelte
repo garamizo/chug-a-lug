@@ -53,4 +53,5 @@
   {/if}
   {#if error}<p class="error" role="alert" data-testid="error">{error}</p>{/if}
   {#if !rehearsal}<div class="switch">{authCopy.needSeat}</div>{/if}
+  <p class="how"><a class="text-button" href="/docs" target="_blank" rel="noopener" data-testid="how-it-works">{copy.howItWorks}</a></p>
 </AuthCard>

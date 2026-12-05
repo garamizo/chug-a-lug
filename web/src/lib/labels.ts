@@ -426,6 +426,8 @@ export const copy = {
   gotIt: 'Got it',
   fromTheConductor: 'From the Conductor',
   postBulletin: 'Post a Bulletin',
+  guide: 'Guide',
+  howItWorks: 'How it works',
   seenBulletin: 'Seen',
   unseenBulletin: 'Not seen',
   // Menu and notifications
