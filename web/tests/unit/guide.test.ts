@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { datesIn, parseRich } from '../../src/lib/guideText';
-import { guide } from '../../src/lib/guide';
+import { guide, guideIntro, guideTitle } from '../../src/lib/guide';
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 
 it('parseRich splits bold and buttons', () => {
@@ -19,9 +19,11 @@ it.each(['Saturday', 'saturday', 'December 26', 'december', 'Sat, Dec 26', 'Dec 
   ('datesIn finds %s', (t) => { expect(datesIn(`see you ${t}!`)).not.toEqual([]); });
 it.each(['you may need help', 'Decide later', 'the sun is out', '8 to 64 letters', '6-digit code', '30 minutes'])
   ('datesIn ignores %s', (t) => { expect(datesIn(t)).toEqual([]); });
-it('says no date', () => { expect(datesIn(JSON.stringify(guide))).toEqual([]); });
+// Everything the page renders: title, intro and sections.
+const all = () => JSON.stringify({ guideTitle, guideIntro, guide });
+it('says no date', () => { expect(datesIn(all())).toEqual([]); });
 it('spoils nothing', () => {
-  expect(JSON.stringify(guide)).not.toMatch(/closing time|highlight reel|golden spike|spike|award|laurel|hall of fame|scoreboard|prize|ranking/i);
+  expect(all()).not.toMatch(/closing time|highlight reel|golden spike|spike|award|laurel|hall of fame|scoreboard|prize|ranking/i);
 });
 it('step 4 keeps the agreed wording', () => {
   const phone = guide.find((s) => s.id === 'phone')!;

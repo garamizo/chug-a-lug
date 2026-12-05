@@ -68,7 +68,9 @@
   .scrim { position: fixed; inset: 0; z-index: 20; border: 0; border-radius: 0; margin: 0; padding: 0;
     background: rgba(0,0,0,.55); width: 100%; min-height: 0; }
   .panel { position: fixed; top: 0; right: 0; bottom: 0; z-index: 21; width: min(310px, 86vw);
-    background: #1a1a1a; border-left: 1px solid #2a2a2a; display: flex; flex-direction: column; padding-top: 57px; }
+    background: #1a1a1a; border-left: 1px solid #2a2a2a; display: flex; flex-direction: column; padding-top: 57px;
+    overflow-y: auto; overscroll-behavior: contain; }
+  .panel > .item { flex: none; }
   .item { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 56px; padding: 14px 20px;
     margin: 0; border: 0; border-bottom: 1px solid #2a2a2a; border-radius: 0; background: transparent;
     color: #eee; font-size: 16.5px; font-weight: 600; text-align: left; text-decoration: none; }

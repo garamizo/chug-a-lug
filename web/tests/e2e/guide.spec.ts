@@ -65,3 +65,10 @@ test('the Conductor can post a Bulletin from the guide', async ({ page }) => {
   await page.getByTestId('bulletin-send').click();
   await expect(page.getByTestId('pinned-bulletin')).toContainText('Guide bulletin test');
 });
+test('the Conductor reaches Sign out in the menu on a short phone', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 548 }); // iPhone SE's Safari with its bars showing
+  await login(page, 'Guide Short Conductor', ADMIN); await openHome(page, 'Guide Short Conductor');
+  await page.getByTestId('menu').click();
+  await page.getByTestId('logout').scrollIntoViewIfNeeded();
+  await expect(page.getByTestId('logout')).toBeInViewport({ ratio: 1 });
+});

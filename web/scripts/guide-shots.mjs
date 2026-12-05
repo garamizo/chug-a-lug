@@ -1,12 +1,14 @@
 // Screenshots for the family guide (/docs), from staging. Run from web/: `node scripts/guide-shots.mjs`.
 // Spec: docs/superpowers/specs/2026-12-05-family-guide-design.md, "Screenshots".
 //
-// Writes nothing to staging except its clock (moved to the event day for Live, always returned to real
-// time). Never creates or revokes a join link: the join page's link check is answered in the browser.
+// Changes nothing on staging on purpose except its clock (moved to the event day for Live, then set to
+// follow real time, whatever it was doing before); browsing as two impersonated users may still touch
+// their last-seen times. Never creates or revokes a join link: the join page's link check is answered in the browser.
 // Real people's names and posts never reach a shot: records are renamed or emptied in the browser.
 import { chromium } from 'playwright';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { aliasesFor, badgeFits, clockBack, sanitize, SCRUB_SOURCE, withRestore } from './guide-shots-lib.mjs';
 
 const WEB = 'https://staging.chugalug.app';
 const PB = 'http://127.0.0.1:8190';
@@ -38,20 +40,14 @@ const session = async (id) => json(await fetch(`${PB}/api/collections/users/impe
 const crewUser = await one('users', 'name="Test"');
 const conductorUser = await one('users', 'is_admin=true');
 const draft = await one('itineraries', 'title="Test" && status="draft"');
-const crew = await session(crewUser.id);
 const conductor = await session(conductorUser.id);
+// Every staging user gets an alias, not only the two the shots are known to show (Decision 5).
+const everyone = (await json(await fetch(`${PB}/api/collections/users/records?perPage=500&fields=name`, { headers: { Authorization: su } }))).items;
+const aliases = aliasesFor(everyone.map((u) => u.name).filter(Boolean));
+const crew = sanitize(await session(crewUser.id), aliases);
 
-// Exact-value renames (Decision 5) and the collections whose rows are real people's posts.
-const RENAME = { title: { 'Test': 'Naperville Noodles & Tacos', 'Example Route': 'Downtown Classic' }, name: { 'Test': 'Sam', 'Gui': 'Bob' } };
+// The collections whose rows are real people's posts.
 const EMPTY = ['chat_messages', 'media', 'drink_entries', 'reactions', 'broadcasts', 'broadcast_acks', 'comments'];
-function rename(value) {
-  if (Array.isArray(value)) return value.map(rename);
-  if (value && typeof value === 'object') {
-    return Object.fromEntries(Object.entries(value).map(([k, v]) =>
-      [k, typeof v === 'string' && RENAME[k]?.[v] ? RENAME[k][v] : rename(v)]));
-  }
-  return value;
-}
 
 // Hidden in every shot: the Staging badge, dates and day counts, the route chip with the date, anything
 // that names the surprises, and people's posts.
@@ -60,10 +56,10 @@ const HIDE = `
   [data-testid=freight-strip], [data-testid=freight-empty], [data-testid=pinned-bulletin],
   [class*=spike], [class*=laurel], [data-testid*=spike], [data-testid*=laurel] { visibility: hidden !important; }`;
 // Weekday and month names left in text (venue hours, "no trains Sat") are blanked before each shot.
-const scrub = () => {
-  const re = /\b(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|Mon|Tue|Wed|Thu|Fri|Sat|Sun),?:?\s*|\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.? \d{1,2}\b/g;
+const scrub = (source) => {
+  const re = new RegExp(source, 'g');
   const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-  for (let n = walk.nextNode(); n; n = walk.nextNode()) if (re.test(n.nodeValue)) { re.lastIndex = 0; n.nodeValue = n.nodeValue.replace(re, ''); }
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) { const v = n.nodeValue.replace(re, ''); if (v !== n.nodeValue) n.nodeValue = v; }
   for (const el of document.querySelectorAll('.chip')) if (/\b(Dec|Jan|Nov)\b|\d{1,2}$/.test(el.textContent ?? '')) el.style.visibility = 'hidden';
 };
 
@@ -78,11 +74,14 @@ async function clockCall(body) {
     await new Promise((r) => setTimeout(r, 1000));
   }
 }
-async function restoreClock() {
-  await clockCall({ action: 'follow' });
-  const now = await json(await fetch(`${WEB}/api/sim/clock`, { headers: { Authorization: conductor.token } }));
-  if (now.rate !== 1 || Math.abs(Date.parse(now.eventNow) - Date.now()) > 60_000) throw new Error(`clock not following: ${JSON.stringify(now)}`);
-  console.log('clock: following real time', now.eventNow);
+const readClock = async () => json(await fetch(`${WEB}/api/sim/clock`, { headers: { Authorization: conductor.token } }));
+// Someone may be rehearsing on staging: the clock goes back to what it was doing, not to real time.
+async function putClockBack(before, readAt) {
+  for (const cmd of clockBack(before, readAt, Date.now())) await clockCall(cmd);
+  const want = clockBack(before, readAt, Date.now()).find((c) => c.action === 'seek')?.at ?? new Date().toISOString();
+  const now = await readClock();
+  if (Math.abs(Date.parse(now.eventNow) - Date.parse(want)) > 60_000) throw new Error(`clock not back: ${JSON.stringify(now)}, wanted ${want}`);
+  console.log('clock: back to', now.eventNow, 'at rate', now.rate);
 }
 
 const browser = await chromium.launch();
@@ -91,25 +90,33 @@ const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, de
 await ctx.addInitScript((css) => addEventListener('DOMContentLoaded', () => {
   const s = document.createElement('style'); s.textContent = css; document.head.append(s);
 }), HIDE);
-await ctx.route(/\/api\/collections\/([a-z_]+)\/records/, async (route) => {
-  const collection = /\/api\/collections\/([a-z_]+)\/records/.exec(route.request().url())[1];
-  if (route.request().method() !== 'GET') return route.continue();
+// Every JSON answer from the server passes through `sanitize`; people's posts come back empty.
+await ctx.route('**/api/**', (route) => intercept(route).catch(() => route.abort().catch(() => {})));
+async function intercept(route) {
+  const url = route.request().url();
+  if (route.request().method() !== 'GET' && !url.includes('/auth-refresh')) return route.continue();
+  if (url.includes('/api/files/')) return route.continue();
+  // The live-update stream never ends and could carry a new post: the shots go without it.
+  if (url.includes('/api/realtime')) return route.abort();
   const res = await route.fetch();
-  if (!res.ok()) return route.fulfill({ response: res });
+  if (!res.ok() || !(res.headers()['content-type'] ?? '').includes('json')) return route.fulfill({ response: res });
   const body = await res.json();
-  if (EMPTY.includes(collection)) return route.fulfill({ response: res, json: Array.isArray(body.items) ? { ...body, items: [], totalItems: 0 } : body });
-  return route.fulfill({ response: res, json: rename(body) });
-});
+  const collection = /\/api\/collections\/([a-z_]+)\/records/.exec(url)?.[1];
+  if (EMPTY.includes(collection) && Array.isArray(body.items)) return route.fulfill({ response: res, json: { ...body, items: [], totalItems: 0 } });
+  return route.fulfill({ response: res, json: sanitize(body, aliases) });
+}
 await ctx.route('**/api/crawl/join/link', (route) => route.fulfill({ json: {} }));
 
 const page = await ctx.newPage();
 const signIn = async (s) => { await ctx.clearCookies(); await ctx.addCookies([{ name: 'pb_auth', value: encodeURIComponent(JSON.stringify(s)), url: WEB }]); };
 const open = async (path, ms = 5000) => { await page.goto(`${WEB}${path}`); await page.waitForTimeout(ms); };
-const settle = async () => { await page.waitForTimeout(1200); await page.evaluate(scrub); };
+const settle = async () => { await page.waitForTimeout(1200); await page.evaluate(scrub, SCRUB_SOURCE); };
 
 // A blank page turns PNG + crop + badges into WebP on a canvas: no image library needed.
 const canvasPage = await (await browser.newContext()).newPage();
 async function save(name, png, { clip, badges = [] } = {}) {
+  const size = clip ?? { width: (page.viewportSize()?.width ?? 0) * DPR, height: (page.viewportSize()?.height ?? 0) * DPR };
+  for (const b of badges) if (!badgeFits({ x: b.x - (clip?.x ?? 0), y: b.y - (clip?.y ?? 0) }, size.width, size.height)) throw new Error(`badge ${b.n} falls outside ${name}`);
   const b64 = await canvasPage.evaluate(async ({ data, clip, badges }) => {
     const img = new Image(); img.src = `data:image/png;base64,${data}`; await img.decode();
     const c = clip ?? { x: 0, y: 0, width: img.width, height: img.height };
@@ -134,57 +141,62 @@ const shot = async () => page.screenshot();
 const sheetBox = async (locator) => { const b = await box(locator); return { x: 0, y: b.y - 40, width: 390, height: b.height + 40 }; };
 
 mkdirSync(OUT, { recursive: true });
-let clockMoved = false, failed = false;
+let failed = false;
+const clockBefore = await readClock(), clockReadAt = Date.now();
+console.log('clock: found at', clockBefore.eventNow, 'rate', clockBefore.rate);
 try {
-  // Signed out: join, sign in, forgot password.
-  await open(`/join#${'a'.repeat(32)}`);
-  await settle(); await save('join', await shot(), { clip: px(await box(page.getByTestId('auth-card')), 12) });
-  await open('/login'); await settle(); await save('sign-in', await shot(), { clip: px(await box(page.getByTestId('auth-card')), 12) });
-  await page.getByText('Forgot password?').click(); await page.waitForTimeout(1500); await settle();
-  await save('forgot', await shot(), { clip: px(await box(page.getByTestId('auth-card')), 12) });
+  // Off-day shots need an ordinary day (on the event day home opens Live), so the clock follows real
+  // time until the Live shots, and goes back to what it was doing afterwards whatever happens.
+  await withRestore(() => clockCall({ action: 'follow' }), async () => {
+    // Signed out: join, sign in, forgot password.
+    await open(`/join#${'a'.repeat(32)}`);
+    await settle(); await save('join', await shot(), { clip: px(await box(page.getByTestId('auth-card')), 12) });
+    await open('/login'); await settle(); await save('sign-in', await shot(), { clip: px(await box(page.getByTestId('auth-card')), 12) });
+    await page.getByText('Forgot password?').click(); await page.waitForTimeout(1500); await settle();
+    await save('forgot', await shot(), { clip: px(await box(page.getByTestId('auth-card')), 12) });
 
-  // Signed in as crew, off the event day.
-  await signIn(crew);
-  await open('/'); await settle();
-  const ticket = await box(page.locator('.ticket').first());
-  const liveRow = await box(page.getByText('Departure Board, Tab and crew chat'));
-  await save('home', await shot(), { clip: px({ x: 0, y: ticket.y - 10, width: 390, height: liveRow.y + liveRow.height + 24 - (ticket.y - 10) }) });
-  await open('/plan'); await settle(); await save('planner', await shot());
-  await open(`/plan/${draft.id}/edit`); await settle(); await save('editor', await shot());
-  const card = page.locator('article.stop:has([data-testid^="dwell-"])').first();
-  await card.scrollIntoViewIfNeeded(); await settle();
-  await save('departure', await shot(), { clip: px(await box(card), 8) });
-  await page.getByRole('button', { name: 'Add a stop at Naperville' }).click(); await page.waitForTimeout(5000); await settle();
-  await save('add-stop', await shot());
-  await page.locator('main button, main [role=button]').filter({ hasText: /★/ }).first().click(); await page.waitForTimeout(4000); await settle();
-  await save('venue', await shot(), { clip: px(await sheetBox(page.getByTestId('venue-sheet'))) });
+    // Signed in as crew, off the event day.
+    await signIn(crew);
+    await open('/'); await settle();
+    const ticket = await box(page.locator('.ticket').first());
+    const liveRow = await box(page.getByText('Departure Board, Tab and crew chat'));
+    await save('home', await shot(), { clip: px({ x: 0, y: ticket.y - 10, width: 390, height: liveRow.y + liveRow.height + 24 - (ticket.y - 10) }) });
+    await open('/plan'); await settle(); await save('planner', await shot());
+    await open(`/plan/${draft.id}/edit`); await settle(); await save('editor', await shot());
+    const card = page.locator('article.stop:has([data-testid^="dwell-"])').first();
+    await card.scrollIntoViewIfNeeded(); await settle();
+    await save('departure', await shot(), { clip: px(await box(card), 8) });
+    await page.getByRole('button', { name: 'Add a stop at Naperville' }).click(); await page.waitForTimeout(5000); await settle();
+    await save('add-stop', await shot());
+    await page.locator('main button, main [role=button]').filter({ hasText: /★/ }).first().click(); await page.waitForTimeout(4000); await settle();
+    await save('venue', await shot(), { clip: px(await sheetBox(page.getByTestId('venue-sheet'))) });
 
-  // Live on the event morning.
-  await clockCall({ action: 'seek', at: EVENT_MORNING }); clockMoved = true;
-  await clockCall({ action: 'pause' });
-  await open('/live', 7000); await settle();
-  const badgeAt = async (locator, n, dx = 0, dy = 0) => { const b = await box(locator); return { n, x: Math.round((b.x + b.width + dx) * DPR), y: Math.round((b.y + dy) * DPR) }; };
-  const tabs = page.getByTestId('tab-bar');
-  await save('live', await shot(), { badges: [
-    await badgeAt(page.getByTestId('departure-board'), 1, -14, 4),
-    await badgeAt(page.getByTestId('route-strip'), 2, -page.viewportSize().width + 28, 14),
-    await badgeAt(page.getByTestId('crew-chat').locator('h2, h3, .heading').first(), 3, 30, 12),
-    await badgeAt(page.getByTestId('tab-drinks'), 4, -40, 6),
-    await badgeAt(tabs.locator('a').first(), 5, -30, 6),
-  ] });
-  await page.getByTestId('tab-drinks').click(); await page.waitForTimeout(1500); await settle();
-  await save('tab', await shot(), { clip: px(await sheetBox(page.getByTestId('tab-sheet'))) });
+    // Live on the event morning.
+    await clockCall({ action: 'seek', at: EVENT_MORNING });
+    await clockCall({ action: 'pause' });
+    await open('/live', 7000); await settle();
+    const badgeAt = async (locator, n, dx = 0, dy = 0) => { const b = await box(locator); return { n, x: Math.round((b.x + b.width + dx) * DPR), y: Math.round((b.y + dy) * DPR) }; };
+    const tabs = page.getByTestId('tab-bar');
+    await save('live', await shot(), { badges: [
+      await badgeAt(page.getByTestId('departure-board'), 1, -14, 4),
+      await badgeAt(page.getByTestId('route-strip'), 2, -page.viewportSize().width + 28, 14),
+      await badgeAt(page.getByTestId('crew-chat'), 3, -30, 14),
+      await badgeAt(page.getByTestId('tab-drinks'), 4, -40, 6),
+      await badgeAt(tabs.locator('a').first(), 5, -30, 6),
+    ] });
+    await page.getByTestId('tab-drinks').click(); await page.waitForTimeout(1500); await settle();
+    await save('tab', await shot(), { clip: px(await sheetBox(page.getByTestId('tab-sheet'))) });
+  }, async () => {
+    try { await putClockBack(clockBefore, clockReadAt); }
+    catch (e) {
+      console.error(e);
+      console.error(`Staging's clock is not back as it was (${clockBefore.eventNow} at rate ${clockBefore.rate}). Sign in to staging as the Conductor and set Railroad Time by hand.`);
+      failed = true;
+    }
+  });
 } catch (e) {
   failed = true; console.error(e);
 } finally {
-  if (clockMoved) {
-    try { await restoreClock(); }
-    catch (e) {
-      console.error(e);
-      console.error("Staging's clock is not following real time. Sign in to staging as the Conductor, open Railroad Time and press Follow real time.");
-      failed = true;
-    }
-  }
   await browser.close();
 }
 process.exit(failed ? 1 : 0);
