@@ -66,37 +66,68 @@ items visibly marked, and wants role changes (and now renames) in one place: the
 5. **Closing Time is a sealed snapshot.** When the train home arrives, the server saves the night as
    a fixed record, and everyone plays that record: on the night and on every day after. Nothing in it
    changes afterwards: later renames, role changes, deleted photos or recomputed legs do not touch it.
-   - **Who builds it: the SvelteKit server**, from the database, with the same code the phones use
-     today (`buildReel`, `stopWindows`, spikes, mutes, rider filter). A phone can only ask for the
-     night to be sealed (`POST /api/closing/seal`, signed-in user, same auth check as
-     `/api/plan/commit`); it never sends slides. The server reads with `adminPb()`.
-   - **When:** the server seals only once Closing Time has passed on its own event clock (the
-     `ClockContext` `eventNow`, so a staging clock works), computing Closing Time the same way the
-     client's `liveDay.closedAt` does (run-home arrival from the stored legs, `crawlEnd`, with the
-     event-day anchor gate). One shared function decides it for both. Before then the endpoint
-     answers "not yet". Any phone that reaches Closing Time asks; if none does, the first request
-     afterwards (the menu item or Live on a later day) seals it, from the database as it is then.
-   - **What it holds:** a `closing_snapshots` record keyed by route, event date and simulation run
-     (unique; `run_id` empty outside simulation): the slides as JSON with every name, caption, message
-     body, count and Golden Spike resolved to text at seal time, plus **copies of every picture the
-     slides show** in a multi-file field: the crew's photos (the original image files) and each stop's
-     venue photo. Slides reference the snapshot's own files, never `media` or `places` records.
-     Video media is left out of photo slides (the reel cannot show them today either).
-   - **Once only:** the unique key makes a second seal (two phones at once, a retry) return the
-     existing record. A failure mid-build saves nothing; the next ask tries again.
-   - **Who can read it:** any signed-in person who is not put off (same as reading the night's
-     media); only the server writes. Its files follow the `media` collection's file protection.
-   - **Playing it:** `/live/closing` fetches the snapshot for the current route (sealing it on the
-     way if needed) and plays the stored slides and images. Loading, "not yet", error with Try again,
-     and ready are explicit states. The phone no longer builds the reel: `liveDay.closingReel()`,
-     `reelReady`, `checkClosing` and their qualifying-read bookkeeping go, along with whatever only
-     they used. Auto-open on the night keeps its rules (`shouldAutoOpen`, `eventfulReel`, the
-     per-phone "shown" marker) but reads "ready" and "eventful" from the snapshot.
+   - **Who builds it: the SvelteKit server**, from the database (`adminPb()`), with the same pure code
+     the phones use today (spikes, mutes, rider filter, `stopWindows`, `buildReel`'s ordering). A
+     phone never sends slides.
+   - **When — the server seals on its own, at Closing Time.** A server-side watcher (started once
+     in `hooks.server.ts`, ticking every ~30 s on the event clock, `ClockContext.eventNow`, so the
+     staging clock works) seals the current route's night as soon as sealing is permitted. Phones can
+     also ask (`POST /api/closing/seal`, signed-in user checked with
+     `requireUser(request, { fresh: true })` like `/api/plan/commit`), which only makes the same seal
+     happen sooner; the request carries no data. So the record captures the night at Closing Time,
+     not whenever someone next opens the app. Only if the server was down at Closing Time does the
+     seal happen later, from the database as it is then: accepted, and logged to `event_log`.
+   - **"Closing Time has passed", defined once** (shared by the watcher, the endpoint and the phone's
+     `liveDay.closedAt`):
+     - *Closing instant*: the run home's arrival from the stored legs (`closingLeg`, `crawlEnd`).
+       None when the route has no run home or its closing leg is impossible: such a night is never
+       sealed, and the menu shows Route Planner after the day (goal 1).
+     - *On the event day*: sealing is permitted under exactly today's `closedAt` rule
+       (`currentStop` with the event-day anchor gate, `source === 'after'`, including its
+       stale-legs/`closingFresh` protection).
+     - *After the event date*: permitted when the event clock is past the closing instant (this also
+       covers an arrival after Chicago midnight).
+   - **Consistent reads:** the build reads its inputs, builds, then re-reads a fingerprint (the
+     route's and its legs' `updated`, and row counts/ids of what it read); if anything moved, it
+     rebuilds, up to 3 times, then gives up for this tick. It runs under the clock's event-write
+     lease (`withEventWrite`) so a clock seek cannot land mid-seal; the key's run id and event date
+     come from the same `ClockContext` sample.
+   - **What it holds:** a `closing_snapshots` record, unique on (route, event date, `run_id`; empty
+     outside simulation, else `ClockContext.runId`):
+     - `slides`: JSON in a **persisted slide contract** defined for this (not the client's current
+       `Slide`): every name, caption, message body, count, drink label and Golden Spike name and
+       description resolved to text at seal time; images referenced by the snapshot's own file
+       names, never by `media` or `places` ids. `buildReel` loses its `$lib/pb` dependency (venue
+       photo references are passed in) so the server can run it; a converter turns its output into
+       the persisted form.
+     - `images`: a multi-file field with a copy of every picture the slides show, at the size the
+       reel shows them: the crew photos at PocketBase's `1200x0` thumb, venue photos at `400x300`.
+       Bounded by the reel itself (at most 2 crew photos and 1 venue photo per stop); per-file cap
+       5 MB, and a picture over it is left out.
+     - Video media stays out (as `buildReel` already does).
+   - **A picture that cannot be fetched** (deleted between the read and the download, a missing
+     file): a transient error (network, 5xx) fails the seal and the next tick retries; a permanent
+     one (404) drops that photo slide, or shows the stop without its venue photo, exactly as playback
+     does today, and the seal goes on. The saved record is always complete in itself.
+   - **Once only:** the unique key makes a second seal (watcher and phone at once, a retry) lose the
+     create, then fetch and return the winner. A failure mid-build saves nothing.
+   - **Who can read it:** any signed-in person who is not put off; only the server writes. The image
+     field is **protected**, so pictures are served only with a PocketBase file token
+     (`pb.files.getToken()`), thumbnails included; a copied URL does not work signed out.
+   - **Playing it:** `/live/closing` fetches the snapshot for the current route (asking for a seal
+     if there is none yet) and plays the stored slides and images. Loading, "not yet", error with
+     Try again, and ready are explicit states.
+   - **Auto-open on the night:** the layout's live-day poller, which today calls `checkClosing`,
+     instead fetches the snapshot once `liveDay.closedAt` is set, retrying on its 30 s tick until it
+     has one; a response for another route, date or run is discarded. Live's auto-open keeps its
+     rules (`shouldAutoOpen`, `eventfulReel`, the per-phone "shown" marker) but reads "ready" and
+     "eventful" from that snapshot; the marker is keyed by route, event date and run.
+   - The phone no longer builds the reel: `liveDay.closingReel()`, `reelReady`, `checkClosing`, the
+     qualifying-read bookkeeping and whatever only they used go.
    - **The days after:** the menu's Closing Time item opens the same page and the same record. No
      auto-open on later days; Live off the day still says See you, and the live day's today-only
      reads (feed, chat, Tab, Bulletins, Spike celebrations; `liveDay.here` null off the day) are not
      touched.
-   - "After the event date" is decided on the event clock, like everything else.
 
 ## Non-goals
 
@@ -134,14 +165,18 @@ items visibly marked, and wants role changes (and now renames) in one place: the
 
 ## Left to the builder
 
-- Where the shared "has Closing Time passed" function lives, and the snapshot's exact JSON shape.
-- Image sizes: originals or a capped size for the copies, as long as the reel looks as it does now.
+- Where the shared "has Closing Time passed" function lives; field names of the persisted slide
+  contract.
 - Icon for the edit button (existing `icons.ts` set, or add a pencil path).
 - Window title and label wording (in `labels.ts`).
-- Snapshot tests at least: the server refuses to seal before Closing Time and seals after; two seals
-  give one record; a photo deleted, a person renamed or put off after the seal leaves the replay
-  unchanged; a clock test that sets the clock to the day after a crawl and plays the reel from the
-  menu; the reel's error state with Try again when the snapshot cannot be read.
+- Snapshot tests at least: refused before Closing Time, sealed after (event day, and later day
+  including an arrival after midnight); the watcher seals with no phone asking; watcher and phone at
+  once give one record and both get it; a photo deleted, a person renamed or put off after the seal
+  leaves the replay unchanged; a last-stop correction with its recompute pending does not seal early;
+  a legs change mid-build triggers a rebuild; a 404 picture drops its slide, a 5xx retries; images
+  unreadable signed out and for a put-off person; auto-open on Live without visiting the reel page,
+  including a failed first fetch; a clock test that sets the clock to the day after a crawl and plays
+  the reel from the menu; the reel's error state with Try again.
 - Rename tests at least: Conductor renames someone (log row, taken name refused, role and name in
   one save); Conductor renames themselves on the Manifest, then opens and saves Your Ticket without
   undoing it.
