@@ -133,11 +133,22 @@ train the station leaves on, and `total` is solved for it:
 `total' = T + 2·Σwalk − 2·Σwalk'`. The station's walk budget is the first place's walk (inside the
 arrival `S`) plus `W(0)` plus `walkL`, which is **twice the sum of the group's `walk_min`** whatever
 the order: every place is walked to once and away from once. So a reorder keeps `T`, adding a place
-takes `2·walk` of the newcomer off `T`, and removing one gives `2·walk` back. That keeps the planner's **target** minute
+takes `2·walk` of the newcomer off `T`, and removing one gives `2·walk` back. **Exception:** the
+route's first station when there is no Board at station has no ride in, so its first place's walk is
+not inside `S`; there the budget is `2·Σwalk − walk(first place)`, and a reorder that changes the
+first place changes it. That keeps the planner's **target** minute
 `S + T + W(0) + walkL` exactly, and the planner's pick (nearest train, tie later; first train for
 the run home) is a function of the target, so the train stays. It needs only stored rows — no
 preview choices — so the add page and the remove path can compute it. Every earlier station keeps
 its train too, so `S` does not move.
+
+**When the train cannot be kept.** The planner only offers trains reachable after
+`earliest = S + walks`, so a longer walk can take the kept train out of reach, and `total'` can come
+out negative (a 10-minute stay plus a new place 6 minutes away). Then `total' = max(0, total')`, the
+edit still happens (the user asked for the place), the planner takes the next reachable train, and
+the editor flashes that this station's departure moved ("Not enough time to walk to Pizza Barn: the
+departure moved to 8:52."). The editor detects it by comparing each visit's out-leg departure before
+and after the edit, for visits the edit did not pick.
 
 Each edit builds `places` and `total` and calls it:
 
@@ -162,14 +173,19 @@ Each edit builds `places` and `total` and calls it:
 remove deletes one and rewrites another). A half-applied edit would move a train nobody picked,
 so:
 
-- **Draft:** each edit is **one PocketBase batch request** (transactional; PocketBase 0.40, the JS
+- **Intent, not rows.** The screen hands the action an edit *intent* (type minutes at a place, pick
+  a departure, add, remove, move); the action queues it and fits it against the **latest stored
+  rows** inside the queue, so two quick edits never fit against stale minutes and undo each other.
+- **Draft:** each edit — reorder included — is **one PocketBase batch request** (transactional; PocketBase 0.40, the JS
   SDK's `pb.createBatch()`): the changed `dwell_min` updates plus, for add/remove, the create or
   delete, all or nothing, under the same API rules as single writes. Batch is off by default: a
   migration enables it in the settings (`batch.enabled`, small `maxRequests`). `PlanActions` gains
   one method taking the whole edit (e.g. `applyStation(edit)`), replacing the per-row `setDwell`
   for these paths; the add page (`plan/[id]/add/+page.svelte`) and `recordActions.remove` use it.
-  A failed batch writes nothing; the edit shows the existing save-error state and the draft's
-  watch reloads. Edits are serialized as `groupWriter` does today, each computed from the latest
+  A rejected batch writes nothing. A failure whose outcome is unknown (the connection drops after
+  the commit) is treated the same way on screen: error shown, rows re-read, nothing retried
+  automatically. A draft add mints the new stop's id once (`newRecordId`), so a repeated add
+  collides with itself instead of adding the venue twice. Edits are serialized as `groupWriter` does today, each computed from the latest
   stored values. The builder verifies (hooks test) that the recompute hook sees only the committed
   state, never an intermediate one.
 - **Event-day editor:** edits are staged (staged `addStop` / `removeStop` / `setDwell` call the same
@@ -237,10 +253,10 @@ event-day editor. No flash for silent shrinking. New small component; the Tab's 
 ### Bulletin (`web/src/lib/live/diff.ts`)
 
 A Hold is reported once per **station visit** (consecutive group, not per station id: a route can
-visit a station twice) **whose departure was picked anew**, named for its last place, with the new
-departure. Since every other edit keeps the departure (above), "the visit's out-leg train differs
-between the saved legs and the preview" identifies a pick; downstream visits whose train only
-moved because of an earlier pick get no Hold of their own, as today. Typed minutes and added,
+visit a station twice) **whose departure the Conductor picked in this edit**, named for its last
+place, with the new departure. The staged plan records the picked visits (by their last stop's
+id); downstream visits whose train only moved because of an earlier pick get no Hold of their own,
+as today. Typed minutes and added,
 removed or reordered places add no Hold (added/removed places are already `extra` / `annul`).
 `DiffStop`/`PlanSnapshot` gain `station_id` and the snapshot keeps the saved legs (the editor's
 snapshot currently drops `station_id`, `edit/+page.svelte` ~line 87). Visits are matched
