@@ -66,7 +66,7 @@ Status as of 2026-11-15.
 
 Goal: the memories and the bragging rights. Nothing here is needed *on* Dec 26: drinks, Freight and the
 event log are already stored per route, so M5 can land after the crawl if time runs short. The Crew
-Board already ranks drinks for the day.
+Board already ranks drinks for the day. The menu's Drink scoreboard placeholder is gone.
 
 - [x] Prerequisite: the ride home. The planner closes every route with a run home to Aurora (or the
   chosen Board at station), and Live ends the crawl when that train arrives.
@@ -78,8 +78,10 @@ Board already ranks drinks for the day.
 - Awards (Golden Spikes): the seven computed ones are done (chat, Crew Board laurels, winner's card); admin-assigned ones remain.
 - [x] Closing Time's highlight reel: a story-style montage of the night (stops, most-Cheered photos and
   messages, spikes, drinks, finale) that opens by itself on each phone when the train home arrives.
+- [x] Replay: the night is sealed into a snapshot by the server and replays from the menu on every day after.
 
 **Nice to have**
+- Follow-up (own branch): make the rehearsal (SIM=1) stack sign in by email instead of name.
 - Event log replay: a timeline of the day with photos placed on it.
 - On-time stats: planned vs actual departure per leg.
 - Export the itinerary and stats as a shareable page for next year's planning.

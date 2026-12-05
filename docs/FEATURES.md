@@ -65,7 +65,7 @@ Goal: nobody misses a train, nobody is lost, and the plan can change without cha
 - **The night always ends.** When no train gets the crew home before midnight, the run home stays
   flagged in the planner (no Finish, and Save still names it), but the planner also records the night's
   last train home: the latest arrival before midnight at the Board at station from the last stop's
-  station that day, transfers downtown included. The crawl ends, and Closing Time starts, when that
+  station that day, transfers downtown included (stored as `legs.last_home_at` on the impossible closing leg). The crawl ends, and Closing Time starts, when that
   train gets in, but never before the crew reaches the last stop's station (if the last train was
   already home, or there was no train at all that day, the night ends there). A walk
   home that would end after midnight ends the night at the walk's arrival.
@@ -94,13 +94,17 @@ Goal: nobody misses a train, nobody is lost, and the plan can change without cha
 - **Bulletins** are drafted from the route diff for the Conductor to send, edit or skip at Save; the
   Conductor can also compose a message. The newest unacknowledged Bulletin is pinned across screens
   until that person taps "Got it". Plan edits and posted Bulletins go into the event log.
-- **Crew Board** shows shot / cocktail / beer / non-alcoholic / food counts and who acknowledged the latest
+- **Crew Board** is the same for every role (no role, rename or Mute controls; those live in the Manifest's edit window) and shows shot / cocktail / beer / non-alcoholic / food counts and who acknowledged the latest
   Bulletin. Ranking uses shot + cocktail + beer, then non-alcoholic drinks, then food. It does not track individual locations.
 - **Live** reads top to bottom: the route strip (punched stops, 🚂 where the crew is, tap any stop), the
   Departure Board, the current stop (tap for its sheet: hours, walking directions, call, photos), the
   Conductor's Bulletin button (the crew does not see it) and the crew chat, newest first under its chat
   box, which also sends photos and videos at any time. On the event day a tab bar (Live · The Route ·
-  Crew Board · Tab) replaces the back links; the menu stays in the header. Opening the app lands on
+  Crew Board · Tab) replaces the back links; the menu stays in the header. The menu lists Notifications,
+  one phase slot (Route Planner before the day, Live on the day, Closing Time once the train home
+  arrives and on every day after), Your ticket and Guide, then the Conductor's items in red (Shakedown
+  Run on simulation stacks, Manifest) and Log out. The Route, the Crew Board and Post a Bulletin are
+  reached from the tab bar and Live's 📣 button, not the menu. Opening the app lands on
   Live, but the logo still reaches Home. Off the event day Live, The Route and the Crew Board show the
   tab bar too; the planner does not. The Route is read-only
   for the crew: only the Conductor sees its edit button. Stop sheets and the photo viewer close with the back
@@ -112,14 +116,17 @@ Goal: nobody misses a train, nobody is lost, and the plan can change without cha
   Tab kind), Big Boy (most drinks, from 3), Caboose (fewest, at Closing Time), Triple Header, Full Consist, Whistle Stop
   (most messages, from 5) and Railfan (most photos, from 3). They post to Crew chat, the winner sees a card once, and the
   Crew Board shows a laurel and count by each name.
-- **Mute** is a flag the Conductor ticks in the Role window (Crew Board or Manifest), on Crew or Trainspotter. A muted
+- **Mute** is a flag the Conductor ticks in the Manifest's edit window (with the name, fixed email and role dropdown), on Crew or Trainspotter. A muted
   person can read along but cannot post, run a Tab, Cheer or edit routes, and the server refuses it; their phone shows
   a notice at once, without a reload. Their Golden Spikes pass to the next in line and don't come back, and Crew chat
   gets a mute line: `🔇 Joe was muted by the Conductor · 🏅 Pathfinder (🍺 Beer) passes to Ana`. Unmuting starts
   from zero: earlier rows stay uncounted. After Closing Time a mute forfeits nothing.
-- **Closing Time** starts when the train home arrives. Live then shows a card that plays the night's highlight
-  reel. The reel opens by itself once on each phone, as soon as the whole night's feed has loaded and only if the
-  night had any drinks, photos or messages. It never opens over an open sheet, photo, Tab or Bulletin, over a Golden
+- **Closing Time** starts when the night ends. The SvelteKit server seals the night once into `closing_snapshots`
+  (a watcher every 30 s, plus `POST /api/closing/seal` for the current route only), with copies of the pictures
+  (protected files). The snapshot never changes afterwards, so later Cheers, mutes or edits do not alter it. Live
+  then shows a card that plays the night's highlight reel, and the header menu's Closing Time item replays it on
+  every day after. The reel opens by itself once on each phone on the night, as soon as the snapshot has loaded
+  and only if the night had any drinks, photos or messages. It never opens over an open sheet, photo, Tab or Bulletin, over a Golden
   Spike card (it waits for the Caboose card to play out), or over unsent work: a chat draft or a focused text field,
   an open camera or photo picker, an upload, or Tab photos still sending or waiting for Retry. It plays full screen
   like a story: the route's title, then each stop with its most-Cheered photos (up to two), its most-Cheered message,

@@ -121,7 +121,8 @@ users see. Bars and restaurants keep their plain names.
 | Staging | **Staging** | Plain | Header badge on the staging stack (live clock the Conductor can set to any date and time); production never shows it |
 | Metra credit | **Schedule from Metra’s public feed. Not affiliated with Metra. Timetable published …** | Plain | Footer on every page; Metra's license. The date shows only when signed in, and only Metra's real publish date |
 | Current route | **Current route** | Plain | The favorite the Conductor selected ("Make current"); Live, The Route and photos follow it |
-| Wrap-up phase | **Closing Time** | Bar | The highlight reel that plays when the train home arrives |
+| Wrap-up phase | **Closing Time** | Bar | The night's highlight reel, sealed once by the server when the night ends and never changed after: it opens by itself on the night, and from the header menu on every day after |
+| Header menu | **Notifications, phase slot, Your ticket, Guide, Log out** | Plain | The phase slot is one item: Route Planner before the day, Live on the day, Closing Time once the train home arrives and on every day after. The Conductor also sees, in red, Shakedown Run (simulation stacks) and Manifest |
 | Admin | **Conductor** | Rail | |
 | Users | **Crew** | Rail | |
 | Trainspotter role | **Trainspotter** | Rail | Signed up, not riding: plans routes, Cheers, Highball and chat; no Tab, no Golden Spikes, not in Closing Time. The 🍻 Tab button shows disabled |

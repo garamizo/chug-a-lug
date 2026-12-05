@@ -100,6 +100,8 @@ dev (the PocketBase hook calls the SvelteKit server with that secret and URL aft
   image and the PocketBase restart together (`just up` plus `docker compose restart pocketbase`): old web
   against the new server makes every Tab tap fail, and new web against the old server saves photos
   without counting drinks. Each drink now adds a compressed photo (about 0.3-1 MB), so backups grow.
+- After deploying the end-of-night change, recompute the current route (so an impossible closing leg gets
+  `last_home_at`). The server's Closing Time sealing watcher runs every 30 s; set `CLOSING_WATCHER=0` to disable it.
 - Closing Time's reel reads Cheers by the event clock: the migration `1759400000_reaction_time.js` adds
   `reactions.at`, and the web filters the Live feed on it. **Order matters**: the new web against a PocketBase
   without the migration gets a 400 on that filter, and because the feed reads drinks, Freight, chat and Cheers
