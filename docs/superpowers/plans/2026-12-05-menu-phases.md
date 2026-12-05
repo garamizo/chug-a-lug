@@ -44,8 +44,10 @@ Playwright.
    put-off people are refused). → Task 6 hooks test on the list/view rule.
 4. **The Conductor renames someone to a name differing only in case/spacing:** saved normalised, no
    `name_changed` row, no 409 against themselves. → Task 2 test.
-5. **The last stop is at the home station (walk-only run home):** the closing leg is a walk, never
-   impossible; Closing Time is its arrival, `last_home_at` stays empty. → Task 4 test.
+5. **Walk-only run home (last stop beside the home station):** normally a walk, Closing Time is its
+   arrival; a walk landing at/after midnight is made `impossible` (`after_midnight`) by the planner,
+   and then `last_home_at` is that walk's arrival (past midnight), so the night closes the next
+   Chicago day. → Task 4 test.
 
 ---
 
@@ -172,7 +174,8 @@ Playwright.
   optional; down removes it)
 - Modify: `web/src/lib/metra/plan.ts` (run-home branch ~l.290-309; `ComputedLeg` gains
   `lastHomeMin?: number`), `web/src/lib/metra/compute.ts` (map to `lastHomeAt`),
-  `web/src/lib/server/plan.ts` (`PlannedLeg.lastHomeAt?: string`, persist `last_home_at` at l.56),
+  `web/src/lib/server/plan.ts` (`PlannedLeg.lastHomeAt?: string`),
+  `web/src/lib/server/recompute.ts` (the only leg writer, l.55-59: persist `last_home_at`),
   `web/src/lib/types.ts` (`Leg.last_home_at?: string`), `web/src/lib/live/current.ts`
   (`crawlEnd`, `currentStop` l.133), `web/src/lib/live/day.svelte.ts` (`closedAt` l.118-124),
   `docs/FEATURES.md` (end-of-night rule)
@@ -182,10 +185,13 @@ Playwright.
 
 **Interfaces:**
 - Produces: `lastTrainHome(s: Schedule, from: string, to: string, date: string): number | null` in
-  `plan.ts` — the latest `arriveMin < MINUTES_PER_DAY` over
-  `journeysByBoard(s, from, to, 0, MINUTES_PER_DAY, date)`; null when none.
-  Impossible closing legs carry `lastHomeMin = lastTrainHome(...) ?? atStation` (no service: the
-  crew's arrival at the station, spec goal 6). Never set on train/walk legs.
+  `plan.ts` — the latest arrival `< MINUTES_PER_DAY` over **every** journey from `from` to `to` that
+  day: direct trips (`nextTrips(..., Infinity)`) and the same downtown walk/transfer combinations
+  `planLeg` considers, enumerated without `journeysByBoard`'s dominance filter (it drops a slower
+  local overtaken by an express). Null when none.
+  Impossible closing legs carry `lastHomeMin`: walk-only home → the walk's arrival (may be ≥ 1440);
+  otherwise `lastTrainHome(...) ?? atStation` (no service: the crew's arrival at the station, spec
+  goal 6). Never set on possible legs.
   `crawlEnd` returns `{ at: new Date(closing.last_home_at) }` for an impossible closing leg with
   `last_home_at`; `{ at: null, reason: 'no_run_home' }` only when it is missing (old rows).
   `routeFinish` unchanged.
@@ -195,7 +201,10 @@ Playwright.
     home-bound departure → closing leg `impossible` with `lastHomeMin` = that last train's arrival
     (assert the exact minute from the fixture); `after_midnight` case → `lastHomeMin` is the latest
     arrival before 1440, not the post-midnight one; a date with no service → `lastHomeMin === atStation`;
-    walk-only home → `kind 'walk'`, no `lastHomeMin`.
+    a slower local arriving 23:00 overtaken by an express arriving 22:30 → 23:00 (fixture schedule
+    built in the test); a transfer journey arriving later than any direct one wins; walk-only home
+    before midnight → `kind 'walk'`, no `lastHomeMin`; walk-only home past midnight →
+    `impossible`, `lastHomeMin` = walk arrival (≥ 1440).
   - `current.test.ts`: impossible closing leg with `last_home_at` → `crawlEnd().at` equals it;
     `currentStop` at `now >= last_home_at` → `source 'after'`, before → `'clock'`; with an override at
     the last stop and a fresh closing leg → `'after'` after `last_home_at`; stale (not `closingFresh`)
@@ -203,7 +212,8 @@ Playwright.
   - `liveDay.test.ts`: event day, impossible closing leg with `last_home_at` in the past → `closedAt`
     equals it.
   - `migrations.test.ts`: `legs` has optional `last_home_at`.
-  - persistence: `computeLegs` output written by commit/recompute carries `last_home_at`.
+  - persistence (`recompute.test.ts`): after `recomputeItinerary`, the stored closing leg record has
+    `last_home_at`; a commit through `/api/plan/commit` does too (`planCommit.test.ts`).
 - [ ] **Step 2:** run those files → FAIL.
 - [ ] **Step 3: Implement** per Interfaces. In `day.svelte.ts` `closedAt`: replace the
   `closing.kind === 'impossible'` early return with `crawlEnd(...).at` (null only for `no_run_home`).
@@ -216,6 +226,8 @@ Playwright.
 - Create: `web/src/lib/live/closingTime.ts`, `web/src/lib/live/sealed.ts`,
   `web/tests/unit/closingTime.test.ts`, `web/tests/unit/sealed.test.ts`
 - Modify: `web/src/lib/live/reel.ts` (drop `stopPhoto` import; `stop` slide loses `photo`),
+  `web/src/lib/components/ClosingReel.svelte` (until Task 8: look the venue photo up with
+  `stopPhoto(liveDay.stops.find((x) => x.id === s.stopId))` so `npm run check` stays green),
   `web/src/lib/live/day.svelte.ts` (`closedAt` calls `closingPassed`), `web/tests/unit/reel.test.ts`
   if it asserts `photo`
 
@@ -270,12 +282,16 @@ Playwright.
   null (superuser only).
 - `seal.ts`:
   `sealNight(pb: PocketBase, itineraryId: string, context: ClockContext): Promise<{ status: 'not_yet' } | { status: 'sealed'; snapshot: ClosingSnapshot } | { status: 'no_route' }>`.
-  Steps: read itinerary, stops (`expand: 'place'`), legs, `findAnchor`; `closingPassed(... now: new Date(context.eventNow))`
+  Runs inside the itinerary's recompute queue (export `withItineraryQueue(id, fn)` from
+  `recompute.ts` and use it for both recompute and seal), so it never reads legs mid-rewrite.
+  Steps: read itinerary, stops (`expand: 'place'`), legs, `findAnchor`; stops present but no closing
+  leg ⇒ `not_yet` (legs being written); `closingPassed(... now: new Date(context.eventNow))`
   → null ⇒ `not_yet`; existing record for the key ⇒ return it; else read the night once
   (`dayBounds(event_date)`; drinks/media/messages `expand: 'user'`; reactions; users with
   `ROSTER_FIELDS`), compute rider filter, mute cut-offs, `spikes(...)`, `stopWindows`, `buildReel`,
   `planImages`; download each want through `pb.files.getURL(record, file, { thumb, token })`
-  (404 ⇒ null, other non-2xx/network ⇒ throw); `sealSlides`; create the record as one multipart
+  (404, or a body over 5 MB — check `Content-Length`, then count bytes while reading and stop at the
+  cap — ⇒ null; other non-2xx/network ⇒ throw); `sealSlides`; create the record as one multipart
   `FormData` under `simulationClock.withEventWrite(context.enabled ? context.revision : undefined, …)`.
   A unique-key conflict ⇒ fetch and return the winner. `sealed_late = true` when
   `eventNow - closed_at > 5 min`, plus an `event_log` row `kind 'closing_sealed'`.
@@ -288,8 +304,10 @@ Playwright.
   record with slides and image files; second call → same id, one row; two concurrent calls → one row,
   both return it; after seal, delete a media row, rename and put off a user → re-read snapshot
   unchanged; a media file missing on disk (delete the file, keep the row) → that photo slide absent,
-  seal succeeds; snapshot list/view and `images` file URL without token → refused for anonymous,
-  put-off; Trainspotter and muted user can read; missed-last-train route seals at `last_home_at`.
+  seal succeeds; a picture over 5 MB → omitted, seal succeeds; a transient download failure → no
+  record, the next call seals; a seal started while a recompute is between deleting and recreating
+  legs waits for it (pause recompute with a test hook) and uses the new legs; snapshot list/view and
+  `images` file URL without a token → refused for anonymous and put-off; Trainspotter and muted user can read; missed-last-train route seals at `last_home_at`.
 - [ ] **Step 2:** run → FAIL.
 - [ ] **Step 3: Implement** migration, `seal.ts`, endpoint.
 - [ ] **Step 4:** `bash scripts/test-hooks.sh && npm run check` → PASS.
@@ -299,18 +317,22 @@ Playwright.
 
 **Files:**
 - Create: `web/src/lib/server/closing/watcher.ts`, `web/tests/unit/closingWatcher.test.ts`
-- Modify: `web/src/hooks.server.ts`
+- Modify: `web/src/hooks.server.ts`, `web/tests/browser-config.ts`
 
 **Interfaces:**
 - Produces: `startClosingWatcher(deps: { tick: () => Promise<void>; everyMs?: number }): () => void`
   (default 30 000 ms; never overlaps ticks; logs and swallows errors). The production `tick`:
   `simulationClock.readContext()`, resolve the current route like `pb_hooks/current.js`
   (`crawl_settings.current_itinerary`, else newest locked), `sealNight(await adminPb(), id, context)`.
-  Started once from `hooks.server.ts` unless `process.env.CLOSING_WATCHER === '0'` (test servers that
-  must not seal on their own set it).
+  Started once from `hooks.server.ts` unless `process.env.CLOSING_WATCHER === '0'`.
+- Harness: `web/tests/browser-config.ts` web server `env` gets `CLOSING_WATCHER: '0'` for the e2e
+  and clock suites (browser `page.clock` cannot steer the server's clock) and leaves it on for the
+  sim suite, which moves the server clock.
 
-- [ ] **Step 1: Unit tests** with fake timers: ticks every 30 s; a slow tick is not overlapped; a
-  throwing tick is logged and the next one runs; the stop function stops it.
+- [ ] **Step 1: Tests.** Unit, fake timers: ticks every 30 s; a slow tick is not overlapped; a
+  throwing tick is logged and the next one runs; the stop function stops it. Integration in
+  `web/tests/sim/closing.spec.ts`: move the server clock past Closing Time with no phone open on Live
+  → within 45 s a `closing_snapshots` row exists (read as superuser).
 - [ ] **Step 2:** FAIL → **Step 3:** implement → **Step 4:** `npm test` PASS.
 - [ ] **Step 5: Commit** `feat(closing): the server seals at Closing Time on its own`.
 
@@ -335,7 +357,9 @@ Playwright.
   Called by the poller when `closedAt` is set and `snapshot` is null (each 30 s tick until ready),
   and by `/live/closing` on mount and Try again (event day or after it).
   `closingScope` becomes `{ itinerary, date: event_date, runId }`.
-- Images: `pb.files.getURL(snapshot, name, { token })` with `token = await pb.files.getToken()`.
+- Images: `pb.files.getURL(snapshot, name, { token })`, asking `pb.files.getToken()` afresh for
+  each image as it is preloaded (tokens live ~2 min); an image that fails to load is retried once
+  with a new token before it counts as broken.
 
 - [ ] **Step 1: Tests first.**
   - `liveDay.test.ts`: `fetchSnapshot` sets `ready` with the record; `not_yet` reply → `not_yet`;
@@ -350,11 +374,14 @@ Playwright.
   - `clock.spec.ts`: set the staging clock to the day after a crawl → menu Closing Time plays the
     reel; rewind to before Closing Time in the same run → reel page says not yet, menu shows Live.
   - `layoutSweep.spec.ts`: one line for the reel on a later day.
+  - `closing.spec.ts`: on the day after, Live never auto-opens the reel even with a snapshot.
+  - unit (`ClosingReel` image helper or `closing.test.ts`): an image failing once is retried with a
+    fresh token; paused past token expiry, the next image still loads.
 - [ ] **Step 2:** run → FAIL.
 - [ ] **Step 3: Implement.** `ClosingReel` takes slides/images from `liveDay.snapshot` (`SealedSlide`,
   `image` names → token URLs), renders `wait` states from `snapshotState`; keep everything else
-  (player, leave logic, ✕). Live's auto-open reads `ready: liveDay.snapshotState === 'ready'` and
-  `eventful: eventfulReel(liveDay.snapshot?.slides ?? [])`. The reel page shows "not yet" whenever
+  (player, leave logic, ✕). Live's auto-open reads `ready: liveDay.isEventDay && liveDay.closedAt !== null && liveDay.snapshotState === 'ready'`
+  and `eventful: eventfulReel(liveDay.snapshot?.slides ?? [])`: never on a later day. The reel page shows "not yet" whenever
   `closingPassed` is null for the current clock, even if a snapshot exists (Review Focus 1).
 - [ ] **Step 4:** `npm test && npm run check && npm run test:e2e && npm run test:sim && npm run test:clock` → PASS.
 - [ ] **Step 5: Commit** `feat(closing): phones play the sealed night, on the night and after`.

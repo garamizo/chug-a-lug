@@ -111,7 +111,8 @@ items visibly marked, and wants role changes (and now renames) in one place: the
      create, then fetch and return the winner. A failure mid-build saves nothing.
    - **Who can read it:** any signed-in person who is not put off; only the server writes. The image
      field is **protected**, so pictures are served only with a PocketBase file token
-     (`pb.files.getToken()`), thumbnails included; a copied URL does not work signed out.
+     (`pb.files.getToken()`), thumbnails included. A URL carries a short-lived token (about 2 min),
+     so a shared link stops working soon after; without a token, nothing loads.
    - **Playing it:** `/live/closing` fetches the snapshot for the current route (asking for a seal
      if there is none yet) and plays the stored slides and images. Loading, "not yet", error with
      Try again, and ready are explicit states.
