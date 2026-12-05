@@ -92,8 +92,9 @@ items visibly marked, and wants role changes (and now renames) in one place: the
    - **What it holds:** a `closing_snapshots` record, unique on (route, event date, `run_id`; empty
      outside simulation, else `ClockContext.runId`):
      - `slides`: JSON in a **persisted slide contract** defined for this (not the client's current
-       `Slide`): every name, caption, message body, count, drink label and Golden Spike name and
-       description resolved to text at seal time; images referenced by the snapshot's own file
+       `Slide`): every value read from the database (names, captions, message bodies, stop names and
+       stations, counts, times, Golden Spike winners) frozen as text at seal time; the app's own
+       fixed wording (Golden Spike and drink names, slide headings) stays in `labels.ts`; images referenced by the snapshot's own file
        names, never by `media` or `places` ids. `buildReel` loses its `$lib/pb` dependency (venue
        photo references are passed in) so the server can run it; a converter turns its output into
        the persisted form.
@@ -138,10 +139,11 @@ items visibly marked, and wants role changes (and now renames) in one place: the
      closing leg as a new optional field (proposed `last_home_at`, ISO, migration on `legs`), written
      only by `computeLegs`' output so preview, commit and recompute agree. The leg stays
      `impossible`: the planner and its Save gate still say the crew has no way home.
-   - `crawlEnd` (and so `closedAt`, `currentStop`'s `after`, the server's seal rule and
-     `routeFinish` in `lib/routeStats.ts`) uses `last_home_at` as the end when the closing leg is
+   - `crawlEnd` (and so `closedAt`, `currentStop`'s `after` and the server's seal rule) uses
+     `last_home_at` as the end when the closing leg is
      impossible. Builder: audit every reader of `closingLeg`/`crawlEnd`/`no_run_home` and keep
-     "impossible" meaning "no ride home" everywhere it is shown to people.
+     "impossible" meaning "no ride home" everywhere it is shown to people (the planner's Finish
+     stat, `routeFinish`, stays unknown).
    - No train at all that day from that station (no service): the end is the crew's arrival at the
      last stop's station (the leg's existing `arrive_at`), so the night still closes. *(My call.)*
    - Legacy routes without a closing leg keep `crawlEnd`'s existing fallback (last stop's departure,
