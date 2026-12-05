@@ -47,6 +47,11 @@ test('signed-out pages', async ({ page }) => {
     { name: 'reset, dead link', open: (p) => p.goto('/reset-password'), ready: (p) => p.getByTestId('reset-dead') },
     { name: 'join, no link', open: (p) => p.goto('/join'), ready: (p) => p.getByTestId('join-no-link') },
     { name: 'guide', open: (p) => p.goto('/docs'), ready: (p) => p.getByTestId('guide-summary-join') },
+    { name: 'guide, join step 2', open: async (p) => { await p.goto('/docs'); await p.getByTestId('guide-summary-join').click(); await p.getByTestId('walk-next').click(); }, ready: (p) => p.getByTestId('walk-balloon') },
+    { name: 'guide, live step 5', open: async (p) => {
+        await p.goto('/docs'); await p.getByTestId('guide-summary-live').click();
+        for (let i = 0; i < 4; i++) await p.getByTestId('guide-section-live').getByTestId('walk-next').click();
+      }, ready: (p) => p.getByTestId('guide-section-live').getByTestId('walk-balloon') },
     { name: 'join, checking', open: async (p) => { await p.route('**/api/crawl/join/link', () => {}); await p.goto('/join#' + 'c'.repeat(32)); }, ready: (p) => p.getByTestId('join-checking') },
     { name: 'join, dead link', open: async (p) => { await p.unroute('**/api/crawl/join/link'); await p.goto('/join#' + 'd'.repeat(32)); }, ready: (p) => p.getByTestId('join-dead') },
     { name: 'join, form', open: async (p) => { await p.goto('/login'); await p.goto(await inviteLink()); }, ready: (p) => p.getByTestId('send-code') },

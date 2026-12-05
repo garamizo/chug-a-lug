@@ -1,5 +1,6 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { guide, guideUi } from '../../src/lib/guide';
+import { parseRich } from '../../src/lib/guideText';
 import { inviteLink, login, openHome } from './helpers';
 
 const ADMIN = process.env.ADMIN_PASSWORD ?? 'admin-test-password';
@@ -50,6 +51,179 @@ test('a link to no section opens nothing and breaks nothing', async ({ page }) =
   }
   expect(errors).toEqual([]);
 });
+// One step at a time: the walkthrough inside an open section.
+const plain = (t: string) => parseRich(t).map((p) => p.text).join('');
+const stepsOf = (id: string) => guide.find((s) => s.id === id)!.steps!;
+async function openSection(page: Page, id: string): Promise<Locator> {
+  await page.getByTestId(`guide-summary-${id}`).click();
+  const sec = page.getByTestId(`guide-section-${id}`);
+  await expect(sec).toHaveAttribute('open', '');
+  return sec;
+}
+/** From step 1 of a freshly opened Live, to step `n`. */
+async function goToStep(sec: Locator, n: number) {
+  for (let i = 1; i < n; i++) await sec.getByTestId('walk-next').click();
+  await expect(sec.getByTestId('walk-count')).toHaveText(guideUi.stepOf(n, stepsOf('live').length));
+}
+/** Lets queued toggle events and two frames of layout run. */
+const settle = (page: Page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 0)))));
+async function swipe(page: Page, target: Locator, dx: number) {
+  const b = (await target.boundingBox())!;
+  const x = b.x + b.width / 2, y = b.y + Math.min(b.height / 2, 120);
+  await page.mouse.move(x, y); await page.mouse.down();
+  await page.mouse.move(x + dx / 2, y, { steps: 4 }); await page.mouse.move(x + dx, y, { steps: 4 });
+  await page.mouse.up();
+}
+const overlaps = (a: { x: number; y: number; width: number; height: number }, b: typeof a) =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+test('Get on board plays one step at a time and Done closes it', async ({ page }) => {
+  await page.goto('/docs');
+  const join = await openSection(page, 'join');
+  const steps = stepsOf('join');
+  await expect(join.getByTestId('walk-count')).toHaveText(guideUi.stepOf(1, 7));
+  await expect(join.getByTestId('walk-card')).toContainText(plain(steps[0].text));
+  await expect(join.getByTestId('walk-back')).toBeDisabled();
+  await join.getByTestId('walk-next').click();
+  await expect(join.getByTestId('walk-count')).toHaveText(guideUi.stepOf(2, 7));
+  await expect(join.getByTestId('walk-balloon')).toContainText(plain(steps[1].text));
+  await expect(join.getByTestId('walk-ring')).toBeVisible();
+  await expect(join.getByTestId('walk-image')).toHaveAttribute('src', '/docs/join.webp');
+  await join.getByTestId('walk-back').click();
+  await expect(join.getByTestId('walk-count')).toHaveText(guideUi.stepOf(1, 7));
+  for (let i = 0; i < 6; i++) await join.getByTestId('walk-next').click();
+  await expect(join.getByTestId('walk-next')).toHaveText(guideUi.done);
+  await join.getByTestId('walk-next').click();
+  await expect(join).not.toHaveAttribute('open', /.*/);
+  await expect(page.getByTestId('guide-summary-join')).toBeFocused();
+});
+test('a section opened again starts at step 1', async ({ page }) => {
+  await page.goto('/docs');
+  let live = await openSection(page, 'live');
+  await live.getByTestId('walk-next').click();
+  await page.getByTestId('guide-summary-live').click(); // close
+  live = await openSection(page, 'live');
+  await expect(live.getByTestId('walk-count')).toHaveText(guideUi.stepOf(1, 5));
+});
+test('the walkthrough works with the keyboard alone', async ({ page }) => {
+  await page.goto('/docs');
+  await page.getByTestId('guide-summary-join').focus();
+  await page.keyboard.press('Enter');
+  const join = page.getByTestId('guide-section-join');
+  await expect(join).toHaveAttribute('open', '');
+  await page.keyboard.press('Tab');
+  await expect(join.getByTestId('walk-next')).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(join.getByTestId('walk-count')).toHaveText(guideUi.stepOf(2, 7));
+  await page.keyboard.press('ArrowLeft');
+  for (let i = 0; i < 7; i++) await page.keyboard.press('Enter');
+  await expect(join).not.toHaveAttribute('open', /.*/);
+  await expect(page.getByTestId('guide-summary-join')).toBeFocused();
+});
+test('printing opens every section as text, then puts the reader back', async ({ page }) => {
+  await page.goto('/docs');
+  const live = await openSection(page, 'live');
+  await live.getByTestId('walk-next').click(); await live.getByTestId('walk-next').click();
+  await page.emulateMedia({ media: 'print' });
+  await page.evaluate(() => dispatchEvent(new Event('beforeprint')));
+  await settle(page);
+  for (const s of guide) await expect(page.getByTestId(`guide-section-${s.id}`)).toHaveAttribute('open', '');
+  for (const s of guide.filter((x) => x.steps)) {
+    const list = page.getByTestId(`guide-section-${s.id}`).getByTestId('walk-print');
+    await expect(list).toBeVisible();
+    for (const step of s.steps!) await expect(list).toContainText(plain(step.text));
+  }
+  await expect(page.getByTestId('walk-image').filter({ visible: true })).toHaveCount(0);
+  await expect(page.getByTestId('walk-next').filter({ visible: true })).toHaveCount(0);
+  await page.evaluate(() => dispatchEvent(new Event('afterprint')));
+  await page.emulateMedia({ media: 'screen' });
+  await settle(page);
+  for (const s of guide) {
+    if (s.id === 'live') await expect(page.getByTestId(`guide-section-${s.id}`)).toHaveAttribute('open', '');
+    else await expect(page.getByTestId(`guide-section-${s.id}`)).not.toHaveAttribute('open', /.*/);
+  }
+  await expect(live.getByTestId('walk-count')).toHaveText(guideUi.stepOf(3, 5));
+  await expect(live.getByTestId('walk-print')).toBeHidden();
+});
+test('swiping the picture moves one step, never past either end', async ({ page }) => {
+  await page.goto('/docs');
+  const live = await openSection(page, 'live');
+  const frame = live.getByTestId('walk-frame');
+  await swipe(page, frame, 80);
+  await expect(live.getByTestId('walk-count')).toHaveText(guideUi.stepOf(1, 5));
+  await swipe(page, frame, -80);
+  await expect(live.getByTestId('walk-count')).toHaveText(guideUi.stepOf(2, 5));
+  for (let i = 0; i < 3; i++) await live.getByTestId('walk-next').click();
+  await expect(live.getByTestId('walk-count')).toHaveText(guideUi.stepOf(5, 5));
+  await swipe(page, frame, -80);
+  await expect(live.getByTestId('walk-count')).toHaveText(guideUi.stepOf(5, 5));
+  await expect(live).toHaveAttribute('open', '');
+});
+for (const size of [{ width: 375, height: 548 }, { width: 390, height: 844 }]) {
+  test(`picture, balloon and Next fit a ${size.width}×${size.height} phone`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await page.goto('/docs');
+    const live = await openSection(page, 'live');
+    for (const step of [1, 5]) {
+      if (step === 5) for (let i = 0; i < 4; i++) await live.getByTestId('walk-next').click();
+      await expect(live.getByTestId('walk-count')).toHaveText(guideUi.stepOf(step, 5));
+      await settle(page); // no scrolling by hand: opening puts the header at the top
+      await expect(live.getByTestId('walk-count')).toHaveCSS('white-space', 'nowrap');
+      for (const id of ['walk-ring', 'walk-balloon', 'walk-next']) await expect(live.getByTestId(id), `step ${step} ${id}`).toBeInViewport({ ratio: 1 });
+      expect((await live.getByTestId('walk-image').boundingBox())!.width).toBeGreaterThanOrEqual(300);
+    }
+  });
+}
+test('on a short landscape phone Next is reachable and clear of the balloon', async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.goto('/docs');
+  const live = await openSection(page, 'live');
+  for (let step = 1; step <= 5; step++) {
+    await live.getByTestId('walk-next').scrollIntoViewIfNeeded();
+    await settle(page);
+    await expect(live.getByTestId('walk-next')).toBeInViewport();
+    expect(overlaps((await live.getByTestId('walk-next').boundingBox())!, (await live.getByTestId('walk-balloon').boundingBox())!), `step ${step}`).toBe(false);
+    if (step < 5) await live.getByTestId('walk-next').click();
+  }
+});
+test('the balloon does not move when the picture is slow or missing', async ({ page }) => {
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  await page.route('**/docs/live.webp', async (route) => { await held; await route.continue(); });
+  await page.goto('/docs');
+  let live = await openSection(page, 'live');
+  await goToStep(live, 3);
+  await settle(page);
+  const waiting = (await live.getByTestId('walk-balloon').boundingBox())!;
+  release();
+  await live.getByTestId('walk-image').evaluate((img: HTMLImageElement) => img.decode());
+  await settle(page);
+  const loaded = (await live.getByTestId('walk-balloon').boundingBox())!;
+  await page.unrouteAll();
+  await page.route('**/docs/live.webp', (route) => route.abort());
+  await page.reload();
+  live = await openSection(page, 'live');
+  await goToStep(live, 3);
+  await settle(page);
+  const missing = (await live.getByTestId('walk-balloon').boundingBox())!;
+  for (const b of [loaded, missing]) for (const k of ['x', 'y', 'width', 'height'] as const) expect(Math.abs(b[k] - waiting[k])).toBeLessThanOrEqual(1);
+});
+test('turning the phone keeps the balloon on the picture or right under it', async ({ page }) => {
+  await page.goto('/docs');
+  const live = await openSection(page, 'live');
+  await goToStep(live, 5);
+  for (const size of [{ width: 844, height: 390 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(size);
+    await settle(page);
+    const f = (await live.getByTestId('walk-frame').boundingBox())!;
+    const b = (await live.getByTestId('walk-balloon').boundingBox())!;
+    expect(b.x).toBeGreaterThanOrEqual(f.x - 1);
+    expect(b.x + b.width).toBeLessThanOrEqual(f.x + f.width + 1);
+    expect(b.y).toBeGreaterThanOrEqual(f.y - 1);
+    expect(b.y).toBeLessThanOrEqual(f.y + f.height + 24); // inside, or a caption just under it
+  }
+});
+
 test('the guide served before any script says noindex', async ({ request }) => {
   expect(await (await request.get('/docs')).text()).toContain('<meta name="robots" content="noindex, nofollow"');
 });
