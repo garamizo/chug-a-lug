@@ -1,6 +1,6 @@
 # Station stay: one block of time per station, no check-ins
 
-Branch `feat/station-stay`. Status: design, revised after review, awaiting approval.
+Branch `feat/station-stay`. Status: design, approved 2026-12-05.
 
 ## Why
 
@@ -142,13 +142,16 @@ Each edit builds `places` and `total` and calls it:
 |---|---|---|
 | Type a time at inner place `p` | `total'` (walks unchanged, so the selected total) | stored, `p` replaced |
 | Pick a departure | the picked choice's total (the only edit that moves the train) | stored |
-| Add a place to an existing station group | `total'` with the new walks | stored; the newcomer gets **half of the last place's minutes, rounded down** (if the newcomer lands last, the place that was last keeps the other half as its typed time) |
+| Add a place to an existing station group | `total'` with the new walks | stored; **the newcomer has 0 minutes** (user ruling). If it lands last, the place that was last keeps its minutes as its typed time and the newcomer takes the remainder |
 | Remove a place from a group | `total'` with the new walks | stored, minus the removed place |
 | Reorder within a group | `total'` with the new walks | each place keeps its minutes; whichever place ends up last takes the remainder |
 
-- Adding a place at a station **not** already in the route makes a new group with today's default
-  (60 min): a new station unavoidably adds time. Removing a station's only place removes the station
-  and its time. Neither is a "keep the total" case.
+- **Every new place starts at 0 minutes** (user ruling), also at a station not yet in the route:
+  that new station still adds its walks and train ride, and its departure dropdown sets its stay.
+  The add page (`plan/[id]/add/+page.svelte`, today 60) and staged `addStop` (today `?? 60`) write
+  0 explicitly; `planning.pb.js`'s default for an omitted `dwell_min` is left alone. Removing a
+  station's only place removes the station and its time: not a "keep the departure" case.
+- A newcomer starts at 0, so it is never reported as `zeroed`.
 - The dropdown only offers choices whose total keeps every write in range
   (`total ≤ Σ inner + 600`).
 
