@@ -9,7 +9,8 @@ The Conductor is about to invite ~10 family members, not all of them comfortable
 screenshots), but a PDF is awkward on a phone and goes stale once sent. The guide moves into the
 app as a phone-first page at **`/docs`** that anyone can open, before or after signing up, from a
 link in a chat, from the sign-in pages, or from the app's menu. It stays current with the app
-because it ships with it, it opens with no signal once visited, and search engines may list it.
+because it ships with it, and it opens with no signal once visited. Search engines are told to stay
+away.
 
 ## Goals
 
@@ -20,8 +21,8 @@ because it ships with it, it opens with no signal once visited, and search engin
   (`/docs#join`, `/docs#live`, …) so the Conductor can send a link straight to one answer.
 - Readable **without signing in**, like `/login`.
 - Opens **offline** on a phone that has opened the app before (the existing service-worker cache).
-- **Indexable:** the page's text is in its HTML at load (pre-built at deploy), with a real title and
-  description, so search engines and chat-app link previews see the guide, not an empty shell.
+- **Hidden from search engines:** the app's base page carries `<meta name="robots"
+  content="noindex, nofollow">`, site-wide (see Decision 1).
 - Real screenshots of the app at phone width, next to the steps they illustrate.
 - **Printable:** the browser's Print → Save as PDF produces a clean handout from the same page,
   replacing the hand-built PDF as the thing to send.
@@ -32,6 +33,8 @@ because it ships with it, it opens with no signal once visited, and search engin
 - No editing the guide from inside the app; it changes through the repo like any other page.
 - No translations.
 - No new account, analytics or tracking.
+- No search-engine listing and no guide-specific chat link previews: a shared link previews with the
+  app's generic title and description.
 
 ## Anti-goals (failure even if it technically works)
 
@@ -51,19 +54,13 @@ because it ships with it, it opens with no signal once visited, and search engin
 - The app is SvelteKit with `ssr = false` and `prerender = false` at the root
   (`web/src/routes/+layout.ts`) and a PWA whose worker answers navigations with the `/` shell
   (`web/vite.config.ts`). Pages outside `(app)` (`/login`, `/join`, `/reset-password`) are public;
-  `(app)/+layout.svelte` redirects signed-out visitors to `/login`.
+  `(app)/+layout.svelte` redirects signed-out visitors to `/login`. Every page's HTML is the same
+  shell (`web/src/app.html`), so a per-page `noindex` would only exist after JavaScript runs; the
+  shell is where a reliable `noindex` goes.
 - Workbox precaches `client/**/*.{js,css,ico,png,svg,webp,woff,woff2}`: screenshots must be one of
-  those types (WebP) to be available offline; `.jpg` is not precached. **Prerendered pages are
-  precached too:** `@vite-pwa/sveltekit` adds `prerendered/**/*.{html,json}` and maps
-  `prerendered/docs.html` to the URL `docs`, and Workbox's precache route runs before the navigation
-  fallback, so a visitor with the worker gets `/docs`'s own prerendered HTML, not the `/` shell.
-  adapter-node also serves prerendered files before anything else.
-- **Prerendering `/docs` works** (spike, 2026-12-05: `prerender = true` + `ssr = true` on a `docs`
-  page built cleanly; `build/prerendered/docs.html` held the page text plus the root layout's header
-  and Metra footer; the worker's manifest listed `docs`). The prerendered HTML imports
-  **`/_app/env.js`** (dynamic public env, served by adapter-node at runtime) before the client
-  starts, and nothing caches that file today, so **offline hydration of `/docs` would fail** without
-  a fix.
+  those types (WebP) to be available offline; `.jpg` is not precached. With the worker installed,
+  `/docs` is answered by the precached `/` shell and renders client-side, like `/route` (one path
+  segment, so unaffected by the deep-link bug fixed on `fix/sw-deep-link`).
 - Repo convention: user-visible strings live only in `web/src/lib/labels.ts`. Ten pages of prose do
   not belong there (see Decisions).
 - The header's ☰ menu only renders when signed in (`+layout.svelte`), so a signed-out visitor reaches
@@ -85,7 +82,11 @@ because it ships with it, it opens with no signal once visited, and search engin
 
 ## Decisions (made with the Conductor, 2026-12-05)
 
-1. **Address `/docs`**, public, indexable by search engines ("there's no important data shared").
+1. **Address `/docs`**, public ("there's no important data shared"), **hidden from search
+   engines**. The Conductor first allowed indexing, then asked to hide it "unless it's too much
+   effort". It is one line, applied site-wide in `app.html` because nothing on chugalug.app is meant
+   for search (my call); it also drops the prerendering that indexing needed, and with it the
+   `env.js` offline and dev-mode SSR risks the reviews raised.
 2. **No date anywhere** (see Anti-goals).
 3. **Step 4 is "Add the app to your phone"** plus the remove-any-time line. It also says the app keeps
    working with spotty signal once opened, and that on iPhone the icon keeps its own copy, so open it
@@ -106,12 +107,9 @@ because it ships with it, it opens with no signal once visited, and search engin
 
 - Route `web/src/routes/docs/+page.svelte`, outside `(app)`, so no sign-in redirect. Uses the root
   layout (header with logo; the ☰ only when signed in).
-- `web/src/routes/docs/+page.ts` sets `prerender = true` and `ssr = true` so the build writes
-  `/docs` as HTML with the guide's text (shown feasible by the spike). `/_app/env.js` must be
-  available offline (for example a runtime-cache rule or an extra precache entry for it); the
-  builder picks the mechanism, and the offline test below proves it. Its `<svelte:head>` sets the title
-  ("How Chug-a-Lug works" or similar) and a description, plus Open Graph title, description and
-  image for chat previews.
+- No prerendering: `/docs` renders client-side like every other page. Its `<svelte:head>` sets the
+  tab title ("How Chug-a-Lug works" or similar).
+- `web/src/app.html` gains `<meta name="robots" content="noindex, nofollow">`.
 - Layout, top to bottom: title and one-line intro; **contents list** (links to `#join`, `#sign-in`,
   `#password`, `#phone`, `#home`, `#plan`, `#live`, `#tab`, `#help`); the sections. Each section has
   a heading with an `id`, short numbered steps in large text (≥ 17 px body on a phone), button names
@@ -185,21 +183,20 @@ because it ships with it, it opens with no signal once visited, and search engin
 - **Unit:** the guide content has no month or weekday name and none of the spoiler words
   (Closing Time, Golden Spike, award, laurel, highlight reel); every section id in the contents
   exists; every image path exists under `web/static/docs/`.
-- **Production build:** `build/` contains a prerendered `docs` HTML file that includes the first
-  section's heading text (guards "indexable").
+- **No indexing:** the HTML served for `/docs` (before any JavaScript) contains the `noindex`
+  robots meta.
 - **Layout sweep:** one line for `/docs` (signed out) in `layoutSweep.spec.ts`.
 - **Offline (required):** in the production-SW suite (`tests/sim/`, run by
   `npm run test:sim:offline`), open `/docs` online once, then in a **fresh page** with the network
-  off load `/docs`: the response comes from the worker, the client starts (hydration, e.g. a
-  contents link scrolls), and the screenshots load.
+  off load `/docs`: the response comes from the worker, the guide renders (e.g. a contents link
+  scrolls), and the screenshots load.
 
 ## Risks and open items for the builder
 
-- The e2e suite runs on `vite dev`, which will server-render the root layout for `/docs` on each
-  request (`ssr = true`); the build spike passed, but dev-mode SSR of the root layout is unproven.
 - Screenshots are of today's UI; the script is the refresh path. Images add roughly 1–2 MB to the
   precache; keep each under ~150 KB.
-- `robots.txt` (none today): the builder may add one that allows `/docs`; not required.
+- `robots.txt` (none today): not needed. A `Disallow` would stop crawlers from reading the
+  `noindex` meta, so leave it out.
 
 ## Left to the builder
 
@@ -213,6 +210,9 @@ print rules.
 - Q2, real names in screenshots: replace "Gui" with "Bob" (Decision 5).
 
 ## Review log
+
+- 2026-12-05, after both reviews: the Conductor switched to hiding the site from search engines;
+  prerendering, the `env.js` offline fix and the prerender test were removed with it.
 
 - Builder check (2026-12-05): prerender fallback (settled by the spike), Q1, Q2, crew account
   (settled: "Test", shown as "Sam").
