@@ -1,0 +1,190 @@
+// Screenshots for the family guide (/docs), from staging. Run from web/: `node scripts/guide-shots.mjs`.
+// Spec: docs/superpowers/specs/2026-12-05-family-guide-design.md, "Screenshots".
+//
+// Writes nothing to staging except its clock (moved to the event day for Live, always returned to real
+// time). Never creates or revokes a join link: the join page's link check is answered in the browser.
+// Real people's names and posts never reach a shot: records are renamed or emptied in the browser.
+import { chromium } from 'playwright';
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const WEB = 'https://staging.chugalug.app';
+const PB = 'http://127.0.0.1:8190';
+const OUT = fileURLToPath(new URL('../static/docs/', import.meta.url));
+const EVENT_MORNING = '2026-12-26T16:40:00Z'; // 10:40 Chicago, the crew at its first stop
+
+for (const url of [WEB, PB]) {
+  const u = new URL(url);
+  if (['8090', '3000'].includes(u.port) || (u.hostname.endsWith('chugalug.app') && !u.hostname.startsWith('staging.'))) {
+    console.error(`Refusing to run against production: ${url}`); process.exit(2);
+  }
+}
+
+const env = Object.fromEntries(readFileSync(new URL('../../.env', import.meta.url), 'utf8').split('\n')
+  .map((l) => /^([A-Z_][A-Z0-9_]*)=(.*)$/.exec(l.trim())).filter(Boolean).map((m) => [m[1], m[2].replace(/^["']|["']$/g, '')]));
+
+const json = async (res) => { const t = await res.text(); if (!res.ok) throw new Error(`${res.status} ${t}`); return t ? JSON.parse(t) : {}; };
+const su = (await json(await fetch(`${PB}/api/collections/_superusers/auth-with-password`, { method: 'POST',
+  headers: { 'content-type': 'application/json' }, body: JSON.stringify({ identity: env.PB_ADMIN_EMAIL, password: env.STAGING_PB_ADMIN_PASSWORD }) }))).token;
+const one = async (collection, filter) => {
+  const q = new URLSearchParams({ filter, perPage: '1' });
+  const row = (await json(await fetch(`${PB}/api/collections/${collection}/records?${q}`, { headers: { Authorization: su } }))).items[0];
+  if (!row) throw new Error(`No ${collection} matching ${filter} on staging`);
+  return row;
+};
+const session = async (id) => json(await fetch(`${PB}/api/collections/users/impersonate/${id}`, { method: 'POST',
+  headers: { Authorization: su, 'content-type': 'application/json' }, body: JSON.stringify({ duration: 3600 }) }));
+
+const crewUser = await one('users', 'name="Test"');
+const conductorUser = await one('users', 'is_admin=true');
+const draft = await one('itineraries', 'title="Test" && status="draft"');
+const crew = await session(crewUser.id);
+const conductor = await session(conductorUser.id);
+
+// Exact-value renames (Decision 5) and the collections whose rows are real people's posts.
+const RENAME = { title: { 'Test': 'Naperville Noodles & Tacos', 'Example Route': 'Downtown Classic' }, name: { 'Test': 'Sam', 'Gui': 'Bob' } };
+const EMPTY = ['chat_messages', 'media', 'drink_entries', 'reactions', 'broadcasts', 'broadcast_acks', 'comments'];
+function rename(value) {
+  if (Array.isArray(value)) return value.map(rename);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) =>
+      [k, typeof v === 'string' && RENAME[k]?.[v] ? RENAME[k][v] : rename(v)]));
+  }
+  return value;
+}
+
+// Hidden in every shot: the Staging badge, dates and day counts, the route chip with the date, anything
+// that names the surprises, and people's posts.
+const HIDE = `
+  [data-testid=rehearsal-badge], .ticket .row, [data-testid^=station-label] small,
+  [data-testid=freight-strip], [data-testid=freight-empty], [data-testid=pinned-bulletin],
+  [class*=spike], [class*=laurel], [data-testid*=spike], [data-testid*=laurel] { visibility: hidden !important; }`;
+// Weekday and month names left in text (venue hours, "no trains Sat") are blanked before each shot.
+const scrub = () => {
+  const re = /\b(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|Mon|Tue|Wed|Thu|Fri|Sat|Sun),?:?\s*|\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.? \d{1,2}\b/g;
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) if (re.test(n.nodeValue)) { re.lastIndex = 0; n.nodeValue = n.nodeValue.replace(re, ''); }
+  for (const el of document.querySelectorAll('.chip')) if (/\b(Dec|Jan|Nov)\b|\d{1,2}$/.test(el.textContent ?? '')) el.style.visibility = 'hidden';
+};
+
+async function clockCall(body) {
+  const read = async () => json(await fetch(`${WEB}/api/sim/clock`, { headers: { Authorization: conductor.token } }));
+  for (let attempt = 1; ; attempt++) {
+    const { revision } = await read();
+    const res = await fetch(`${WEB}/api/sim/clock`, { method: 'POST', headers: { Authorization: conductor.token, 'content-type': 'application/json' },
+      body: JSON.stringify({ ...body, expectedRevision: revision }) });
+    if (res.ok) return res.json();
+    if (res.status !== 409 || attempt >= 5) throw new Error(`clock ${body.action}: ${res.status} ${await res.text()}`);
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+}
+async function restoreClock() {
+  await clockCall({ action: 'follow' });
+  const now = await json(await fetch(`${WEB}/api/sim/clock`, { headers: { Authorization: conductor.token } }));
+  if (now.rate !== 1 || Math.abs(Date.parse(now.eventNow) - Date.now()) > 60_000) throw new Error(`clock not following: ${JSON.stringify(now)}`);
+  console.log('clock: following real time', now.eventNow);
+}
+
+const browser = await chromium.launch();
+const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
+  locale: 'en-US', timezoneId: 'America/Chicago', colorScheme: 'dark', serviceWorkers: 'block' });
+await ctx.addInitScript((css) => addEventListener('DOMContentLoaded', () => {
+  const s = document.createElement('style'); s.textContent = css; document.head.append(s);
+}), HIDE);
+await ctx.route(/\/api\/collections\/([a-z_]+)\/records/, async (route) => {
+  const collection = /\/api\/collections\/([a-z_]+)\/records/.exec(route.request().url())[1];
+  if (route.request().method() !== 'GET') return route.continue();
+  const res = await route.fetch();
+  if (!res.ok()) return route.fulfill({ response: res });
+  const body = await res.json();
+  if (EMPTY.includes(collection)) return route.fulfill({ response: res, json: Array.isArray(body.items) ? { ...body, items: [], totalItems: 0 } : body });
+  return route.fulfill({ response: res, json: rename(body) });
+});
+await ctx.route('**/api/crawl/join/link', (route) => route.fulfill({ json: {} }));
+
+const page = await ctx.newPage();
+const signIn = async (s) => { await ctx.clearCookies(); await ctx.addCookies([{ name: 'pb_auth', value: encodeURIComponent(JSON.stringify(s)), url: WEB }]); };
+const open = async (path, ms = 5000) => { await page.goto(`${WEB}${path}`); await page.waitForTimeout(ms); };
+const settle = async () => { await page.waitForTimeout(1200); await page.evaluate(scrub); };
+
+// A blank page turns PNG + crop + badges into WebP on a canvas: no image library needed.
+const canvasPage = await (await browser.newContext()).newPage();
+async function save(name, png, { clip, badges = [] } = {}) {
+  const b64 = await canvasPage.evaluate(async ({ data, clip, badges }) => {
+    const img = new Image(); img.src = `data:image/png;base64,${data}`; await img.decode();
+    const c = clip ?? { x: 0, y: 0, width: img.width, height: img.height };
+    const cv = document.createElement('canvas'); cv.width = c.width; cv.height = c.height;
+    const g = cv.getContext('2d'); g.drawImage(img, c.x, c.y, c.width, c.height, 0, 0, c.width, c.height);
+    for (const b of badges) {
+      g.beginPath(); g.arc(b.x - c.x, b.y - c.y, 30, 0, Math.PI * 2); g.fillStyle = '#e0245e'; g.fill();
+      g.lineWidth = 5; g.strokeStyle = '#fff'; g.stroke();
+      g.fillStyle = '#fff'; g.font = 'bold 34px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(b.n), b.x - c.x, b.y - c.y + 2);
+    }
+    return cv.toDataURL('image/webp', 0.82).split(',')[1];
+  }, { data: png.toString('base64'), clip, badges });
+  const buf = Buffer.from(b64, 'base64'); writeFileSync(`${OUT}${name}.webp`, buf);
+  console.log(`wrote web/static/docs/${name}.webp (${Math.round(buf.length / 1024)} KB)`);
+}
+const DPR = 2;
+const box = async (locator) => { const b = await locator.boundingBox(); if (!b) throw new Error(`not visible: ${locator}`); return b; };
+const px = (b, pad = 0) => ({ x: Math.max(0, Math.round((b.x - pad) * DPR)), y: Math.max(0, Math.round((b.y - pad) * DPR)),
+  width: Math.round((b.width + pad * 2) * DPR), height: Math.round((b.height + pad * 2) * DPR) });
+const shot = async () => page.screenshot();
+// A sheet's close button sits above its top edge: keep 40 px above it.
+const sheetBox = async (locator) => { const b = await box(locator); return { x: 0, y: b.y - 40, width: 390, height: b.height + 40 }; };
+
+mkdirSync(OUT, { recursive: true });
+let clockMoved = false, failed = false;
+try {
+  // Signed out: join, sign in, forgot password.
+  await open(`/join#${'a'.repeat(32)}`);
+  await settle(); await save('join', await shot(), { clip: px(await box(page.getByTestId('auth-card')), 12) });
+  await open('/login'); await settle(); await save('sign-in', await shot(), { clip: px(await box(page.getByTestId('auth-card')), 12) });
+  await page.getByText('Forgot password?').click(); await page.waitForTimeout(1500); await settle();
+  await save('forgot', await shot(), { clip: px(await box(page.getByTestId('auth-card')), 12) });
+
+  // Signed in as crew, off the event day.
+  await signIn(crew);
+  await open('/'); await settle();
+  const ticket = await box(page.locator('.ticket').first());
+  const liveRow = await box(page.getByText('Departure Board, Tab and crew chat'));
+  await save('home', await shot(), { clip: px({ x: 0, y: ticket.y - 10, width: 390, height: liveRow.y + liveRow.height + 24 - (ticket.y - 10) }) });
+  await open('/plan'); await settle(); await save('planner', await shot());
+  await open(`/plan/${draft.id}/edit`); await settle(); await save('editor', await shot());
+  const card = page.locator('article.stop:has([data-testid^="dwell-"])').first();
+  await card.scrollIntoViewIfNeeded(); await settle();
+  await save('departure', await shot(), { clip: px(await box(card), 8) });
+  await page.getByRole('button', { name: 'Add a stop at Naperville' }).click(); await page.waitForTimeout(5000); await settle();
+  await save('add-stop', await shot());
+  await page.locator('main button, main [role=button]').filter({ hasText: /★/ }).first().click(); await page.waitForTimeout(4000); await settle();
+  await save('venue', await shot(), { clip: px(await sheetBox(page.getByTestId('venue-sheet'))) });
+
+  // Live on the event morning.
+  await clockCall({ action: 'seek', at: EVENT_MORNING }); clockMoved = true;
+  await clockCall({ action: 'pause' });
+  await open('/live', 7000); await settle();
+  const badgeAt = async (locator, n, dx = 0, dy = 0) => { const b = await box(locator); return { n, x: Math.round((b.x + b.width + dx) * DPR), y: Math.round((b.y + dy) * DPR) }; };
+  const tabs = page.getByTestId('tab-bar');
+  await save('live', await shot(), { badges: [
+    await badgeAt(page.getByTestId('departure-board'), 1, -14, 4),
+    await badgeAt(page.getByTestId('route-strip'), 2, -page.viewportSize().width + 28, 14),
+    await badgeAt(page.getByTestId('crew-chat').locator('h2, h3, .heading').first(), 3, 30, 12),
+    await badgeAt(page.getByTestId('tab-drinks'), 4, -40, 6),
+    await badgeAt(tabs.locator('a').first(), 5, -30, 6),
+  ] });
+  await page.getByTestId('tab-drinks').click(); await page.waitForTimeout(1500); await settle();
+  await save('tab', await shot(), { clip: px(await sheetBox(page.getByTestId('tab-sheet'))) });
+} catch (e) {
+  failed = true; console.error(e);
+} finally {
+  if (clockMoved) {
+    try { await restoreClock(); }
+    catch (e) {
+      console.error(e);
+      console.error("Staging's clock is not following real time. Sign in to staging as the Conductor, open Railroad Time and press Follow real time.");
+      failed = true;
+    }
+  }
+  await browser.close();
+}
+process.exit(failed ? 1 : 0);
