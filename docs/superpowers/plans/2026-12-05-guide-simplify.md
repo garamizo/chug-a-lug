@@ -12,7 +12,7 @@
 
 **Tech Stack:** SvelteKit 2 / Svelte 5 (runes), Vitest, Playwright, the existing Workbox precache.
 
-**Spec:** `docs/superpowers/specs/2026-12-05-guide-simplify-design.md`. Handoff: `docs/work/guide-simplify.md`.
+**Spec:** `docs/superpowers/specs/2026-12-05-guide-simplify-design.md`. Where the spec says a `printing` flag suspends the step reset, the plan uses a click-only reset instead (Codex plan review: queued toggle events outlive any flag). Same behaviour, without the race. Handoff: `docs/work/guide-simplify.md`.
 
 ## Global Constraints
 
@@ -37,14 +37,15 @@
 - **Gate.**
   - `cd web && npm test && npm run check && npm run test:e2e && npm run test:clock`.
   - Then from the root: `bash scripts/test-hooks.sh`, `python3 -m unittest discover -s scripts -p 'test_*.py'` and `bash scripts/check-compose.sh`.
-  - Also `npm run test:sim -- guide`.
+  - Also `npm run test:sim:offline`. It builds the production shell and runs `tests/sim/{offline,update,guide}.spec.ts`. `npm run test:sim` alone skips the guide test (`tests/browser-config.ts:45`). `offline.spec.ts:3` already fails on `main`.
+- **Every task ends green.** Run the web gate before each task's commit: `cd web && npm test && npm run check && npm run test:e2e && npm run test:clock`. Add `npm run test:sim:offline` for Tasks 3–4. Tasks 1–4 do not touch the hooks, the Python scripts or the compose files, so those three checks run once, in Task 5.
 
 ## Review Focus
 
 1. **The image loads slowly or fails.**
    - The layout must not jump, and the balloon must not move.
    - The wrapper takes its `aspect-ratio` from the JSON, so the frame never depends on the image loading.
-   - Test (Task 4): block the `.webp`, and the balloon box must match the box with the image loaded.
+   - Test (Task 4): measure the balloon while the `.webp` request is held, release the request, await `img.decode()` and measure again. Repeat with the request aborted. All three boxes must match.
 2. **Rotation or resize while a section is open.**
    - The balloon is placed again. It stays inside the frame, or turns into the caption under it.
    - Test (Task 4): change the viewport 390×844 → 844×390 → 390×844.
@@ -93,7 +94,7 @@
   | No room either side | frame 300×200, target `y:60,height:80` | `mode` `'caption'`, `top` 212 |
   | Left edge | target `x:0,width:20` | `left` 8, `arrowX` 12 |
   | Right edge | target at the right edge | `left + 240 ≤ 292` |
-  | Taller balloon | balloon height 120 where 80 fitted below | `mode` `'above'` |
+  | Taller balloon | target `{x:20,y:300,width:100,height:40}`; with balloon height 80 → `'below'`, with 120 → `'above'` | `'below'`, then `'above'` |
 
   | `panOffset` input | Expected |
   |---|---|
@@ -102,7 +103,7 @@
   | image height 400, frame 500 | 0 |
 - [ ] **Step 2: Run** `cd web && npx vitest run tests/unit/guideBalloon.test.ts`. Expected: FAIL (module not found).
 - [ ] **Step 3: Implement** both functions. They are pure: no DOM access.
-- [ ] **Step 4: Run** the same command. Expected: PASS.
+- [ ] **Step 4: Run** the same command, then the web gate. Expected: PASS.
 - [ ] **Step 5: Commit**
   - Files: `web/src/lib/guideBalloon.ts`, `web/tests/unit/guideBalloon.test.ts`
   - Message: `feat(guide): balloon placement and pan helpers`
@@ -166,7 +167,7 @@
     | `tab` | buttons | the `drink-*` buttons (union) |
 
   - Read each target's rectangle before the click that changes the screen.
-- [ ] **Step 4: Run** `npx vitest run tests/unit/guideShots.test.ts` and `npm run check`. Expected: PASS and 0 errors.
+- [ ] **Step 4: Run** `npx vitest run tests/unit/guideShots.test.ts`, then the web gate. Expected: PASS and 0 errors. The old screenshots are still in place, so the guide's tests still pass.
 - [ ] **Step 5: Re-shoot** with `cd web && node scripts/guide-shots.mjs`. The user approved this.
   - **Expected output:**
     - 11 `wrote …webp` lines;
@@ -234,7 +235,7 @@
   - Each section is a `<details name="guide" id={s.id}>`.
   - Its `<summary>` holds the title, the tag chip and a chevron.
   - Below the summary: `guide-steps-<id>`, the Trouble? line, the bullets and the lists.
-  - A `toggle` listener closes the other sections when one opens. This is the fallback for phones that ignore `name`.
+  - A `toggle` listener is the fallback for phones that ignore `name`. It reads the element's **current** `open` property, not `event.newState`: if the element is open now, it closes every other section. It never touches step state. Toggle events are queued, so one can arrive after the DOM has moved on; reading the live state keeps a late event harmless.
   - On mount and on `hashchange`, open the section matching the hash, if there is one, and scroll to it.
   - Drop the `.contents`, `.num` and `.back` styles and markup. Keep the print colours.
 - [ ] **Step 5: Update the other tests.**
@@ -243,7 +244,7 @@
     1. Keep the existing setup: install the worker from `/login`, go offline, open `/docs` in a fresh page.
     2. Open `live` through its summary.
     3. In the page, `fetch` every `/docs/<shot>.webp` named in `guideTargets.json`. Each must be `ok`, and `createImageBitmap(await r.blob())` must succeed.
-- [ ] **Step 6: Run** `npx vitest run tests/unit/guide.test.ts`, `npm run check`, `npx playwright test tests/e2e/guide.spec.ts tests/e2e/layoutSweep.spec.ts` and `npm run test:sim -- guide`. Expected: PASS and 0 errors.
+- [ ] **Step 6: Run** the web gate and `npm run test:sim:offline`. Expected: PASS and 0 errors, apart from `offline.spec.ts:3`, which already fails on `main`.
 - [ ] **Step 7: Commit**
   - Files: `web/src/lib/guide.ts`, `web/src/routes/docs/+page.svelte`, the four test files, `CLAUDE.md`
   - Message: `feat(guide): shorter, tagged guide in collapsed sections`
@@ -278,7 +279,7 @@
   - **Print:**
     1. Open `live` and press Next twice.
     2. Switch to print (`emulateMedia({ media: 'print' })`) and dispatch `beforeprint`. All 7 sections are open, and every `walk-print` is visible with its section's step texts. No `walk-image` and no `walk-next` is visible.
-    3. Dispatch `afterprint` and switch back to `screen`. Only `live` is open, and `walk-count` reads "3 of 5".
+    3. Dispatch `afterprint` and switch back to `screen`. Wait two animation frames and a `setTimeout(0)`, so queued toggle events have run. Only `live` is open, and `walk-count` reads "3 of 5".
   - **Swipe:**
     - Dragging 80px leftward over `walk-frame` moves to the next step.
     - The same drag on the last step changes nothing, and the section stays open.
@@ -289,9 +290,11 @@
     - `walk-image` is at least 300px wide.
     - At 844×390, `walk-next` is reachable after scrolling, and its box does not overlap `walk-balloon`.
   - **Slow image:**
-    1. Route `**/docs/live.webp` to never answer. Open `live`, go to step 3, and record the `walk-balloon` box.
-    2. Unroute and reload, open `live` and go to step 3 again.
-    3. The balloon box is the same, within 1px.
+    1. Route `**/docs/live.webp` to a handler that holds the request until the test releases it.
+    2. Open `live`, go to step 3, wait for two animation frames, and record the `walk-balloon` box.
+    3. Release the request (`route.continue()`) and `await walk-image.evaluate(img => img.decode())`. Record the box again.
+    4. Reload with the route set to `route.abort()`, open `live`, go to step 3, and record a third box.
+    5. All three boxes match within 1px. The image is created only when its section opens, so a held request never blocks the page's `load`.
   - **Resize:**
     1. Open `live` and go to step 5.
     2. Switch the viewport to 844×390, then back to 390×844.
@@ -321,14 +324,14 @@
   - **Print:** `walk-print` is the `<ol>` of every step, rendered through `parseRich`. It shows only in `@media print`; the frame, card and controls are hidden there.
 - [ ] **Step 4: Update the page.**
   - Show `GuideWalkthrough` for every section that has steps.
-  - Hold the state: `steps: Record<id, number>`, `printing` and `remembered`.
-  - Extend Task 3's `toggle` handler: when a section opens and `printing` is false, set `steps[id] = 0`.
+  - Hold the state: `steps: Record<id, number>` and `remembered` (the section open before printing).
+  - **Step 1 on open comes from the reader's own click, not from `toggle`.** A `click` handler on each `<summary>` (Enter and Space on a summary also fire `click`) sets `steps[id] = 0` when its section is closed at that moment. Opening a section from code (print, hash) fires no click, so it never resets. Svelte cannot tell a reader's toggle from one made by code, and the browser queues toggle events: a late one after print could otherwise reset Live from step 3 to step 1.
   - `ondone` closes the section and focuses its summary.
   - `beforeprint` and `afterprint` follow the spec's Print section:
-    - **Before printing:** remember the open section and every step; set `printing` (the toggle handler does nothing while it is set); remove `name` from every section; open all.
-    - **After printing:** close all; restore the names; reopen the remembered section; clear `printing`.
+    - **Before printing:** remember the open section; remove `name` from every section; open all. The steps stay untouched in `steps`.
+    - **After printing:** close all; restore the names; reopen the remembered section. Late toggle events from printing find only that section open, so the Task 3 handler closes nothing it shouldn't.
 - [ ] **Step 5: Layout sweep.** Add two lines: `guide, join step 2` (open join, press Next) and `guide, live step 5`.
-- [ ] **Step 6: Run** `npx playwright test tests/e2e/guide.spec.ts tests/e2e/layoutSweep.spec.ts`, `npm run test:sim -- guide` and `npm run check`. Expected: PASS and 0 errors.
+- [ ] **Step 6: Run** the web gate and `npm run test:sim:offline`. Expected: PASS and 0 errors, apart from `offline.spec.ts:3`.
 - [ ] **Step 7: Check the printout by eye.**
   1. Write a scratch Playwright script against the e2e server: open `/docs` and dispatch `beforeprint`.
   2. Save `page.pdf({ path: '<scratchpad>/guide.pdf' })`.
