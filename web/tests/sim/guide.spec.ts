@@ -1,5 +1,8 @@
 import { expect, test } from '@playwright/test';
-import targets from '../../src/lib/guideTargets.json';
+import { readFileSync } from 'node:fs';
+
+// Read, not imported: Playwright's Node loader wants an import attribute for JSON.
+const targets = JSON.parse(readFileSync(new URL('../../src/lib/guideTargets.json', import.meta.url), 'utf8'));
 
 // The family guide is precached: a phone that has opened the app once reads it with no signal.
 test('a phone that opened the app reads the guide with no signal', async ({ page, context }) => {
