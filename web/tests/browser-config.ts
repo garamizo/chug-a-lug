@@ -69,7 +69,8 @@ export function browserConfig(mode: 'ordinary' | 'sim' | 'clock' = 'ordinary', p
       {
         command: sim ? `node scripts/sim-test-web.mjs${production ? ' --production' : ''}` : `npm run dev -- --host 127.0.0.1 --port ${web} --strictPort`,
         url: `${WEB}/login`,
-        env: { PUBLIC_PB_URL: PB, HOST: '127.0.0.1', PORT: String(web), ORIGIN: WEB },
+        // The browser's page.clock cannot steer the server's clock, so only the sim suite keeps the watcher.
+        env: { PUBLIC_PB_URL: PB, HOST: '127.0.0.1', PORT: String(web), ORIGIN: WEB, ...(sim ? {} : { CLOSING_WATCHER: '0' }) },
         reuseExistingServer: false, timeout: 60_000,
         gracefulShutdown: { signal: 'SIGTERM', timeout: 5000 }
       }

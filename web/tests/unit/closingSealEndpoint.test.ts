@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const state = vi.hoisted(() => ({ role: 'crew', calls: [] as unknown[][], fresh: [] as unknown[] }));
+const state = vi.hoisted(() => ({ current: 'abcdefghijklmno' as string | null, role: 'crew', calls: [] as unknown[][], fresh: [] as unknown[] }));
 vi.mock('$lib/server/pb', () => ({
   requireUser: vi.fn(async (_request: Request, opts: unknown) => { state.fresh.push(opts); return { id: 'u1', role: state.role, is_admin: false }; }),
   adminPb: vi.fn(async () => ({ admin: true }))
 }));
+vi.mock('$lib/server/currentRoute', () => ({ currentRouteId: vi.fn(async () => state.current) }));
 vi.mock('$lib/server/sim/clock', () => ({
   simulationClock: { readContext: vi.fn(async () => ({ enabled: false, eventNow: '2026-06-17T12:00:00.000Z', serverWallNow: '2026-06-17T12:00:00.000Z' })) }
 }));
@@ -19,7 +20,7 @@ const call = async (body: unknown) => {
   } catch (err) { return err as { status: number }; }
 };
 
-beforeEach(() => { state.role = 'crew'; state.calls = []; state.fresh = []; });
+beforeEach(() => { state.current = 'abcdefghijklmno'; state.role = 'crew'; state.calls = []; state.fresh = []; });
 
 describe('POST /api/closing/seal', () => {
   it('seals for a signed-in rider, checking the session afresh', async () => {
@@ -39,6 +40,13 @@ describe('POST /api/closing/seal', () => {
     state.role = 'crew';
     expect((await call({})).status).toBe(400);
     expect((await call({ itinerary: '../x' })).status).toBe(400);
+    expect(state.calls).toEqual([]);
+  });
+  it('refuses a route that is not the current one', async () => {
+    state.current = 'zzzzzzzzzzzzzzz';
+    expect((await call({ itinerary: 'abcdefghijklmno' })).status).toBe(409);
+    state.current = null;
+    expect((await call({ itinerary: 'abcdefghijklmno' })).status).toBe(409);
     expect(state.calls).toEqual([]);
   });
 });

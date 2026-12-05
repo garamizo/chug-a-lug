@@ -1,6 +1,7 @@
 import { error, json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { adminPb, requireUser } from '$lib/server/pb';
+import { currentRouteId } from '$lib/server/currentRoute';
 import { sealNight } from '$lib/server/closing/seal';
 import { simulationClock } from '$lib/server/sim/clock';
 import { ClockServiceError } from '$lib/server/sim/service';
@@ -16,7 +17,9 @@ export const POST: RequestHandler = async ({ request }) => {
   const id = String(body?.itinerary ?? '');
   if (!/^[a-z0-9]{15}$/.test(id)) throw error(400, 'itinerary id required');
   try {
-    return json(await sealNight(await adminPb(), id, await simulationClock.readContext()));
+    const pb = await adminPb();
+    if (id !== await currentRouteId(pb)) throw error(409, 'That is not the current route.');
+    return json(await sealNight(pb, id, await simulationClock.readContext()));
   } catch (err) {
     if (err instanceof ClockServiceError) return json({ message: err.message, clock: err.current }, { status: err.status });
     throw err;

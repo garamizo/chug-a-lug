@@ -1,8 +1,12 @@
 import type { Handle } from '@sveltejs/kit';
 import { metra } from '$lib/server/metra';
+import { sealCurrentRoute, startClosingWatcher } from '$lib/server/closing/watcher';
 
 // Warm the schedule at boot so the first planner request does not wait for Metra.
 metra.getSchedule().catch((err) => console.error('[metra] initial schedule load failed:', (err as Error).message));
+
+// Closing Time seals itself on the server; the e2e and clock suites turn this off (CLOSING_WATCHER=0).
+if (process.env.CLOSING_WATCHER !== '0') startClosingWatcher({ tick: sealCurrentRoute });
 
 export const handle: Handle = async ({ event, resolve }) => {
   const response = await resolve(event);

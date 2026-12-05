@@ -126,6 +126,12 @@ test.describe.serial('Closing Time, the night end to end', () => {
     await changeClock({ action: 'seek', at: new Date(Date.parse(homeArrival) + 60_000).toISOString() });
   });
 
+  test('the server seals Closing Time on its own, with no phone open', async () => {
+    // No page is open: only the server's watcher can have asked.
+    await expect.poll(async () => (await pb.collection('closing_snapshots').getFullList({ filter: `itinerary="${route}"` })).length,
+      { timeout: 45_000, intervals: [2000] }).toBe(1);
+  });
+
   test('the reel opens by itself once, plays, and every way out returns to Live for good', async ({ page }) => {
     test.setTimeout(120_000);
     await login(page, TWO, CREW);

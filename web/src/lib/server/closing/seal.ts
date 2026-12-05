@@ -34,7 +34,7 @@ const EXT: Record<string, string> = {
  */
 export function sealNight(pb: PocketBase, itineraryId: string, context: ClockContext): Promise<SealResult> {
   return withItineraryQueue(itineraryId, () =>
-    simulationClock.withEventWrite(context.enabled ? context.revision : undefined, () => seal(pb, itineraryId, context)));
+    simulationClock.withEventWrite(context.enabled ? context.revision : undefined, (captured) => seal(pb, itineraryId, context, captured)));
 }
 
 const status = (err: unknown) => (err as { status?: number }).status;
@@ -45,7 +45,10 @@ function findSnapshot(pb: PocketBase, itinerary: string, eventDate: string, runI
     .catch((err) => { if (status(err) === 404) return null; throw err; });
 }
 
-async function seal(pb: PocketBase, itineraryId: string, context: ClockContext): Promise<SealResult> {
+async function seal(pb: PocketBase, itineraryId: string, context: ClockContext, captured: ClockContext): Promise<SealResult> {
+  // The run id comes from the request's context (the run its revision was checked against); the instant
+  // comes from the context captured under the lease, which is fresher after waiting in the queue.
+  const eventNow = captured.eventNow;
   let it: Itinerary;
   try {
     it = await pb.collection('itineraries').getOne<Itinerary>(itineraryId);
@@ -65,7 +68,7 @@ async function seal(pb: PocketBase, itineraryId: string, context: ClockContext):
     findAnchor(pb, it.id)
   ]);
   // Stops without a run home (legs being written, or a legacy route) close never: not yet.
-  const closedAt = closingPassed({ eventDate: it.event_date, startTime: it.start_time, stops, legs, anchor, now: new Date(context.eventNow) });
+  const closedAt = closingPassed({ eventDate: it.event_date, startTime: it.start_time, stops, legs, anchor, now: new Date(eventNow) });
   if (!closedAt) return { status: 'not_yet' };
 
   // The night, read once, with the phone's own filters (LiveDay.loadFeed). Dates, not ISO strings:
@@ -97,7 +100,7 @@ async function seal(pb: PocketBase, itineraryId: string, context: ClockContext):
   const files = await copyPictures(pb, planImages(slides, feed.media, stops), feed.media, stops);
   const stored = new Map([...files].map(([key, f]) => [key, f?.name ?? null]));
   const sealedSlides = sealSlides(slides, stored);
-  const late = Date.parse(context.eventNow) - Date.parse(closedAt) > LATE_MS;
+  const late = Date.parse(eventNow) - Date.parse(closedAt) > LATE_MS;
 
   const form = new FormData();
   form.set('itinerary', it.id);
@@ -114,11 +117,13 @@ async function seal(pb: PocketBase, itineraryId: string, context: ClockContext):
     // Another seal (another server process, or a create retried after its answer was lost) won.
     const winner = await findSnapshot(pb, it.id, date, runId);
     if (winner) return { status: 'sealed', snapshot: winner };
+    // A permanent failure repeats on every watcher tick: say why, once per attempt.
+    console.error('[closing] seal failed', it.id, (err as { response?: unknown }).response ?? err);
     throw err;
   }
   const dropped = [...files.values()].filter((f) => !f).length;
   await pb.collection('event_log').create({
-    itinerary: it.id, kind: 'closing_sealed', at: context.eventNow,
+    itinerary: it.id, kind: 'closing_sealed', at: eventNow,
     payload: { snapshot: snapshot.id, closed_at: closedAt, late, run_id: runId, slides: sealedSlides.length, images: snapshot.images.length, dropped }
   }).catch((err) => { console.error('[closing] log', it.id, err); });
   return { status: 'sealed', snapshot };
