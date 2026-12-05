@@ -67,8 +67,9 @@ Run as `node web/scripts/guide-shots.mjs` from `web/`. A working prototype of th
 - Browser: Chromium, viewport 390 × 844, deviceScaleFactor 2, `isMobile`, `hasTouch`, `colorScheme: 'dark'`, `timezoneId: 'America/Chicago'`, `serviceWorkers: 'block'`.
 - An init stylesheet hides `[data-testid=rehearsal-badge]`, every date and day countdown (the home ticket's date line and day count, the "Sat, Dec 26" chip on route headers), and any Golden Spike, milestone or laurel element. Find the selectors in `Ticket.svelte`, `ItineraryView.svelte`, `CrewChat.svelte` and the Crew Board page.
 - `page.route` on PocketBase record reads rewrites JSON field values (recursively): `title` "Test" → "Naperville Noodles & Tacos", "Example Route" → "Downtown Classic"; `name` "Test" → "Sam", "Gui" → "Bob". Exact-value matches only, never substring replace.
-- Join shot: intercept the join-link check request that `checkJoinLink` (`$lib/signup`) makes and fulfil it with a valid response, so `/join#<any token>` shows the form. No call to `/api/crawl/invite`.
-- Live shots: as the Conductor, `POST /api/sim/clock` `{action:'seek', at:'2026-12-26T16:40:00Z'}` then `{action:'pause'}` (each with the current `expectedRevision` from `GET /api/sim/clock`); capture; in `finally`, `{action:'follow'}` and log the returned `eventNow`.
+- Join shot: intercept the request that `checkJoinLink` (`$lib/pb`) makes and fulfil it with a valid response, and open `/join#<32 letters/digits>` (`tokenFromHash` in `$lib/signup` takes exactly 32 alphanumerics), so the form shows. No call to `/api/crawl/invite`.
+- No real people's content in any shot: intercept record reads for `chat_messages`, `media`, `drink_entries`, `reactions`, `broadcasts`, `comments` and `stop_photos`-style user uploads and fulfil them with empty lists, and hide Freight strips and pinned Bulletins by CSS. Live keeps the Crew chat heading and chat box (the badge targets them) with its empty-state line.
+- Live shots: as the Conductor, `POST /api/sim/clock` `{action:'seek', at:'2026-12-26T16:40:00Z'}` then `{action:'pause'}` (each with the current `expectedRevision` from `GET /api/sim/clock`); capture; in `finally`, restore with `restoreClock()`: read a fresh revision, `POST {action:'follow'}`, retry up to 5 times 1 s apart on 409 (stale revision or `simClockBusy`), then `GET` and require `rate === 1` and `eventNow` within 60 s of the wall clock. On failure exit non-zero and print: "Staging's clock is not following real time. Sign in to staging as the Conductor, open Railroad Time and press Follow real time." Log the confirmed `eventNow`.
 - Images: Playwright PNG buffers → crop, badges and WebP (quality ~0.82) by drawing onto a `<canvas>` in a blank page and `toDataURL('image/webp', q)`, so no new dependency. Badge positions come from element bounding boxes, not hard-coded pixels.
 - Shots and crops: `join` (form, trimmed below the card), `sign-in`, `forgot` (via the Forgot password? link), `home` (gold ticket through the Live row; Closing Time row and greeting cropped out), `planner` (`/plan` list), `editor` (`/plan/<Test draft id>/edit`), `add-stop` (tap "Add a stop at Naperville"), `venue` (tap the first venue card's details sheet, cropped to the sheet), `departure` (cropped to the second stop card with its Departure select), `live` (`/live`, badges), `tab` (Tab sheet open, cropped to the sheet).
 
@@ -106,6 +107,7 @@ git commit -m "feat(guide): staging screenshot script and phone screenshots"
 - Consumes: the image names from Task 1.
 - Produces:
   - `type Rich = { kind: 'text' | 'bold' | 'button'; text: string }` and `parseRich(s: string): Rich[]` in `$lib/guideText`. `**x**` → bold, `[[x]]` → button, everything else text; unmatched markers stay literal text.
+  - `datesIn(text: string): string[]` in `$lib/guideText`: every date-like match. Prohibited forms: weekday and month names in any case (full names; three-letter abbreviations only when capitalised, so "sun" and "dec" inside words pass), except "may", which counts only as "May" followed by a number or after "in"; ISO dates `\d{4}-\d{1,2}-\d{1,2}`; slash dates `\d{1,2}/\d{1,2}`; ordinals `\d{1,2}(st|nd|rd|th)`. The examples in Step 1 are the contract.
   - In `$lib/guide`: `type GuideImage = { src: string; alt: string; wide?: boolean }`, `type GuideSection = { id: string; title: string; intro?: string[]; steps?: string[]; bullets?: string[]; tips?: string[]; legend?: string[]; images?: GuideImage[]; subsections?: GuideSection[] }` and `export const guide: GuideSection[]`. `src` is a path like `/docs/live.webp`. `legend` items render as a numbered list matching the badges.
   - Section ids, in order: `join`, `sign-in`, `password`, `phone`, `home`, `plan`, `live`, `tab`, `help`.
   - Page test ids: `guide-contents` (the contents `<nav>`), `guide-section-<id>` (each `<section>`).
@@ -115,7 +117,7 @@ git commit -m "feat(guide): staging screenshot script and phone screenshots"
 ```ts
 import { existsSync, readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { parseRich } from '../../src/lib/guideText';
+import { datesIn, parseRich } from '../../src/lib/guideText';
 import { guide } from '../../src/lib/guide';
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 
@@ -130,12 +132,11 @@ it('parseRich leaves an unmatched marker as text', () => {
 it('sections are the agreed ones, in order', () => {
   expect(guide.map((s) => s.id)).toEqual(['join', 'sign-in', 'password', 'phone', 'home', 'plan', 'live', 'tab', 'help']);
 });
-it('says no date', () => {
-  const text = JSON.stringify(guide);
-  expect(text).not.toMatch(/\b(January|February|March|April|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|Sat|Sun)\b/);
-  expect(text).not.toMatch(/\bMay\s+\d/);
-  expect(text).not.toMatch(/\b\d{1,2}(st|nd|rd|th)\b/);
-});
+it.each(['Saturday', 'saturday', 'December 26', 'december', 'Sat, Dec 26', 'Dec 26', '2026-12-26', '12/26', '26/12', 'the 26th', 'in May', 'May 3'])
+  ('datesIn finds %s', (t) => { expect(datesIn(`see you ${t}!`)).not.toEqual([]); });
+it.each(['you may need help', 'Decide later', 'the sun is out', 'Tap Sat-nav', '8 to 64 letters', '6-digit code', '30 minutes'])
+  ('datesIn ignores %s', (t) => { expect(datesIn(t)).toEqual([]); });
+it('says no date', () => { expect(datesIn(JSON.stringify(guide))).toEqual([]); });
 it('spoils nothing', () => {
   expect(JSON.stringify(guide)).not.toMatch(/closing time|highlight reel|golden spike|spike|award|laurel|hall of fame|scoreboard|prize|ranking/i);
 });
@@ -171,7 +172,7 @@ The wording follows the reviewed PDF at `~/Documents/chugalug-family-guide/guide
 - [ ] **Step 4: Run the unit tests**
 
 Run: `cd web && npx vitest run tests/unit/guide.test.ts`
-Expected: PASS (8 tests).
+Expected: PASS (all, including the `datesIn` examples).
 
 - [ ] **Step 5: Write the failing e2e tests** in `web/tests/e2e/guide.spec.ts`
 
@@ -259,11 +260,15 @@ test('a half-filled join form survives How it works', async ({ page, context }) 
   await expect(page.locator('#name')).toHaveValue('Aunt May');
 });
 test('the Conductor can post a Bulletin from the guide', async ({ page }) => {
-  await seedLockedCrawl(/* as the event-day specs do */);
-  await login(page, 'Guide Conductor', ADMIN); await page.goto('/docs');
+  await login(page, 'Guide Conductor', ADMIN);           // creates the Conductor first:
+  await seedLockedCrawl(/* owner: that Conductor, as bulletins.spec.ts does */); // seedLockedCrawl needs an owner
+  await page.goto('/docs');
   await page.getByTestId('menu').click(); await page.getByTestId('menu-bulletin').click();
   await expect(page).toHaveURL(/\/live/);
-  await expect(page.getByRole('dialog')).toBeVisible(); // the BulletinSheet
+  const sheet = page.getByTestId('bulletin-sheet');
+  await expect(sheet).toBeVisible();
+  // fill and send as bulletins.spec.ts does, then:
+  await expect(page.getByText('Guide bulletin test')).toBeVisible(); // the posted Bulletin is pinned
 });
 ```
 Match `inviteLink`, `seedLockedCrawl` and the join form's fields to their real signatures in `tests/e2e/helpers.ts` and `join.spec.ts`; if the Bulletin composer is only offered on the event day, pin the browser clock as `bulletins.spec.ts` does.
@@ -275,7 +280,7 @@ Expected: the new five FAIL (no `menu-guide`, no `how-it-works`, Bulletin stays 
 
 - [ ] **Step 3: Implement**
 
-- `AppMenu.svelte`: a "Guide" item as an `<a class="item" href="/docs" data-testid="menu-guide">`, `target="_blank" rel="noopener"` unless `isStandalone()`; clicking it closes the menu. Post Bulletin: `onclose(); oncompose();` and, when the current route is not inside `(app)` (`page.route.id` does not start with `/(app)`), `goto('/live')` so the composer opens in the app layout.
+- `AppMenu.svelte`: a "Guide" item as an `<a class="item" href="/docs" data-testid="menu-guide">`, `target="_blank" rel="noopener"` unless `isStandalone()`; clicking it closes the menu. Post Bulletin: inside `(app)` (`page.route.id` starts with `/(app)`) keep `onclose(); oncompose();`. Outside it, `onclose()`, then `await goto('/live')`, and only after it resolves call `oncompose()`: `(app)/+layout.svelte` sets `liveDay.composing = false` in `afterNavigate`, so opening first would be undone by the navigation. If `goto` throws, leave `composing` false.
 - `/login` and `/join`: below the form, `<a href="/docs" target="_blank" rel="noopener" data-testid="how-it-works">{copy.howItWorks}</a>`, quiet styling like the "Need a seat?" line. On `/join`, in every step (form and code).
 - `labels.ts`: `guide`, `howItWorks`. README UI glossary: rows for **Guide** (`/docs`; the menu item; same window inside the installed app) and **How it works** (the link on Sign in and Sign up, new tab).
 
@@ -306,7 +311,7 @@ git commit -m "feat(guide): Guide in the menu, How it works on sign in and join"
 
 ```ts
 test('a phone that opened the app reads the guide with no signal', async ({ page, context }) => {
-  await page.goto('/docs');
+  await page.goto('/login'); // any app page installs the worker; the guide itself was never opened
   await page.evaluate(async () => { await navigator.serviceWorker.ready; });
   await page.reload();
   await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
@@ -316,9 +321,14 @@ test('a phone that opened the app reads the guide with no signal', async ({ page
   expect(res?.fromServiceWorker()).toBe(true);
   await fresh.getByTestId('guide-contents').getByRole('link').nth(6).click(); // Live
   await expect(fresh.getByTestId('guide-section-live').getByRole('heading').first()).toBeInViewport();
-  const img = fresh.getByTestId('guide-section-live').locator('img').first();
-  await img.scrollIntoViewIfNeeded();
-  await expect.poll(() => img.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);
+  const imgs = fresh.locator('main img');
+  const count = await imgs.count();
+  expect(count).toBe(11); // every screenshot from Task 1, subsections included
+  for (let i = 0; i < count; i++) {
+    const img = imgs.nth(i);
+    await img.scrollIntoViewIfNeeded();
+    await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0), { message: await img.getAttribute('src') ?? '' }).toBe(true);
+  }
   await context.setOffline(false);
 });
 ```
@@ -347,3 +357,13 @@ Expected: all green except the known `offline.spec.ts:6`.
 - [ ] **Step 2: Reviews**
 
 Per the user's CLAUDE.md: the regular code review (`superpowers:requesting-code-review`) and a read-only Codex review (`codex:codex-rescue`) dispatched in the same message on `main..HEAD`, each told the head commit and the gate results and not to rerun suites. Fix valid findings in one pass.
+
+---
+
+## Review log
+
+- Codex plan review (2026-12-05), all six findings applied: Bulletin handoff opens the composer after
+  `goto('/live')` resolves (the app layout clears it in `afterNavigate`); the Bulletin test logs in
+  before seeding, uses `bulletin-sheet` and sends one; screenshots empty chat, media, Tab, Bulletins and
+  comments; `restoreClock()` retries and confirms follow mode; `datesIn()` with a pinned example list;
+  the offline test opens `/docs` for the first time offline and decodes all eleven images.
