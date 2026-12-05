@@ -1,22 +1,54 @@
 import { expect, test } from '@playwright/test';
-import { guide } from '../../src/lib/guide';
+import { guide, guideUi } from '../../src/lib/guide';
 import { inviteLink, login, openHome } from './helpers';
 
 const ADMIN = process.env.ADMIN_PASSWORD ?? 'admin-test-password';
 const CREW = process.env.CREW_PASSWORD ?? 'crew-test-password';
 
-// The family guide at /docs (spec: docs/superpowers/specs/2026-12-05-family-guide-design.md).
-test('the guide opens signed out', async ({ page }) => {
+// The family guide at /docs (specs: docs/superpowers/specs/2026-12-05-family-guide-design.md and
+// 2026-12-05-guide-simplify-design.md).
+const ids = guide.map((s) => s.id);
+test('the guide opens signed out with every section closed and tagged', async ({ page }) => {
   await page.goto('/docs');
   await expect(page).toHaveURL(/\/docs$/);
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-  await expect(page.getByTestId('guide-contents').getByRole('link')).toHaveCount(9);
+  await expect(page.locator('details')).toHaveCount(7);
+  for (const s of guide) {
+    await expect(page.getByTestId(`guide-section-${s.id}`)).not.toHaveAttribute('open', /.*/);
+    if (s.tag) await expect(page.getByTestId(`guide-tag-${s.id}`)).toHaveText(guideUi.tags[s.tag]);
+    else await expect(page.getByTestId(`guide-tag-${s.id}`)).toHaveCount(0);
+  }
 });
-test('a contents link jumps to its section', async ({ page }) => {
+test('opening a section closes the one that was open', async ({ page }) => {
   await page.goto('/docs');
-  await page.getByTestId('guide-contents').getByRole('link', { name: guide.find((s) => s.id === 'live')!.title }).click();
-  await expect(page).toHaveURL(/#live$/);
-  await expect(page.getByTestId('guide-section-live').getByRole('heading').first()).toBeInViewport();
+  await page.getByTestId('guide-summary-join').click();
+  await expect(page.getByTestId('guide-section-join')).toHaveAttribute('open', '');
+  await page.getByTestId('guide-summary-live').click();
+  await expect(page.getByTestId('guide-section-live')).toHaveAttribute('open', '');
+  await expect(page.getByTestId('guide-section-join')).not.toHaveAttribute('open', /.*/);
+});
+test('older phones without exclusive details still get one section at a time', async ({ page }) => {
+  await page.goto('/docs');
+  await page.evaluate(() => { for (const d of document.querySelectorAll('details')) d.removeAttribute('name'); });
+  await page.getByTestId('guide-summary-join').click();
+  await page.getByTestId('guide-summary-live').click();
+  await expect(page.getByTestId('guide-section-live')).toHaveAttribute('open', '');
+  await expect(page.getByTestId('guide-section-join')).not.toHaveAttribute('open', /.*/);
+});
+test('a link to a section opens it', async ({ page }) => {
+  await page.goto('/docs#password');
+  await expect(page.getByTestId('guide-section-password')).toHaveAttribute('open', '');
+  await expect(page.getByTestId('guide-summary-password')).toBeInViewport();
+});
+test('a link to no section opens nothing and breaks nothing', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  for (const hash of ['#nope', '#home', '#sign-in']) {
+    await page.goto(`/docs${hash}`);
+    await expect(page.getByTestId('guide-summary-join')).toBeVisible();
+    for (const id of ids) await expect(page.getByTestId(`guide-section-${id}`)).not.toHaveAttribute('open', /.*/);
+  }
+  expect(errors).toEqual([]);
 });
 test('the guide served before any script says noindex', async ({ request }) => {
   expect(await (await request.get('/docs')).text()).toContain('<meta name="robots" content="noindex, nofollow"');

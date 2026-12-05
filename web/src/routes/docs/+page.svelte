@@ -1,100 +1,98 @@
 <script lang="ts">
-  // The family guide: public, signed in or not. All of its prose is in $lib/guide.
-  import { guide, guideIntro, guideTitle, type GuideSection } from '$lib/guide';
+  // The family guide: public, signed in or not. All of its words are in $lib/guide.
+  // Every section starts closed; one is open at a time (spec: 2026-12-05-guide-simplify-design.md).
+  import { onMount } from 'svelte';
+  import { guide, guideTitle, guideUi } from '$lib/guide';
   import { parseRich } from '$lib/guideText';
+
+  const sections = () => [...document.querySelectorAll<HTMLDetailsElement>('details.section')];
+
+  // Phones older than Safari 17.2 / Chrome 120 ignore <details name>: close the others by hand. Reads
+  // the live `open` state, because the browser delivers toggle events late (after other changes).
+  function ontoggle(e: Event) {
+    const el = e.currentTarget as HTMLDetailsElement;
+    if (!el.open) return;
+    for (const d of sections()) if (d !== el && d.open) d.open = false;
+  }
+
+  // /docs#password opens that section; any other hash is left alone.
+  function openFromHash() {
+    const id = decodeURIComponent(location.hash.slice(1));
+    const el = sections().find((d) => d.id === id);
+    if (!el) return;
+    el.open = true;
+    el.scrollIntoView({ block: 'start' });
+  }
+
+  onMount(() => {
+    openFromHash();
+    addEventListener('hashchange', openFromHash);
+    return () => removeEventListener('hashchange', openFromHash);
+  });
 </script>
 
 <svelte:head><title>{guideTitle}</title></svelte:head>
 
 {#snippet rich(s: string)}{#each parseRich(s) as part, i (i)}{#if part.kind === 'bold'}<strong>{part.text}</strong>{:else if part.kind === 'button'}<span class="btn">{part.text}</span>{:else}{part.text}{/if}{/each}{/snippet}
 
-{#snippet body(s: GuideSection)}
-  {#each s.intro ?? [] as p, i (i)}<p>{@render rich(p)}</p>{/each}
-  {#if s.steps}<ol class="steps">{#each s.steps as step, i (i)}<li>{@render rich(step)}</li>{/each}</ol>{/if}
-  {#if s.legend}<ol class="legend">{#each s.legend as item, i (i)}<li>{@render rich(item)}</li>{/each}</ol>{/if}
-  {#if s.bullets}<ul>{#each s.bullets as b, i (i)}<li>{@render rich(b)}</li>{/each}</ul>{/if}
-  {#each s.tips ?? [] as tip, i (i)}<p class="tip">{@render rich(tip)}</p>{/each}
-{/snippet}
-
-{#snippet figures(s: GuideSection)}
-  {#if s.images?.length}
-    <div class="figs">
-      {#each s.images as img (img.src)}<figure class:wide={img.wide}><img src={img.src} alt={img.alt} loading="lazy" /></figure>{/each}
-    </div>
-  {/if}
-{/snippet}
-
 <article class="guide">
-  <h1 id="top">{guideTitle}</h1>
-  <p class="lead">{guideIntro}</p>
+  <h1>{guideTitle}</h1>
+  <p class="lead">{guideUi.lead}</p>
 
-  <nav class="contents" aria-label="Contents" data-testid="guide-contents">
-    <ol>{#each guide as s (s.id)}<li><a href="#{s.id}">{s.title}</a></li>{/each}</ol>
-  </nav>
-
-  {#each guide as s, n (s.id)}
-    <section id={s.id} data-testid="guide-section-{s.id}">
-      <h2><span class="num">{n + 1}</span>{s.title}</h2>
-      <div class="pair">
-        <div class="text">{@render body(s)}</div>
-        {@render figures(s)}
+  {#each guide as s (s.id)}
+    <details name="guide" id={s.id} class="section" data-testid="guide-section-{s.id}" {ontoggle}>
+      <summary data-testid="guide-summary-{s.id}">
+        <span class="title">{s.title}</span>
+        {#if s.tag}<span class="tag {s.tag}" data-testid="guide-tag-{s.id}">{guideUi.tags[s.tag]}</span>{/if}
+        <span class="chev" aria-hidden="true">›</span>
+      </summary>
+      <div class="body">
+        {#if s.lead}<p>{@render rich(s.lead)}</p>{/if}
+        {#if s.steps}
+          <ol class="steps" data-testid="guide-steps-{s.id}">{#each s.steps as step, i (i)}<li>{@render rich(step.text)}</li>{/each}</ol>
+        {/if}
+        {#each s.lists ?? [] as list (list.title)}
+          <h3>{list.title}</h3>
+          <ol class="steps">{#each list.items as item, i (i)}<li>{@render rich(item)}</li>{/each}</ol>
+        {/each}
+        {#if s.bullets}<ul>{#each s.bullets as b, i (i)}<li>{@render rich(b)}</li>{/each}</ul>{/if}
+        {#if s.trouble}<p class="trouble"><strong>{guideUi.trouble}</strong> {@render rich(s.trouble)}</p>{/if}
       </div>
-      {#each s.subsections ?? [] as sub (sub.id)}
-        <div class="sub" id={sub.id}>
-          <h3>{sub.title}</h3>
-          <div class="pair">
-            <div class="text">{@render body(sub)}</div>
-            {@render figures(sub)}
-          </div>
-        </div>
-      {/each}
-      <p class="back"><a href="#top">Back to contents</a></p>
-    </section>
+    </details>
   {/each}
 </article>
 
 <style>
   .guide { font-size: 17px; line-height: 1.6; color: #ddd; }
   .guide :global(p) { color: #ccc; }
-  .lead { font-size: 18px; }
+  .lead { font-size: 18px; margin-bottom: 20px; }
   h1 { margin-top: 0; }
-  h2 { display: flex; align-items: center; gap: 12px; font-size: 24px; line-height: 1.3; margin: 0 0 12px; color: #fff; }
-  h3 { font-size: 20px; margin: 28px 0 8px; color: #fff; }
-  .num { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px;
-    border-radius: 50%; background: var(--gold); color: #111; font-size: 18px; font-weight: 800; }
-  section { scroll-margin-top: calc(var(--top-bar, 64px) + 12px); padding-top: 28px; margin-top: 28px; border-top: 1px solid #2a2a2a; }
-  .sub { scroll-margin-top: calc(var(--top-bar, 64px) + 12px); }
-  .contents { background: #1a1a1a; border: 1px solid #2f2f2f; border-radius: 14px; padding: 12px 16px; }
-  .contents ol { margin: 0; padding-left: 24px; }
-  .contents li { padding: 6px 0; }
-  .contents a { display: inline-block; min-height: 32px; }
+  h3 { font-size: 18px; margin: 18px 0 4px; color: #fff; }
+  details.section { border: 1px solid #2f2f2f; border-radius: 14px; background: #1a1a1a; margin: 12px 0;
+    scroll-margin-top: calc(var(--top-bar, 64px) + 12px); }
+  summary { list-style: none; display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 8px 14px;
+    cursor: pointer; color: #fff; font-size: 19px; font-weight: 700; line-height: 1.3; }
+  summary::-webkit-details-marker { display: none; }
+  .title { flex: 1; }
+  .tag { flex: none; font-size: 13px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase;
+    border-radius: 999px; padding: 2px 10px; }
+  .tag.first-time { background: var(--gold); color: #111; }
+  .tag.on-the-day { background: #1f7a3a; color: #fff; }
+  .tag.optional { border: 1px solid #777; color: #bbb; }
+  .chev { flex: none; font-size: 26px; color: #999; transition: transform 0.15s; }
+  details[open] .chev { transform: rotate(90deg); }
+  .body { padding: 0 16px 14px; }
   li { margin: 6px 0; }
-  .steps li::marker, .legend li::marker { color: var(--gold); font-weight: 800; }
-  .legend li::marker { color: #e0245e; }
+  .steps li::marker { color: var(--gold); font-weight: 800; }
   strong { color: #fff; }
   .btn { display: inline-block; background: var(--gold); color: #111; font-weight: 700; border-radius: 8px;
     padding: 0 10px; line-height: 1.6; white-space: nowrap; }
-  .tip { background: #1d1a12; border-left: 4px solid var(--gold); border-radius: 8px; padding: 10px 14px; }
-  .figs { display: flex; flex-direction: column; align-items: center; gap: 16px; margin: 16px 0; }
-  figure { margin: 0; width: 100%; max-width: 320px; }
-  figure.wide { max-width: 360px; }
-  figure img { display: block; width: 100%; height: auto; border-radius: 12px; border: 1px solid #333; }
-  .back { font-size: 15px; margin-top: 20px; }
-  @media (min-width: 720px) {
-    .pair { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 28px; align-items: start; }
-    .figs { margin-top: 0; }
-  }
+  .trouble { font-size: 15px; color: #aaa !important; margin-top: 14px; }
   @media print {
     :global(body) { background: #fff !important; color: #000 !important; }
-    :global(header.top), :global(footer.credit), .back { display: none !important; }
-    .guide, .guide :global(p), h1, h2, h3, strong, li { color: #000 !important; }
-    .tip { background: #f5f0e0; }
-    .contents { background: #fff; border-color: #ccc; }
-    .contents a { color: #000; }
-    h2, h3 { break-after: avoid; }
-    h2 + .pair .text, .sub h3 + .pair .text { break-before: avoid; }
-    section { border-top-color: #ccc; break-inside: auto; }
-    .figs, figure { break-inside: avoid; }
-    figure img { border-color: #999; }
+    :global(header.top), :global(footer.credit), .chev { display: none !important; }
+    .guide, .guide :global(p), h1, h3, strong, li, summary { color: #000 !important; }
+    details.section { background: #fff; border-color: #ccc; break-inside: avoid; }
+    .tag { border: 1px solid #999; background: #fff !important; color: #000 !important; }
   }
 </style>

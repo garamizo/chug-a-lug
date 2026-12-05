@@ -128,8 +128,8 @@ rebuild.
 
 - User-visible strings live only in `web/src/lib/labels.ts`. The README's UI glossary is the source
   of truth for the names.
-  The one exception is the family guide's prose at `/docs`, which lives in `web/src/lib/guide.ts`;
-  it still takes the names of things from `labels.ts`.
+  The one exception is the family guide's prose and its own controls at `/docs`, which live in
+  `web/src/lib/guide.ts`; it still takes the names of things from `labels.ts`.
 - Tests are written before the code they cover, and each task ends with everything green:
   `cd web && npm test && npm run check && npm run test:e2e && npm run test:clock`, then from the root
   `bash scripts/test-hooks.sh`, `python3 -m unittest discover -s scripts -p 'test_*.py'` and

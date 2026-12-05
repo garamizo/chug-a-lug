@@ -1,180 +1,136 @@
-// The family guide at /docs: all of its prose, in one place. This is the one stated exception to the
-// rule that user-visible strings live in labels.ts (see CLAUDE.md); names of things in the app still
-// come from labels/copy, so renaming one in the app renames it here.
-// Spec: docs/superpowers/specs/2026-12-05-family-guide-design.md. It is public: no date, and nothing
-// about what happens when the train home arrives (tests/unit/guide.test.ts checks both).
+// The family guide at /docs: all of its prose and its own controls, in one place. This is the one
+// stated exception to the rule that user-visible strings live in labels.ts (see CLAUDE.md); names of
+// things in the app still come from labels/copy, so renaming one in the app renames it here.
+// Specs: docs/superpowers/specs/2026-12-05-family-guide-design.md and 2026-12-05-guide-simplify-design.md.
+// It is public: no date, and nothing about what happens when the train home arrives
+// (tests/unit/guide.test.ts checks both). Readers are not technical: one short line per step.
 import { authCopy, copy, labels } from './labels'; // relative, so Playwright specs can import it
+import { parseRich } from './guideText';
 
-export type GuideImage = { src: string; alt: string; wide?: boolean };
+export type GuideTag = 'first-time' | 'on-the-day' | 'optional';
+/** One step: on a screenshot (`shot`, pointing at `target` when set) or, outside the app, a card with `icon`. */
+export type GuideStep = { text: string; shot?: string; target?: string; icon?: string };
 export type GuideSection = {
-  id: string; title: string; intro?: string[]; steps?: string[]; bullets?: string[]; tips?: string[];
-  legend?: string[]; images?: GuideImage[]; subsections?: GuideSection[];
+  id: string; title: string; tag?: GuideTag; steps?: GuideStep[];
+  lead?: string; bullets?: string[]; lists?: { title: string; items: string[] }[]; trouble?: string;
 };
 
 const L = labels;
 
 export const guideTitle = 'How Chug-a-Lug works';
-export const guideIntro = 'Our family crawl on the Metra, all on your phone. You need your phone, your email address and the join link the Conductor sends you. The app is a website, chugalug.app: there is nothing to download from the app store.';
+
+export const guideUi = {
+  lead: 'Our family crawl on the Metra, on your phone. Tap a topic.',
+  tags: { 'first-time': 'First time', 'on-the-day': 'On the day', optional: 'Optional' } satisfies Record<GuideTag, string>,
+  back: 'Back',
+  next: 'Next',
+  done: 'Done',
+  stepOf: (n: number, m: number) => `${n} of ${m}`,
+  trouble: 'Trouble?',
+  shotAlt: {
+    join: 'The Create an account screen: name, email address, password and Continue.',
+    'sign-in': 'The Welcome back screen with Forgot password?',
+    forgot: 'The Reset your password screen with Send reset link.',
+    home: 'The home screen with Route Planner and Live.',
+    planner: 'The Route Planner with a box to name a new route.',
+    editor: 'A route being edited: start time, station, and green plus buttons along the line.',
+    departure: 'A stop with its Departure box.',
+    'add-stop': 'Add a stop: the best rated places near Naperville.',
+    venue: 'A place with photos, hours and Add stop.',
+    live: 'The Live screen: next train, stops, crew chat and the bottom bar.',
+    tab: 'The Tab: Shot, Cocktail, Beer, NA and Food.'
+  } as Record<string, string>
+};
+
+/** Words a reader sees in `s`, markup stripped. */
+export const wordsIn = (s: string) =>
+  parseRich(s).map((p) => p.text).join('').trim().split(/\s+/).filter(Boolean).length;
 
 export const guide: GuideSection[] = [
   {
-    id: 'join', title: 'Get on board (first time only)',
+    id: 'join', title: 'Get on board', tag: 'first-time',
     steps: [
-      'Tap the **join link** the Conductor sent you.',
-      'Type **your name**, the one the family knows you by.',
-      'Type **your email address**.',
-      `Make up a **password** (at least 8 letters or numbers). Tap [[${copy.showPassword}]] to check what you typed.`,
-      `Tap [[${authCopy.continue}]].`,
-      'Open your email. You get a message with a **6-digit code**.',
-      `Go back to the app, type the code and tap [[${copy.confirmCode}]]. That's it, you're in!`
+      { icon: '🔗', text: 'Tap the **join link** the Conductor sent you.' },
+      { shot: 'join', target: 'name', text: 'Type your name.' },
+      { shot: 'join', target: 'email', text: 'Type your email address.' },
+      { shot: 'join', target: 'password', text: 'Make up a password, at least 8 letters.' },
+      { shot: 'join', target: 'continue', text: `Tap [[${authCopy.continue}]].` },
+      { icon: '✉️', text: 'Open your email. Find the **6-digit code**.' },
+      { icon: '🔢', text: `Back in the app, type the code. Tap [[${copy.confirmCode}]].` }
     ],
-    tips: [
-      `**No code?** Check your spam or junk folder. After a minute you can tap [[${copy.sendAgain}]].`,
-      '**Link opened inside a chat app?** (WhatsApp, Messenger, Facebook…) If the page asks for the join link, tap the **⋮** or **…** menu, choose **Open in browser** (Safari or Chrome) and try again.',
-      `**Questions while you sign up?** Tap **How it works** on the join page. This guide opens in a new tab, and what you typed stays put.`
-    ],
-    images: [{ src: '/docs/join.webp', alt: 'The Create an account screen: name, email address and password, then Continue.' }]
+    trouble: `No code? Check spam, or tap **${copy.sendAgain}** after a minute. Link opened inside WhatsApp or Facebook? Tap **⋮** or **…** and choose **Open in browser**.`
   },
   {
-    id: 'sign-in', title: 'Sign in later',
+    id: 'live', title: `On the day: ${L.livePhase}`, tag: 'on-the-day',
     steps: [
-      'Go to **chugalug.app**.',
-      'Type your **email** and **password**.',
-      `Tap [[${copy.signIn}]]. Your phone remembers you, so you usually only do this once.`
+      { shot: 'live', target: 'board', text: 'On the day, the app opens here: the next train.' },
+      { shot: 'live', target: 'board', text: `**${L.firstWarning}** (orange): finish your drink. **${L.leaveNow}** (red): go!` },
+      { shot: 'live', target: 'stops', text: 'Our stops today. The gold dot is where we are.' },
+      { shot: 'live', target: 'chat', text: 'Crew chat. Type, or tap the camera for a photo.' },
+      { shot: 'live', target: 'bar', text: `**${L.lockedItinerary}** shows the whole day. **${L.userRoster}** shows everyone.` }
     ],
-    images: [{ src: '/docs/sign-in.webp', alt: 'The Welcome back screen with email, password and Sign in.' }]
+    trouble: 'Lost? The train card says which station and what time. Or ask in the chat.'
   },
   {
-    id: 'password', title: 'Forgot your password?',
+    id: 'tab', title: 'Log a drink', tag: 'on-the-day',
     steps: [
-      `On the sign-in screen, tap **${copy.forgotPassword}**`,
-      `Type your email and tap [[${copy.emailMeLink}]].`,
-      'Open the email and tap the link. **It only works for 30 minutes.**',
-      `Type a new password and tap [[${copy.setPassword}]].`,
-      'Sign in with your new password.'
+      { shot: 'live', target: 'tab', text: `Tap **${L.drinkLog}** at the bottom.` },
+      { shot: 'tab', target: 'buttons', text: "Tap what you're having." },
+      { icon: '📷', text: 'Snap a photo. It counts once it sends.' },
+      { icon: '📣', text: `A Conductor's **${L.broadcast}** stays on top until you tap [[${copy.gotIt}]].` }
     ],
-    tips: ['**No email?** Check spam. If the link says it expired, start again from the first step.'],
-    images: [{ src: '/docs/forgot.webp', alt: 'The Reset your password screen with Send reset link.' }]
+    trouble: `Tapped the wrong one? Tap **${copy.undoDrink}** on the message that pops up.`
   },
   {
-    id: 'phone', title: 'Add the app to your phone',
-    intro: [
-      "Optional. It puts a Chug-a-Lug icon on your phone so it opens like any other app. It's just an icon. You can remove it any time, like any other app.",
-      "The app keeps working where signal is spotty, once you've opened it with signal. On iPhone the icon keeps its own copy, so open it once from the icon, with signal, before the day."
+    id: 'plan', title: 'Plan a route', tag: 'optional',
+    steps: [
+      { shot: 'home', target: 'planner', text: `Just for fun. Tap **${L.planningPhase}**.` },
+      { shot: 'planner', target: 'new-route', text: 'Name your route and tap the gold [[+]].' },
+      { shot: 'editor', target: 'start', text: 'Set the start time and the station.' },
+      { shot: 'editor', target: 'add', text: 'Tap a green **⊕** to add a stop there.' },
+      { shot: 'add-stop', target: 'place', text: 'Tap a bar or restaurant to see it.' },
+      { shot: 'venue', target: 'add', text: `Tap [[${copy.addThisStop}]].` },
+      { shot: 'departure', target: 'departure', text: 'Pick the train we leave on.' },
+      { icon: '🗳️', text: `When asked, vote **${copy.go}** or **${copy.nogo}** on the final route.` }
     ],
-    subsections: [
-      { id: 'phone-iphone', title: 'iPhone (Safari)', steps: [
+    trouble: 'It saves by itself. A warning means no train fits: pick another train.'
+  },
+  {
+    id: 'phone', title: 'Add the app to your phone', tag: 'optional',
+    lead: "It puts a Chug-a-Lug icon on your phone. It's just an icon. You can remove it any time, like any other app.",
+    lists: [
+      { title: 'iPhone (Safari)', items: [
         'Open **chugalug.app** in **Safari**.',
-        'Tap the **Share** button (the square with an arrow pointing up).',
+        'Tap **Share** (the square with an arrow).',
         'Tap **Add to Home Screen**, then **Add**.'
       ] },
-      { id: 'phone-android', title: 'Android (Chrome)', steps: [
+      { title: 'Android (Chrome)', items: [
         'Open **chugalug.app** in **Chrome**.',
-        'Tap the **⋮** menu (top right).',
+        'Tap **⋮** (top right).',
         'Tap **Add to Home screen** or **Install app**.'
       ] }
-    ]
-  },
-  {
-    id: 'home', title: 'The home screen',
-    intro: ['The **gold ticket** shows our route for the day and how long until we ride.'],
-    bullets: [
-      `**${L.planningPhase}**: look at route ideas and make your own.`,
-      `**${L.livePhase}**: what we use on the day of the crawl. Until then it just says See you.`,
-      'Tap the train logo at the top to come back here any time. The **☰** button opens the menu, where **Guide** brings you back to this page.'
     ],
-    images: [{ src: '/docs/home.webp', alt: 'The home screen: the gold ticket, then Route Planner and Live.' }]
+    bullets: ['Before the day, open it once **from the new icon**, with signal. Then it works where signal is spotty.']
   },
   {
-    id: 'plan', title: 'Plan a route (optional, for fun!)',
-    intro: [`Anyone can suggest a route. The Conductor picks the final one, called **The Favorite Route**.`],
+    id: 'password', title: 'Forgot your password?', tag: 'optional',
     steps: [
-      `On the home screen, tap **${L.planningPhase}**.`,
-      `Type a name in **${copy.newRoutePlaceholder}** and tap the gold [[+]].`,
-      `Set the start time and the station where we **${copy.boardAt}** (normally Aurora).`
+      { shot: 'sign-in', target: 'forgot', text: `Tap **${copy.forgotPassword}**` },
+      { shot: 'forgot', target: 'email', text: 'Type your email address.' },
+      { shot: 'forgot', target: 'send', text: `Tap [[${copy.emailMeLink}]].` },
+      { icon: '✉️', text: 'Open the email and tap the link within 30 minutes.' },
+      { icon: '🔑', text: `Type a new password. Tap [[${copy.setPassword}]].` }
     ],
-    bullets: [
-      'To change your route later, tap the **pencil** next to it.',
-      'Tap any route to see it.',
-      `Tap **${L.like}** if you like it, or **${L.dislike}** if not, and leave a comment at the bottom.`,
-      'Like a route but want to change something? Tap the **copy** button (two squares) to make your own version.'
-    ],
-    images: [{ src: '/docs/planner.webp', alt: 'The Route Planner: a box to name a new route and the list of routes.' }],
-    subsections: [
-      {
-        id: 'plan-stops', title: 'Add stops',
-        intro: ['Your route is drawn along the train line, with Aurora at the top and Union Station (Chicago) at the bottom.'],
-        steps: [
-          'Pick a direction at the top: **Aurora → Chicago** for stops on the way in, **Chicago → Aurora** for stops on the way home.',
-          'Tap the green **⊕** next to a station.',
-          'You see the best bars and restaurants near that station. Tap one to see photos and hours.',
-          `Tap [[${copy.addThisStop}]].`
-        ],
-        tips: ['The app fills in the trains and walking times for you. Changes save by themselves: there is no Save button.'],
-        images: [
-          { src: '/docs/editor.webp', alt: 'A route being edited: start time, Board at, and green plus buttons along the train line.' },
-          { src: '/docs/add-stop.webp', alt: 'Add a stop: the best rated places near Naperville.' },
-          { src: '/docs/venue.webp', alt: 'A place with photos, hours and the Add stop button.' }
-        ]
-      },
-      {
-        id: 'plan-stay', title: 'How long to stay',
-        intro: [
-          `Each stop has a **${copy.departure}** box. Tap it and choose which train we leave on. It also shows how long we stay there (the **${L.dwell.toLowerCase()}**).`,
-          'The green line underneath shows the train we take next.'
-        ],
-        tips: ['**A warning appears?** No train works there. Pick a different departure, change the start time, or move the stop.'],
-        bullets: [
-          `**Vote on the final route:** when the Conductor opens the vote (the **${L.approvalVote}**), open the route and vote **${copy.go}** or **${copy.nogo}**.`,
-          'Planning closes on the day of the crawl. From then on, only the Conductor changes the plan.'
-        ],
-        images: [{ src: '/docs/departure.webp', alt: 'A stop card with its Departure box: which train we leave on and how long we stay.', wide: true }]
-      }
-    ]
+    trouble: 'No email? Check spam. Link expired? Start again.'
   },
   {
-    id: 'live', title: `On the day: ${L.livePhase}`,
-    intro: [`On the day of the crawl, open the app and it goes straight to **${L.livePhase}**. It tells everyone where we are, where we go next and **when to leave to catch the train**.`],
-    legend: [
-      `**The next train.** Where it leaves from, when, and how long until we need to walk out ("Leave in 21 min"). When it turns **orange**, that's **${L.firstWarning}**: finish your drink! When it turns **red**, that's **${L.leaveNow}**: time to go!`,
-      '**Our stops for the day.** The gold dot is where we are now. Tap a stop to see its hours, call it, or get walking directions.',
-      '**Crew chat.** Type a message and tap send, or tap the **camera** to share a photo or video.',
-      `**${L.drinkLog}.** Log what you're drinking or eating (next section).`,
-      `**The bottom bar.** **${L.livePhase}** is this screen, **${L.lockedItinerary}** is the whole day's plan, and **${L.userRoster}** shows everyone's ${L.drinkLog}.`
-    ],
-    images: [{ src: '/docs/live.webp', alt: 'The Live screen with five numbered parts: next train, stops, crew chat, Tab and the bottom bar.' }]
-  },
-  {
-    id: 'tab', title: `The ${L.drinkLog}`,
-    steps: [
-      `Tap **${L.drinkLog}** at the bottom of the screen.`,
-      `Tap what you're having: **Shot**, **Cocktail**, **Beer**, **NA** (no alcohol) or **Food**.`,
-      'The camera opens. **Snap a photo** of it.',
-      'It counts once the photo has sent.'
-    ],
+    id: 'help', title: "Something's not working?",
     bullets: [
-      `Tapped the wrong one? Tap **${copy.undoDrink}** on the message that pops up.`,
-      'Tap the **✕** to close it.',
-      `**Messages from the Conductor:** if plans change (a bar is closed, we stay longer…), the Conductor sends a **${L.broadcast}**. It stays at the top of your screen until you tap [[${copy.gotIt}]].`
-    ],
-    images: [{ src: '/docs/tab.webp', alt: 'The Tab: Shot, Cocktail, Beer, NA and Food buttons.', wide: true }],
-    subsections: [
-      { id: 'tab-signal', title: 'Bad signal?', bullets: [
-        'Open the app at least once **before** we leave home, so your phone keeps a copy of the plan.',
-        'With no signal, you still see the last plan it saved.',
-        "Messages, photos and drinks don't send without signal. Try again when you have a bar or two.",
-        '"Timetable only" on the train card just means live train updates are not in yet, so the times come from the Metra schedule.'
-      ] }
-    ]
-  },
-  {
-    id: 'help', title: 'Quick help',
-    bullets: [
-      `**I never got the 6-digit code.** Check spam or junk. Wait a minute, then tap **${copy.sendAgain}**. Make sure the email address is spelled right.`,
-      "**The join link says it doesn't work.** Links run out after a while. Ask the Conductor for a new one.",
-      `**I forgot my password.** Tap **${copy.forgotPassword}** on the sign-in screen.`,
-      '**The page looks stuck or empty.** Close the app (or browser tab) completely and open **chugalug.app** again.',
-      `**I'm lost!** Look at the train card on **${L.livePhase}**: it says which station and what time. Or post in the crew chat. Somebody will come find you.`,
+      `**Signed out?** Go to **chugalug.app**, type your email and password, tap **${copy.signIn}**.`,
+      "**No signal?** You still see the last plan. Messages, photos and drinks don't send: try again when you have signal.",
+      '**"Timetable only"?** Times come from the Metra schedule. That\'s fine.',
+      "**Join link doesn't work?** Ask the Conductor for a new one.",
+      '**Page stuck or empty?** Close the app completely and open it again.',
       '**Still stuck?** Ask the Conductor.'
     ]
   }

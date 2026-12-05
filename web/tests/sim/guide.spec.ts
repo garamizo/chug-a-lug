@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import targets from '../../src/lib/guideTargets.json';
 
 // The family guide is precached: a phone that has opened the app once reads it with no signal.
 test('a phone that opened the app reads the guide with no signal', async ({ page, context }) => {
@@ -10,15 +11,19 @@ test('a phone that opened the app reads the guide with no signal', async ({ page
   const fresh = await context.newPage();
   const res = await fresh.goto('/docs');
   expect(res?.fromServiceWorker()).toBe(true);
-  await fresh.getByTestId('guide-contents').getByRole('link').nth(6).click(); // Live
-  await expect(fresh.getByTestId('guide-section-live').getByRole('heading').first()).toBeInViewport();
-  const imgs = fresh.locator('main img');
-  const count = await imgs.count();
-  expect(count).toBe(11); // every screenshot from Task 1, subsections included
-  for (let i = 0; i < count; i++) {
-    const img = imgs.nth(i);
-    await img.scrollIntoViewIfNeeded();
-    await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0), { message: await img.getAttribute('src') ?? '' }).toBe(true);
-  }
+  await fresh.getByTestId('guide-summary-live').click();
+  await expect(fresh.getByTestId('guide-section-live')).toHaveAttribute('open', '');
+  // Every screenshot a step can show, from the worker's cache, decodes.
+  const shots = Object.keys(targets);
+  expect(shots.length).toBe(11);
+  const broken = await fresh.evaluate(async (names) => {
+    const bad: string[] = [];
+    for (const n of names) {
+      try { const r = await fetch(`/docs/${n}.webp`); if (!r.ok) throw new Error(String(r.status)); await createImageBitmap(await r.blob()); }
+      catch (e) { bad.push(`${n}: ${e}`); }
+    }
+    return bad;
+  }, shots);
+  expect(broken).toEqual([]);
   await context.setOffline(false);
 });
