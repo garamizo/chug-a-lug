@@ -47,7 +47,7 @@
 <style>
   .strip { display: flex; list-style: none; margin: 0; padding: 8px 0 4px; overflow-x: auto; scrollbar-width: none; }
   li { flex: 0 0 auto; min-width: 96px; max-width: 160px; position: relative; display: flex; flex-direction: column; align-items: center; }
-  li > * { width: 100%; }
+  li > :not(.link) { width: 100%; }
   .link { --c: #3a3a3a; position: absolute; top: 21px; height: 3px; background: var(--c); }
   .link.passed { --c: #b5873b; }
   .in { left: 0; right: 50%; } .out { left: 50%; right: 0; }
@@ -68,7 +68,7 @@
   .name { max-width: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* The place the crew is at reads as the headline: wider slot, bigger name, up to two lines. */
   li.current { min-width: 140px; }
-  .current .name { max-width: 136px; }
+  .here .name { max-width: 136px; }
   .here .name { font-size: 16px; font-weight: 750; line-height: 1.2; color: #ffce5c;
     white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; }
   .at { text-align: center; font-variant-numeric: tabular-nums; color: #777; font-size: 11px; }

@@ -218,4 +218,15 @@ test('the strip shows one slot with stacked names for a two-place station', asyn
   await expect(page.getByTestId('strip-stop-1')).toHaveText('The Second Round');
   await page.getByTestId('strip-stop-1').click();
   await expect(page.getByTestId('sheet-name')).toHaveText('The Second Round');
+  // The in-link is the slot's left half and the out-link its right half; neither may spill over a neighbour.
+  const box = async (l: import('@playwright/test').Locator) => (await l.boundingBox())!;
+  const li = await box(slot);
+  const out = await box(slot.locator('.link.out'));
+  expect(Math.abs(out.x - (li.x + li.width / 2))).toBeLessThan(2);
+  expect(Math.abs(out.x + out.width - (li.x + li.width))).toBeLessThan(2);
+  const second = page.getByTestId('strip-station-1');
+  const li2 = await box(second);
+  const inn = await box(second.locator('.link.in'));
+  expect(Math.abs(inn.x - li2.x)).toBeLessThan(2);
+  expect(Math.abs(inn.x + inn.width - (li2.x + li2.width / 2))).toBeLessThan(2);
 });
