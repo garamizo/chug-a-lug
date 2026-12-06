@@ -299,3 +299,18 @@ the script fallback is tested by removing `name`, and the user checks on a real 
 
 Locators for the new targets, chip colours within the dark theme, the swipe threshold's feel, icon
 choice for cards, and the exact CSS of the ring and arrow.
+
+## Changes after the user's review on staging (2026-12-05)
+
+- An open walkthrough topic is exactly one screen tall under the top bar (`100svh`, so it does not
+  change as the browser's bars hide), and a mandatory scroll snap holds the page on it until it is
+  closed. The picture takes what the header and Back/Next leave; Back and Next never move.
+- No Trouble line under a topic: the Tab's was dropped as unneeded, the others are bullets under
+  "Something's not working?".
+- Log a drink drops the Bulletin step. Plan a route ends with voting (Cheers / Pass) and commenting on
+  any route, replacing the Go / No go step; their screenshots (`route`, `route-comments`) need
+  staging's clock off the event day and wait for the user's OK, so they are icon cards until then.
+- New screenshots: the code email (rendered from `ticketMail.js` with a made-up code), the code step
+  (the join POST answered in the browser: no sign-up, no email) and the new-password screen. Forms are
+  unfocused before a shot, so no focus outline competes with the ring.
+- `guide-shots.mjs --only=signed-out|crew|live` takes part of the set; signed-out never touches the clock.

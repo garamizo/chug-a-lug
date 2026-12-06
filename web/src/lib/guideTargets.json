@@ -190,5 +190,41 @@
         "height": 186
       }
     }
+  },
+  "join-code": {
+    "width": 788,
+    "height": 1237,
+    "targets": {
+      "code": {
+        "x": 66,
+        "y": 514,
+        "width": 648,
+        "height": 258
+      }
+    }
+  },
+  "reset": {
+    "width": 788,
+    "height": 783,
+    "targets": {
+      "password": {
+        "x": 66,
+        "y": 313,
+        "width": 648,
+        "height": 284
+      }
+    }
+  },
+  "code-mail": {
+    "width": 812,
+    "height": 416,
+    "targets": {
+      "code": {
+        "x": 32,
+        "y": 110,
+        "width": 716,
+        "height": 120
+      }
+    }
   }
 }

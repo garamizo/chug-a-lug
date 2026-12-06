@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { datesIn, parseRich } from '../../src/lib/guideText';
 import { guide, guideTitle, guideUi, wordsIn } from '../../src/lib/guide';
-import { copy } from '../../src/lib/labels';
+import { copy, labels } from '../../src/lib/labels';
 import targets from '../../src/lib/guideTargets.json';
 import { rectInside } from '../../scripts/guide-shots-lib.mjs';
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -80,6 +80,29 @@ it('a walkthrough topic is only its steps; the tips live under help', () => {
   for (const tip of ['spam', copy.sendAgain, 'Open in browser', 'train card', 'saves by itself', '30 minutes'])
     expect(help, tip).toContain(tip);
   expect(help).not.toContain(copy.undoDrink);
+});
+it('a step the reader does on a screen shows that screen', () => {
+  const cards = guide.flatMap((s) => (s.steps ?? []).filter((t) => !t.shot).map((t) => `${s.id}: ${t.text}`));
+  expect(cards).toEqual([
+    'join: Tap the **join link** the Conductor sent you.',
+    'tab: Snap a photo. It counts once it sends.',
+    `plan: Vote on any route: **${labels.like}** or **${labels.dislike}**.`,
+    'plan: Or leave a comment at the bottom.',
+    'password: Open the email and tap the link within 30 minutes.'
+  ]);
+  const at = (id: string) => guide.find((s) => s.id === id)!.steps!;
+  expect(at('join').slice(5).map((t) => [t.shot, t.target])).toEqual([['code-mail', 'code'], ['join-code', 'code']]);
+  expect(at('password').at(-1)).toMatchObject({ shot: 'reset', target: 'password' });
+});
+it('Log a drink is only about drinks', () => {
+  expect(guide.find((s) => s.id === 'tab')!.steps!.map((t) => t.text).join(' ')).not.toContain(labels.broadcast);
+});
+it('planning ends on voting and commenting on routes', () => {
+  const steps = guide.find((s) => s.id === 'plan')!.steps!;
+  expect(steps.at(-1)!.text).toContain('comment');
+  expect(steps.at(-2)!.text).toContain(labels.like);
+  expect(steps.at(-2)!.text).toContain(labels.dislike);
+  expect(JSON.stringify(steps)).not.toContain(copy.nogo);
 });
 it('stepOf counts from one', () => { expect(guideUi.stepOf(3, 7)).toBe('3 of 7'); });
 it('app.html tells search engines to stay away', () => {

@@ -1,4 +1,7 @@
-// Screenshots for the family guide (/docs), from staging. Run from web/: `node scripts/guide-shots.mjs`.
+// Screenshots for the family guide (/docs), from staging. Run from web/: `node scripts/guide-shots.mjs`,
+// or `--only=signed-out` (no clock change: join, code, sign-in, forgot, reset, the code email),
+// `--only=crew` (the planner, off the event day) or `--only=live`, comma-separated; the shots not
+// taken keep their files and targets.
 // Spec: docs/superpowers/specs/2026-12-05-family-guide-design.md, "Screenshots"; the step targets it
 // records into src/lib/guideTargets.json: docs/superpowers/specs/2026-12-05-guide-simplify-design.md.
 //
@@ -7,7 +10,8 @@
 // their last-seen times. Never creates or revokes a join link: the join page's link check is answered in the browser.
 // Real people's names and posts never reach a shot: records are renamed or emptied in the browser.
 import { chromium } from 'playwright';
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { aliasesFor, clockBack, rectInside, sanitize, SCRUB_SOURCE, toImageRect, unionRect, withRestore } from './guide-shots-lib.mjs';
 
@@ -17,6 +21,13 @@ const OUT = fileURLToPath(new URL('../static/docs/', import.meta.url));
 // Where each step's balloon points, per shot, in image pixels (read by the guide page).
 const TARGETS = fileURLToPath(new URL('../src/lib/guideTargets.json', import.meta.url));
 const EVENT_MORNING = '2026-12-26T16:40:00Z'; // 10:40 Chicago, the crew at its first stop
+const PHASES = ['signed-out', 'crew', 'live'];
+const only = process.argv.find((a) => a.startsWith('--only='))?.slice(7).split(',') ?? PHASES;
+if (!only.length || only.some((p) => !PHASES.includes(p))) { console.error(`--only takes ${PHASES.join(', ')}`); process.exit(2); }
+const doing = (phase) => only.includes(phase);
+const needsClock = doing('crew') || doing('live');
+// The boarding-code email, built by the same hook that sends it (a made-up code).
+const { codeMail } = createRequire(import.meta.url)('../../pocketbase/pb_hooks/ticketMail.js');
 
 for (const url of [WEB, PB]) {
   const u = new URL(url);
@@ -109,16 +120,21 @@ async function intercept(route) {
   return route.fulfill({ response: res, json: sanitize(body, aliases) });
 }
 await ctx.route('**/api/crawl/join/link', (route) => route.fulfill({ json: {} }));
+// Continue on the join form is answered in the browser too: no sign-up, no email.
+await ctx.route('**/api/crawl/join', (route) => route.fulfill({ json: { signup_id: 'guide', secret: 'guide' } }));
 
 const page = await ctx.newPage();
 const signIn = async (s) => { await ctx.clearCookies(); await ctx.addCookies([{ name: 'pb_auth', value: encodeURIComponent(JSON.stringify(s)), url: WEB }]); };
 const open = async (path, ms = 5000) => { await page.goto(`${WEB}${path}`); await page.waitForTimeout(ms); };
 const settle = async () => { await page.waitForTimeout(1200); await page.evaluate(scrub, SCRUB_SOURCE); };
+// Forms focus their first field: a shot would show that gold outline beside the guide's own ring.
+const unfocus = () => page.evaluate(() => (document.activeElement instanceof HTMLElement) && document.activeElement.blur());
 
 // A blank page turns PNG + crop into WebP on a canvas: no image library needed.
 const canvasPage = await (await browser.newContext()).newPage();
-/** Every shot's size and step targets, written to TARGETS once the last shot is saved. */
-const shots = {};
+/** Every shot's size and step targets, written to TARGETS once the last shot is saved (over the
+ * shots this run did not take). */
+const shots = existsSync(TARGETS) ? JSON.parse(readFileSync(TARGETS, 'utf8')) : {};
 async function save(name, png, { clip, targets = {} } = {}) {
   const size = clip ?? { width: (page.viewportSize()?.width ?? 0) * DPR, height: (page.viewportSize()?.height ?? 0) * DPR };
   const inImage = Object.fromEntries(Object.entries(targets).map(([key, box]) => [key, toImageRect(box, clip, DPR)]));
@@ -150,24 +166,45 @@ const sheetBox = async (locator) => { const b = await box(locator); return { x: 
 
 mkdirSync(OUT, { recursive: true });
 let failed = false;
-const clockBefore = await readClock(), clockReadAt = Date.now();
-console.log('clock: found at', clockBefore.eventNow, 'rate', clockBefore.rate);
+const clockBefore = needsClock ? await readClock() : null, clockReadAt = Date.now();
+if (clockBefore) console.log('clock: found at', clockBefore.eventNow, 'rate', clockBefore.rate);
+else console.log('clock: not touched');
+const authCard = () => box(page.getByTestId('auth-card'));
+async function signedOut() {
+  await open(`/join#${'a'.repeat(32)}`);
+  await settle(); await unfocus();
+  await save('join', await shot(), { clip: px(await authCard(), 12), targets: {
+    name: await box(page.getByTestId('name-input')), email: await box(page.getByTestId('email-input')),
+    password: await box(page.locator('#join-password')), continue: await box(page.getByTestId('send-code')) } });
+  await page.getByTestId('name-input').fill('Sam');
+  await page.getByTestId('email-input').fill('sam@example.com');
+  await page.locator('#join-password').fill('guide-password');
+  await page.getByTestId('send-code').click();
+  await page.getByTestId('code-input').waitFor(); await settle(); await unfocus();
+  await save('join-code', await shot(), { clip: px(await authCard(), 12), targets: {
+    code: unionRect(await box(page.getByTestId('code-input')), await box(page.getByTestId('verify'))) } });
+  await open('/login'); await settle(); await unfocus();
+  await save('sign-in', await shot(), { clip: px(await authCard(), 12), targets: { forgot: await box(page.getByTestId('forgot')) } });
+  await page.getByText('Forgot password?').click(); await page.waitForTimeout(1500); await settle(); await unfocus();
+  await save('forgot', await shot(), { clip: px(await authCard(), 12), targets: {
+    email: await box(page.getByTestId('email-input')), send: await box(page.getByTestId('send-link')) } });
+  // Any token shows the form; nothing is sent until Set password.
+  await open('/reset-password#guide'); await settle(); await unfocus();
+  await save('reset', await shot(), { clip: px(await authCard(), 12), targets: {
+    password: unionRect(await box(page.getByTestId('password-input')), await box(page.getByTestId('set-password'))) } });
+  await page.setContent(codeMail('sam@example.com', '482913').html); await page.waitForTimeout(500);
+  const ticket = page.locator('table[bgcolor="#ffb400"]').first();
+  await save('code-mail', await shot(), { clip: px(await box(ticket), 24), targets: { code: await box(page.locator('[data-code]')) } });
+}
 try {
+  if (!needsClock) await signedOut();
+  else
   // Off-day shots need an ordinary day (on the event day home opens Live), so the clock follows real
   // time until the Live shots, and goes back to what it was doing afterwards whatever happens.
   await withRestore(() => clockCall({ action: 'follow' }), async () => {
-    // Signed out: join, sign in, forgot password.
-    await open(`/join#${'a'.repeat(32)}`);
-    await settle(); await save('join', await shot(), { clip: px(await box(page.getByTestId('auth-card')), 12), targets: {
-      name: await box(page.getByTestId('name-input')), email: await box(page.getByTestId('email-input')),
-      password: await box(page.locator('#join-password')), continue: await box(page.getByTestId('send-code')) } });
-    await open('/login'); await settle();
-    await save('sign-in', await shot(), { clip: px(await box(page.getByTestId('auth-card')), 12), targets: { forgot: await box(page.getByTestId('forgot')) } });
-    await page.getByText('Forgot password?').click(); await page.waitForTimeout(1500); await settle();
-    await save('forgot', await shot(), { clip: px(await box(page.getByTestId('auth-card')), 12), targets: {
-      email: await box(page.getByTestId('email-input')), send: await box(page.getByTestId('send-link')) } });
-
+    if (doing('signed-out')) await signedOut();
     // Signed in as crew, off the event day.
+    if (doing('crew')) {
     await signIn(crew);
     await open('/'); await settle();
     const ticket = await box(page.locator('.ticket').first());
@@ -190,8 +227,16 @@ try {
     await save('add-stop', await shot(), { targets: { place: await box(venue) } });
     await venue.click(); await page.waitForTimeout(4000); await settle();
     await save('venue', await shot(), { clip: px(await sheetBox(page.getByTestId('venue-sheet'))), targets: { add: await box(page.getByTestId('sheet-add')) } });
+    // A route: the votes under its name, then its comments at the bottom.
+    await open(`/plan/${draft.id}`); await settle();
+    await save('route', await shot(), { targets: { votes: unionRect(await box(page.getByTestId('vote-up')), await box(page.getByTestId('vote-down'))) } });
+    const comments = page.getByTestId('comments');
+    await comments.scrollIntoViewIfNeeded(); await page.evaluate(() => scrollBy(0, 200)); await settle();
+    await save('route-comments', await shot(), { targets: { comments: await box(comments) } });
+    }
 
     // Live on the event morning.
+    if (doing('live')) {
     await clockCall({ action: 'seek', at: EVENT_MORNING });
     await clockCall({ action: 'pause' });
     await open('/live', 7000); await settle();
@@ -201,8 +246,7 @@ try {
     await page.getByTestId('tab-drinks').click(); await page.waitForTimeout(1500); await settle();
     const drinks = await Promise.all((await page.getByTestId('tab-sheet').locator('button[data-testid^="drink-"]').all()).map(box));
     await save('tab', await shot(), { clip: px(await sheetBox(page.getByTestId('tab-sheet'))), targets: { buttons: unionRect(...drinks) } });
-    writeFileSync(TARGETS, `${JSON.stringify(shots, null, 2)}\n`);
-    console.log(`wrote web/src/lib/guideTargets.json (${Object.keys(shots).length} shots)`);
+    }
   }, async () => {
     try { await putClockBack(clockBefore, clockReadAt); }
     catch (e) {
@@ -211,6 +255,8 @@ try {
       failed = true;
     }
   });
+  writeFileSync(TARGETS, `${JSON.stringify(shots, null, 2)}\n`);
+  console.log(`wrote web/src/lib/guideTargets.json (${Object.keys(shots).length} shots)`);
 } catch (e) {
   failed = true; console.error(e);
 } finally {

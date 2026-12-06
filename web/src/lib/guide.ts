@@ -37,7 +37,12 @@ export const guideUi = {
     'add-stop': 'Add a stop: the best rated places near Naperville.',
     venue: 'A place with photos, hours and Add stop.',
     live: 'The Live screen: next train, stops, crew chat and the bottom bar.',
-    tab: 'The Tab: Shot, Cocktail, Beer, NA and Food.'
+    tab: 'The Tab: Shot, Cocktail, Beer, NA and Food.',
+    'code-mail': 'The email with a 6-digit boarding code on a gold ticket.',
+    'join-code': 'The screen to type the code, with Verify email.',
+    reset: 'The screen to type a new password, with Set password.',
+    route: 'A route with Cheers and Pass buttons under its name.',
+    'route-comments': 'The comments at the bottom of a route, with a box to type in.'
   } as Record<string, string>
 };
 
@@ -54,8 +59,8 @@ export const guide: GuideSection[] = [
       { shot: 'join', target: 'email', text: 'Type your email address.' },
       { shot: 'join', target: 'password', text: 'Make up a password, at least 8 letters.' },
       { shot: 'join', target: 'continue', text: `Tap [[${authCopy.continue}]].` },
-      { icon: '✉️', text: 'Open your email. Find the **6-digit code**.' },
-      { icon: '🔢', text: `Back in the app, type the code. Tap [[${copy.confirmCode}]].` }
+      { shot: 'code-mail', target: 'code', text: 'Open your email. Find the **6-digit code**.' },
+      { shot: 'join-code', target: 'code', text: `Back in the app, type the code. Tap [[${copy.confirmCode}]].` }
     ]
   },
   {
@@ -73,8 +78,7 @@ export const guide: GuideSection[] = [
     steps: [
       { shot: 'live', target: 'tab', text: `Tap **${L.drinkLog}** at the bottom.` },
       { shot: 'tab', target: 'buttons', text: "Tap what you're having." },
-      { icon: '📷', text: 'Snap a photo. It counts once it sends.' },
-      { icon: '📣', text: `A Conductor's **${L.broadcast}** stays on top until you tap [[${copy.gotIt}]].` }
+      { icon: '📷', text: 'Snap a photo. It counts once it sends.' }
     ]
   },
   {
@@ -87,7 +91,9 @@ export const guide: GuideSection[] = [
       { shot: 'add-stop', target: 'place', text: 'Tap a bar or restaurant to see it.' },
       { shot: 'venue', target: 'add', text: `Tap [[${copy.addThisStop}]].` },
       { shot: 'departure', target: 'departure', text: 'Pick the train we leave on.' },
-      { icon: '🗳️', text: `When asked, vote **${copy.go}** or **${copy.nogo}** on the final route.` }
+      // Pictures to come (`guide-shots.mjs --only=crew` takes 'route' and 'route-comments'; it moves staging's clock).
+      { icon: '🍻', text: `Vote on any route: **${L.like}** or **${L.dislike}**.` },
+      { icon: '💬', text: 'Or leave a comment at the bottom.' }
     ]
   },
   {
@@ -114,7 +120,7 @@ export const guide: GuideSection[] = [
       { shot: 'forgot', target: 'email', text: 'Type your email address.' },
       { shot: 'forgot', target: 'send', text: `Tap [[${copy.emailMeLink}]].` },
       { icon: '✉️', text: 'Open the email and tap the link within 30 minutes.' },
-      { icon: '🔑', text: `Type a new password. Tap [[${copy.setPassword}]].` }
+      { shot: 'reset', target: 'password', text: `Type a new password. Tap [[${copy.setPassword}]].` }
     ]
   },
   {

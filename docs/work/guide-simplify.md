@@ -1,15 +1,13 @@
 # Handoff: make the /docs family guide simple enough for non-tech family
 
-Status 2026-12-05: **built** on `feat/guide-simple` per
-`docs/superpowers/plans/2026-12-05-guide-simplify.md` (spec
-`docs/superpowers/specs/2026-12-05-guide-simplify-design.md`, both Codex-reviewed and approved by the
-user). Screenshots re-shot from staging with the user's OK (clock restored). Gate green apart from known
-flakes (password.spec:54, planning.spec:373, tab.spec:160, layoutSweep:184 — each passes on rerun) and
-sim `offline.spec.ts:3`, which already fails on `main`.
+Status 2026-12-05: **built, reviewed, merged to local `main`** (not pushed, production not rebuilt).
+Final reviews (code review + Codex) fixed; the user's staging review added fill-the-screen topics,
+moved the tips under help, new code/reset/email shots (see the spec's last section). Staging's web
+was built from this branch; its PocketBase still runs from the main checkout.
 
-Left: final reviews; the user checks /docs on a real older phone; `main` moved (menu-phases merged,
-8707b9d) so rebase onto it before the fast-forward; staging deploy (ask first); merge, push and
-production are the user's call.
+Left: the two Plan a route pictures (`node scripts/guide-shots.mjs --only=crew`, moves staging's clock
+for about a minute: ask first) replace the 🍻 / 💬 cards; the user checks /docs on a real older phone;
+deferred minors: step 1 not announced by screen readers, editor "start" ring crosses the Finish time.
 
 ## What the user wants (their words)
 
