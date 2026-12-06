@@ -113,6 +113,16 @@ describe('savedPosition', () => {
     expect(savedPosition(saved, ids, new Date(T(130)), true)).toEqual({ stopId: null, source: 'after' });
   });
 
+  it('a saved plan whose legs are being rewritten puts the crew before the crawl, so everything blocks', () => {
+    // A recompute deletes every leg before writing the new ones: with b's leg out missing, the clock
+    // would otherwise put every stop at the start and the crew past the end, and nothing would block.
+    const midRewrite = { ...saved, legs: [savedLegs[0], savedLegs[2]] };
+    expect(savedPosition(midRewrite, ids, new Date(T(45)), true)).toEqual({ stopId: null, source: 'before' });
+    expect(savedPosition({ ...saved, legs: [] }, ids, new Date(T(45)), true)).toEqual({ stopId: null, source: 'before' });
+    // The last stop's run home is not needed: nothing on the route comes after it.
+    expect(savedPosition({ ...saved, legs: savedLegs.slice(0, 2) }, ids, new Date(T(45)), true)).toEqual({ stopId: 'b', source: 'clock' });
+  });
+
   it('is null off the event day', () => {
     expect(savedPosition(saved, ids, new Date(T(45)), false)).toBeNull();
   });

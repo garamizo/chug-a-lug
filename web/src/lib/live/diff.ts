@@ -1,5 +1,6 @@
 // What changed in the plan, and the Bulletin that describes it. The Conductor edits the words before
 // they go out, so this only has to be right enough to save typing in a loud bar.
+import { sameTime } from '$lib/departures';
 import { stationGroups } from '$lib/dwell';
 import { copy } from '$lib/labels';
 import { fmtTime } from '$lib/time';
@@ -18,7 +19,8 @@ export type Change =
 
 /**
  * A Hold is one per station visit whose departure the Conductor picked in this edit and whose
- * out-leg departure differs from the saved one. A train that moved only because of an earlier pick,
+ * out-leg departure differs from the saved one (compared as instants: a record and a preview spell
+ * them differently). A baseline parked by an older editor, without legs, gives none. A train that moved only because of an earlier pick,
  * or typed minutes that kept the departure, give none.
  */
 export function planDiff(before: PlanSnapshot, after: PlanSnapshot): Change[] {
@@ -26,7 +28,9 @@ export function planDiff(before: PlanSnapshot, after: PlanSnapshot): Change[] {
   const byId = new Map(before.stops.map((s) => [s.id, s]));
   const afterById = new Map(after.stops.map((s) => [s.id, s]));
   const ordered = [...after.stops].sort((a, b) => a.order - b.order);
-  const departOf = (legs: DiffLeg[], id: string) => legs.find((l) => l.from_stop === id)?.depart_at ?? null;
+  const departOf = (legs: DiffLeg[] | undefined, id: string) => (legs ?? []).find((l) => l.from_stop === id)?.depart_at ?? null;
+  // The saved visits, in saved order: a visit's baseline is the train its saved last place left on.
+  const beforeVisits = stationGroups(before.stops);
 
   for (const stop of before.stops) {
     if (!afterById.has(stop.id)) changes.push({ kind: 'annul', stopName: stop.name });
@@ -34,18 +38,20 @@ export function planDiff(before: PlanSnapshot, after: PlanSnapshot): Change[] {
   for (const stop of ordered) {
     if (!byId.has(stop.id)) changes.push({ kind: 'extra', stopName: stop.name, stationName: stop.station_name });
   }
-  const picked = new Set(after.picked);
+  const picked = new Set(after.picked ?? []);
   for (const group of stationGroups(ordered)) {
     const last = group[group.length - 1];
     // Any stop of the visit counts: the pick was recorded on the last stop at the time, and an add
     // after it or a removal of it changes which stop is last. A picked stop moved into another visit
     // marks that visit picked; the Hold still needs a changed departure, so that is acceptable.
     if (!group.some((g) => picked.has(g.id))) continue;
-    // The baseline is the visit's previous out-leg: the last stop in the group that had one before.
-    const prev = [...group].reverse().find((g) => departOf(before.legs, g.id));
-    const was = prev ? departOf(before.legs, prev.id) : null;
+    // The baseline is the saved visit this one grew from (the latest one sharing a place with it),
+    // left from its saved last place: an inner walk out of a place that is last only now is not it.
+    const ids = new Set(group.map((g) => g.id));
+    const origin = beforeVisits.findLast((v) => v.some((s) => ids.has(s.id)));
+    const was = origin ? departOf(before.legs, origin[origin.length - 1].id) : null;
     const now = departOf(after.legs, last.id);
-    if (was && now && was !== now) changes.push({ kind: 'hold', stopName: last.name, departAt: now });
+    if (was && now && !sameTime(was, now)) changes.push({ kind: 'hold', stopName: last.name, departAt: now });
   }
   // A reorder is reported once, on the stop that moved earliest in the new plan.
   const kept = ordered.filter((s) => byId.has(s.id));

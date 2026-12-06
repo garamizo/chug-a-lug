@@ -106,6 +106,39 @@ describe('planDiff holds per station visit', () => {
   });
 });
 
+describe('planDiff baseline (final review)', () => {
+  // A and B at Wheaton (a walk between them), C at Union Station: the visit leaves on B's train.
+  const walkThenTrain = {
+    stops: [stop('a', 1, 'Pizza Barn', 30, 'Wheaton'), stop('b', 2, 'Tap Room', 30, 'Wheaton'), stop('c', 3, 'Beer Hall', 60, 'Union Station')],
+    legs: [{ from_stop: 'a', to_stop: 'b', depart_at: T(10) }, { from_stop: 'b', to_stop: 'c', depart_at: T(20) }, { from_stop: 'c', to_stop: '', depart_at: T(30) }],
+    picked: [] as string[]
+  };
+  const holds = (c: Change[]) => c.filter((x) => x.kind === 'hold');
+
+  it('remove the last place, then pick: the baseline is the visit\'s old train, not the inner walk', () => {
+    const after = { stops: [walkThenTrain.stops[0], { ...walkThenTrain.stops[2], order: 2 }],
+      legs: [{ from_stop: 'a', to_stop: 'c', depart_at: T(10) }, { from_stop: 'c', to_stop: '', depart_at: T(30) }], picked: ['a'] };
+    expect(holds(planDiff(walkThenTrain, after))).toEqual([{ kind: 'hold', stopName: 'Pizza Barn', departAt: T(10) }]);
+  });
+
+  it('move the inner place last, then pick: the baseline is the visit\'s old train', () => {
+    const after = { stops: [{ ...walkThenTrain.stops[1], order: 1 }, { ...walkThenTrain.stops[0], order: 2 }, walkThenTrain.stops[2]],
+      legs: [{ from_stop: 'b', to_stop: 'a', depart_at: T(5) }, { from_stop: 'a', to_stop: 'c', depart_at: T(10) }, { from_stop: 'c', to_stop: '', depart_at: T(30) }], picked: ['a'] };
+    expect(holds(planDiff(walkThenTrain, after))).toEqual([{ kind: 'hold', stopName: 'Pizza Barn', departAt: T(10) }]);
+  });
+
+  it('the same instant spelled as a record and as a preview is no Hold', () => {
+    const saved = { ...walkThenTrain, legs: walkThenTrain.legs.map((l) => ({ ...l, depart_at: l.depart_at.replace('T', ' ') })) };
+    expect(saved.legs[1].depart_at).toBe('2026-12-26 20:20:00.000Z');
+    expect(planDiff(saved, { ...walkThenTrain, picked: ['b'] })).toEqual([]);
+  });
+
+  it('a baseline parked without legs (an older editor) gives no Hold and does not throw', () => {
+    const old = { stops: walkThenTrain.stops } as unknown as Parameters<typeof planDiff>[0];
+    expect(planDiff(old, { ...walkThenTrain, legs: [{ from_stop: 'b', to_stop: 'c', depart_at: T(44) }], picked: ['b'] })).toEqual([]);
+  });
+});
+
 describe('bulletinKind', () => {
   it('picks the most significant change', () => {
     expect(bulletinKind([{ kind: 'hold', stopName: 'x', departAt: null }, { kind: 'annul', stopName: 'y' }])).toBe('annul');

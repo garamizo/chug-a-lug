@@ -16,7 +16,7 @@
   import { cloneRoute } from '$lib/cloneRoute';
   import { liveDay } from '$lib/live/day.svelte';
   import { recordActions, type PlanActions, type StationIntent, type StationResult } from '$lib/planActions';
-  import { addStopIntent, applyStationIntent, commitPayload, newRecordId, setTitle, stagePlan, type StagedPlan, type StagedStop } from '$lib/live/staged';
+  import { addStopIntent, applyStationIntent, commitPayload, newRecordId, restoreParked, setTitle, stagePlan, type StagedPlan, type StagedStop } from '$lib/live/staged';
   import { insertionIndex, plannerStations } from '$lib/lineMap';
   import { bulletinKind, bulletinText, planDiff, type BulletinKind, type PlanSnapshot } from '$lib/live/diff';
   import { previewPlan } from '$lib/live/preview';
@@ -120,7 +120,7 @@
       // there is one, otherwise from the records. Later realtime reloads must not clobber an edit
       // in progress.
       if (draft.itinerary.status === 'locked' && !plan) {
-        const parked = readParked();
+        const parked = readParked(loaded.legs);
         if (parked) { plan = parked.plan; before = parked.before; }
         else {
           plan = stagePlan(loaded.stops);
@@ -150,15 +150,12 @@
     try { sessionStorage.setItem(PARK_KEY, JSON.stringify({ plan, before, parkedAt: Date.now() })); } catch { /* private mode */ }
   }
   /** Consumes the parked copy if there is one fresh enough to trust; an older one is discarded. */
-  function readParked(): { plan: StagedPlan; before: PlanSnapshot } | null {
+  function readParked(savedLegs: Leg[]): { plan: StagedPlan; before: PlanSnapshot } | null {
     try {
       const raw = sessionStorage.getItem(PARK_KEY);
       if (!raw) return null;
       sessionStorage.removeItem(PARK_KEY);
-      const parked = JSON.parse(raw) as { plan: StagedPlan; before: PlanSnapshot; parkedAt?: number };
-      if (!parked.plan?.stops?.length) return null;
-      if (typeof parked.parkedAt !== 'number' || Date.now() - parked.parkedAt > PARK_MAX_AGE_MS) return null;
-      return { ...parked, plan: { ...parked.plan, picked: parked.plan.picked ?? [] } };
+      return restoreParked(raw, savedLegs.map((l) => ({ from_stop: l.from_stop, to_stop: l.to_stop, depart_at: l.depart_at })), Date.now(), PARK_MAX_AGE_MS);
     } catch { return null; }
   }
   function clearParked() {

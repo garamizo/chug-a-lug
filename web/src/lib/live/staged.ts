@@ -3,6 +3,7 @@
 import type { Stop, VenueKind } from '$lib/types';
 import { addToStation, editStation, stationGroups, type StationEdit, type StationIntent, type StationResult } from '$lib/dwell';
 import { overCap } from '$lib/labels';
+import type { DiffLeg, PlanSnapshot } from '$lib/live/diff';
 
 const ID_ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789';
 
@@ -106,6 +107,24 @@ export function addStopIntent(plan: StagedPlan, stop: Omit<StagedStop, 'id' | 'o
   const edit = addToStation(sorted(plan.stops), { ...stop, id: newRecordId(), isNew: true, order: 0 }, index, { startStation: !!opts.startStation });
   if (!edit.ok) return { plan, result: { ok: false, message: overCap(edit.name), refused: true } };
   return { plan: withEdit(plan, edit), result: { ok: true, zeroed: edit.zeroed } };
+}
+
+/**
+ * A staged plan parked before the venue picker, read back: null when it is unreadable, empty or
+ * older than `maxAgeMs`. A park written by an older editor has no picks and no legs in its baseline;
+ * the baseline then takes the saved legs (`savedLegs`, read from the records again), which are what
+ * it would have held, so the Bulletin can still diff against it.
+ */
+export function restoreParked(raw: string, savedLegs: DiffLeg[], now: number, maxAgeMs: number): { plan: StagedPlan; before: PlanSnapshot } | null {
+  try {
+    const parked = JSON.parse(raw) as { plan?: StagedPlan; before?: Partial<PlanSnapshot>; parkedAt?: number };
+    if (!parked.plan?.stops?.length || !parked.before?.stops) return null;
+    if (typeof parked.parkedAt !== 'number' || now - parked.parkedAt > maxAgeMs) return null;
+    return {
+      plan: { ...parked.plan, picked: parked.plan.picked ?? [] },
+      before: { stops: parked.before.stops, legs: parked.before.legs ?? savedLegs, picked: parked.before.picked ?? [] }
+    };
+  } catch { return null; }
 }
 
 export function commitPayload(plan: StagedPlan, itineraryId: string) {

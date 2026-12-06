@@ -192,3 +192,30 @@ describe('station edits keep the departure', () => {
     expect(removeStop(plan, 'b', boarding).picked).toEqual(['a']);
   });
 });
+
+describe('restoreParked', () => {
+  const saved = [{ from_stop: 'a', to_stop: 'b', depart_at: '2026-12-26 20:20:00.000Z' }];
+  const plan = { stops: [{ id: 'a', order: 1, name: 'A', kind: 'bar', station_id: 'W', station_name: 'Wheaton', dwell_min: 60, walk_min: 5, direction: '' }], removed: [] };
+  const parked = (body: object, at = 1_000) => JSON.stringify({ ...body, parkedAt: at });
+
+  it('an older park, without legs or picks, gets the saved legs as its baseline and no picks', () => {
+    const restored = staged.restoreParked(parked({ plan, before: { stops: plan.stops } }), saved, 2_000, 60_000);
+    expect(restored?.plan.picked).toEqual([]);
+    expect(restored?.before.legs).toEqual(saved);
+    expect(restored?.before.picked).toEqual([]);
+  });
+
+  it('a current park keeps its own baseline', () => {
+    const own = [{ from_stop: 'a', to_stop: 'b', depart_at: '2026-12-26T20:10:00.000Z' }];
+    const restored = staged.restoreParked(parked({ plan: { ...plan, picked: ['a'] }, before: { stops: plan.stops, legs: own, picked: [] } }), saved, 2_000, 60_000);
+    expect(restored?.plan.picked).toEqual(['a']);
+    expect(restored?.before.legs).toEqual(own);
+  });
+
+  it('a stale, empty or unreadable park is nothing', () => {
+    expect(staged.restoreParked(parked({ plan, before: { stops: plan.stops } }), saved, 100_000, 60_000)).toBeNull();
+    expect(staged.restoreParked(parked({ plan: { ...plan, stops: [] }, before: { stops: [] } }), saved, 2_000, 60_000)).toBeNull();
+    expect(staged.restoreParked(JSON.stringify({ plan, before: { stops: plan.stops } }), saved, 2_000, 60_000)).toBeNull();
+    expect(staged.restoreParked('{', saved, 2_000, 60_000)).toBeNull();
+  });
+});

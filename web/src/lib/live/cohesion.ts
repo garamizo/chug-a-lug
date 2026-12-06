@@ -17,9 +17,16 @@ export type Position = { stopId: string | null; source: 'before' | 'clock' | 'af
  * what the crew is actually riding; the candidate is only a proposal, so it never sets the position.
  * A saved stop the candidate removed maps to the next surviving stop in saved order (or the last
  * candidate stop when nothing after it survives).
+ *
+ * A saved plan missing a leg out of any stop but the last is being rewritten (a recompute deletes
+ * every leg before writing the new ones): its clock cannot be trusted, so the crew counts as before
+ * the crawl and every impossible leg blocks until the legs are back.
  */
 export function savedPosition(saved: { stops: Stop[]; legs: Leg[]; startAt: Date }, candidateIds: string[], now: Date, eventDay: boolean): Position {
   if (!eventDay) return null;
+  const leaves = new Set(saved.legs.map((l) => l.from_stop));
+  const inner = [...saved.stops].sort((a, b) => a.order - b.order).slice(0, -1);
+  if (inner.some((s) => !leaves.has(s.id))) return { stopId: null, source: 'before' };
   const here = currentStop(saved.stops, saved.legs, now, { startAt: saved.startAt });
   if (here.source === 'before' || !here.stop) return { stopId: null, source: 'before' };
   if (here.source === 'after') return { stopId: null, source: 'after' };

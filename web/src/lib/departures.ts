@@ -27,7 +27,7 @@ export function visitDepartures(stops: StopRef[], legs: LegRef[]): Visit[] {
 }
 
 /** Two departures are the same minute, whichever way the timestamp is spelled (record or preview). */
-const sameTime = (a: string, b: string) => {
+export const sameTime = (a: string, b: string) => {
   const x = Date.parse(a.replace(' ', 'T')), y = Date.parse(b.replace(' ', 'T'));
   return Number.isNaN(x) || Number.isNaN(y) ? a === b : x === y;
 };
@@ -49,4 +49,40 @@ export function movedDeparture(before: Visit[], after: Visit[], picked: Iterable
     if (a.departAt && b.departAt && !sameTime(a.departAt, b.departAt)) return { name: a.last.name, departAt: a.departAt };
   }
   return null;
+}
+
+/**
+ * The planner screen's watch over its departures while edits land. `before`: the departures the
+ * next legs are compared with; `picked`: visits whose train a pick moved on purpose; `landed`: a
+ * pick's new train has shown up in the legs.
+ */
+export type Watch = { before: Visit[]; picked: Set<string>; until: number; edit: number; landed: boolean };
+export const WATCH_MS = 60_000;
+
+/**
+ * An edit is about to land (`current`: the departures on screen now). A watch over a minute old
+ * starts over. Once a pick's own legs have landed, the next edit compares against those legs and
+ * the pick is no longer exempt: a later edit that moves its train, or one after it, is a surprise.
+ */
+export function watchEdit(watch: Watch | null, current: Visit[], edit: number, now: number, picked?: string): Watch {
+  const fresh = !watch || now > watch.until;
+  const next: Watch = fresh || watch!.landed
+    ? { before: current, picked: new Set(), until: 0, edit, landed: false }
+    : { ...watch!, picked: new Set(watch!.picked) };
+  if (picked) next.picked.add(picked);
+  return { ...next, until: now + WATCH_MS, edit };
+}
+
+/**
+ * New legs arrived (`after`). Returns the watch to keep (null once it has ended) and the departure
+ * that moved without being picked, with the edit it belongs to, if any.
+ */
+export function watchLegs(watch: Watch | null, after: Visit[], now: number): { watch: Watch | null; moved: { name: string; departAt: string; edit: number } | null } {
+  if (!watch || now > watch.until) return { watch: null, moved: null };
+  const moved = movedDeparture(watch.before, after, watch.picked);
+  if (moved) return { watch: null, moved: { ...moved, edit: watch.edit } };
+  // A picked visit now leaving on another train than before: the pick's legs are in.
+  const landed = watch.landed || after.some((a) => a.ids.some((id) => watch.picked.has(id))
+    && !!a.departAt && watch.before.some((b) => same(a, b) && !!b.departAt && !sameTime(a.departAt!, b.departAt)));
+  return { watch: landed === watch.landed ? watch : { ...watch, landed }, moved: null };
 }

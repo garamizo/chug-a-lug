@@ -292,6 +292,33 @@ test('an add that makes the kept train unreachable flashes the new departure', a
   await expect(page.getByTestId('dwell-1').locator('option:checked')).toContainText('1:55 PM');
 });
 
+test('a picked train is watched again: an add that then makes it unreachable flashes', async ({ page }) => {
+  // Far Tavern is a 7-minute walk from La Grange (500 m north).
+  await page.route('**/api/places/nearby**', (route) => route.fulfill({ json: {
+    station: { id: 'LAGRANGE', name: 'LAGRANGE', lat: 0, lon: 0 }, fetchedAt: '2026-09-19T00:00:00.000Z',
+    venues: [{ source: 'google', id: 'far1', name: 'Far Tavern', kind: 'bar', lat: 41.8189444, lon: -87.8694444, distanceM: 500 }]
+  } }));
+  await login(page, 'E2E Skipper', ADMIN);
+  // Start 12:40 at La Grange with 90 minutes at Grange Tap: the 1:55 PM train.
+  const { itineraryId } = await seedDraftRoute({ ownerName: 'E2E Skipper', eventDate: '2026-12-26', startTime: '12:40', stops: [
+    { name: 'Grange Tap', station_id: 'LAGRANGE', station_name: 'La Grange Road', direction: 'out', dwell_min: 90 },
+    { name: 'Naperville Wine Bar', station_id: 'NAPERVILLE', station_name: 'Naperville', direction: 'back' }
+  ] });
+  await page.goto(`/plan/${itineraryId}/edit`);
+  await expect(page.getByTestId('dwell-0').locator('option:checked')).toContainText('1:55 PM');
+  // Picked back to the 12:55 PM: that move is on purpose, and nothing flashes.
+  await page.getByTestId('dwell-0').selectOption({ index: 0 });
+  await expect(page.getByTestId('stop-row-1')).toContainText('Arrive 1:25 PM');
+  await expect(page.getByTestId('flash')).toHaveCount(0);
+  // Far Tavern then cannot make the picked 12:55 PM: the next train goes, and that is named.
+  await page.getByTestId('station-dot-LAGRANGE').click();
+  await page.getByTestId('venue-far1').click();
+  await page.getByTestId('sheet-add').click();
+  await expect(page).toHaveURL(/\/edit$/);
+  await expect(page.getByTestId('stop-row-1')).toContainText('Far Tavern');
+  await expect(page.getByTestId('flash')).toContainText(departureMoved('Far Tavern', '1:55 PM'));
+});
+
 test('an add that leaves a place with no time names it', async ({ page }) => {
   // Far Tavern is a 7-minute walk from La Grange: 10 minutes at Grange Tap cannot pay for walking
   // there and back, so the station's stay is 0 and Grange Tap is cut to nothing.

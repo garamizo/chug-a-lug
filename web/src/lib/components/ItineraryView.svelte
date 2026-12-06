@@ -7,7 +7,7 @@
   import { routeFinish } from '$lib/routeStats';
   import type { DwellChoice, Itinerary, Leg, Line, Station, Stop, StopLike } from '$lib/types';
   import { editStation, stationGroups } from '$lib/dwell';
-  import { departsKey, movedDeparture, visitDepartures, zeroedKey, type Visit } from '$lib/departures';
+  import { departsKey, visitDepartures, watchEdit, watchLegs, WATCH_MS, zeroedKey, type Visit, type Watch } from '$lib/departures';
   import { stopPhoto } from '$lib/photo';
   import type { PlanActions, StationIntent, StationResult } from '$lib/planActions';
   import Flash from './Flash.svelte';
@@ -109,14 +109,11 @@
   // The watch lasts a minute after the last edit. Within it, a train moved by someone else's change
   // (another session's edit to this route) would be named as this edit's doing: an accepted cost,
   // since `movedDeparture` only compares visits that still line up and legs out that still match.
-  const WATCH_MS = 60_000;
-  let watch: { before: Visit[]; picked: Set<string>; until: number; edit: number } | null = null;
+  // A pick's train moves on purpose; once its new legs are in, the next edit is watched against them
+  // with the pick no longer exempt (`watchEdit`), so a later edit that moves it again is named.
+  let watch: Watch | null = null;
   function watchDepartures(edit: number, picked?: string) {
-    const now = Date.now();
-    if (!watch || now > watch.until) watch = { before: visitDepartures(sorted, legs), picked: new Set(), until: 0, edit };
-    if (picked) watch.picked.add(picked);
-    watch.until = now + WATCH_MS;
-    watch.edit = edit;
+    watch = watchEdit(watch, visitDepartures(sorted, legs), edit, Date.now(), picked);
   }
   // An add leaves for the venue picker and comes back to a new screen: the departures go with it,
   // and the add page leaves the places it zeroed beside them. The add page drops the departures if
@@ -133,7 +130,7 @@
       if (raw) {
         sessionStorage.removeItem(departsKey(itinerary.id));
         const kept = JSON.parse(raw) as { before: Visit[]; picked: string[]; at: number };
-        if (Array.isArray(kept.before) && Date.now() - kept.at < DEPARTS_MAX_AGE_MS) watch = { before: kept.before, picked: new Set(kept.picked), until: Date.now() + WATCH_MS, edit };
+        if (Array.isArray(kept.before) && Date.now() - kept.at < DEPARTS_MAX_AGE_MS) watch = { before: kept.before, picked: new Set(kept.picked), until: Date.now() + WATCH_MS, edit, landed: false };
       }
       const zeroed = sessionStorage.getItem(zeroedKey(itinerary.id));
       if (zeroed) {
@@ -148,10 +145,9 @@
     const after = visitDepartures(sorted, legs);
     untrack(() => {
       if (!recalled) { recalled = true; recallDepartures(); }
-      if (!watch) return;
-      if (Date.now() > watch.until) { watch = null; return; }
-      const moved = movedDeparture(watch.before, after, watch.picked);
-      if (moved) { const edit = watch.edit; watch = null; say(departureMoved(moved.name, fmtTime(moved.departAt)), edit); }
+      const checked = watchLegs(watch, after, Date.now());
+      watch = checked.watch;
+      if (checked.moved) say(departureMoved(checked.moved.name, fmtTime(checked.moved.departAt)), checked.moved.edit);
     });
   });
 
