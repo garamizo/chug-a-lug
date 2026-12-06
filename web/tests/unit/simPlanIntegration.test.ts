@@ -4,8 +4,7 @@ import { fixtureSchedule } from '../fixtures/loadFixture';
 const state = vi.hoisted(() => ({
   clock: null as ReturnType<typeof createClockService> | null,
   trigger: null as (() => void) | null,
-  rows: [] as { collection: string; body: Record<string, unknown> }[],
-  anchor: null as { stop: string; at: string; expand: { user: { is_admin: boolean } } } | null
+  rows: [] as { collection: string; body: Record<string, unknown> }[]
 }));
 vi.mock('$lib/server/sim/clock', () => ({ simulationClock: {
   readContext: () => state.clock!.readContext(),
@@ -20,12 +19,11 @@ vi.mock('$lib/server/pb', () => ({
   adminPb: async () => ({ filter: (s: string) => s, collection: (collection: string) => ({
     getOne: async () => ({ id: 'itinerary000001', status: 'locked', event_date: '2026-12-26', start_time: '11:00' }),
     getFullList: async () => collection === 'stops' ? stops : [],
-    getList: async () => ({ items: state.anchor ? [state.anchor] : [] }),
+    getList: async () => ({ items: [] }),
     update: async () => { state.trigger?.(); },
     delete: async () => {},
     create: async (body: Record<string, unknown>) => {
       state.rows.push({ collection, body });
-      if (collection === 'checkins') state.anchor = { stop: body.stop as string, at: body.at as string, expand: { user: { is_admin: true } } };
       return { id: 'created' };
     }
   }) })
@@ -35,7 +33,7 @@ const { POST } = await import('../../src/routes/api/plan/commit/+server');
 const { recomputeItinerary } = await import('$lib/server/recompute');
 const { metra } = await import('$lib/server/metra');
 beforeEach(() => {
-  state.rows = []; state.anchor = null; state.trigger = null;
+  state.rows = []; state.trigger = null;
   state.clock = createClockService({ enabled: () => true, runId: () => 'test',
     read: async () => ({ runId: 'test', revision: 1, epochStart: '2026-12-26T18:00:00.000Z',
       wallStart: '2026-09-21T12:00:00.000Z', rate: 0, resumeRate: 1, serviceDate: '2026-12-26',
@@ -51,7 +49,7 @@ it('finishes hook-triggered recomputes and explicit commit under nested leases w
     return fixtureSchedule();
   });
   const result = await POST({ request: new Request('http://x/api/plan/commit', { method: 'POST',
-    body: JSON.stringify({ itinerary: 'itinerary000001', stops, removed: [], anchorStopId: stops[0].id, clockRevision: 1 }) }) } as never);
+    body: JSON.stringify({ itinerary: 'itinerary000001', stops, removed: [], clockRevision: 1 }) }) } as never);
   expect(result.status).toBe(200);
   await Promise.all(pending);
   expect(pending).toHaveLength(2);
@@ -59,7 +57,7 @@ it('finishes hook-triggered recomputes and explicit commit under nested leases w
   expect(logs).toHaveLength(4);
   expect(logs.every(r => r.body.at === '2026-12-26T18:00:00.000Z')).toBe(true);
   const legs = state.rows.filter(r => r.collection === 'legs');
-  // Anchored 12:00 at La Grange, the platform target 13:05 snaps to BN2 at 12:30 (35 min) over BN4 at 14:30.
+  // Planned from the 11:00 start: the platform target 12:05 snaps to BN2 at 12:30 over BN4 at 14:30.
   expect(legs.at(-1)?.body.depart_at).toBe('2026-12-26T18:30:00.000Z');
   expect(Math.abs(Date.now() - Date.parse(legs.at(-1)!.body.computed_at as string))).toBeLessThan(10000);
   await expect(state.clock!.change(1, { action: 'pause' })).resolves.toMatchObject({ revision: 2 });

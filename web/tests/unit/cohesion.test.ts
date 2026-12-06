@@ -121,10 +121,24 @@ describe('savedPosition', () => {
     expect(savedPosition(saved, ['a', 'c'], new Date(T(45)), true)).toEqual({ stopId: 'c', source: 'clock' });
   });
 
+  it('a removed position stop replaced by a new stop maps to the next surviving stop, not the new one', () => {
+    const sv = ['a', 'x', 'z'].map((id, i) => ({ id, order: i + 1, station_id: id, dwell_min: 30, walk_min: 5 })) as unknown as Stop[];
+    const old = { stops: sv, legs: [leg('a', 'x', 30, 40), leg('x', 'z', 70, 80), leg('z', '', 110, 120)], startAt };
+    expect(savedPosition(old, ['a', 'x', 'z'], new Date(T(45)), true)).toEqual({ stopId: 'x', source: 'clock' });
+    expect(savedPosition(old, ['a', 'y', 'z'], new Date(T(45)), true)).toEqual({ stopId: 'z', source: 'clock' });
+  });
+
   it('an impossible candidate leg whose synthetic arrival is in the past still blocks', () => {
     // The crew is at stop b by the saved clock; the candidate's leg from b is impossible with an arrival long past.
     const position = savedPosition(saved, ids, new Date(T(45)), true);
+    expect(position).toEqual(at('b'));
     const past = { fromStopId: 'b', toStopId: 'c', kind: 'impossible' as const, arriveAt: T(-600) };
     expect(impossibleAhead({ ...base, legs: [past], position })).toHaveLength(1);
+    // Negative control: had the candidate's legs set the position, the crew would sit past b (that
+    // leg's arrival is long gone) and the same impossible leg would be written off as history.
+    const candidateLegs = [leg('a', 'b', 30, 40), { ...leg('b', 'c', 70, 80), kind: 'impossible', arrive_at: T(-600) } as Leg, leg('c', '', 110, 120)];
+    const wrong = savedPosition({ stops: savedStops, legs: candidateLegs, startAt }, ids, new Date(T(45)), true);
+    expect(wrong).not.toEqual(position);
+    expect(impossibleAhead({ ...base, legs: [past], position: wrong })).toHaveLength(0);
   });
 });

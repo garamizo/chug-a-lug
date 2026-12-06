@@ -3,9 +3,9 @@ import { ClockServiceError } from '$lib/server/sim/service';
 import { error, json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { adminPb, requireUser, userPb } from '$lib/server/pb';
-import { activeAnchor, computeLegs, readStops } from '$lib/server/plan';
+import { computeLegs, readStops } from '$lib/server/plan';
 import { recomputeItinerary } from '$lib/server/recompute';
-import { cohesionBlockers, impossibleAhead, savedPosition } from '$lib/live/cohesion';
+import { cohesionBlockers, savedPosition } from '$lib/live/cohesion';
 import { checkTitle } from '$lib/server/routeTitle';
 import { titleError } from '$lib/routeTitle';
 import { copy } from '$lib/labels';
@@ -26,7 +26,7 @@ type CommitStop = {
 };
 type CommitBody = {
   clockRevision?: number;
-  itinerary?: string; anchorStopId?: string; stops?: CommitStop[]; removed?: string[];
+  itinerary?: string; stops?: CommitStop[]; removed?: string[];
   bulletin?: { id: string; kind: BulletinKind; body: string } | null;
   title?: string;
 };
@@ -50,22 +50,19 @@ const fields = (s: CommitStop) => ({
   ...(s.direction === undefined ? {} : { direction: s.direction })
 });
 
-// The only write path for a locked route: reconcile, validate, rename, apply, anchor, recompute,
+// The only write path for a locked route: reconcile, validate, rename, apply, recompute,
 // tell the crew, log. PocketBase has no cross-request transaction, so instead of pretending this is
 // atomic every stop and Bulletin write is keyed by an id the editor generated and is safe to repeat:
 // the same payload sent again after a failure at any step converges on the same route, with no
 // duplicate stop and no second Bulletin. The rename is naturally idempotent too — a retry sends the
-// same title, which is a no-op once it has already landed. (The `checkins` anchor row and the
-// `event_log` entry are not deduplicated the same way: a retry adds another anchor and Train Sheet
-// entry. When the clock is paused, action_order breaks timestamp ties so the latest accepted anchor
-// still wins.)
+// same title, which is a no-op once it has already landed. (The `event_log` entry is not
+// deduplicated the same way: a retry adds another Train Sheet entry.)
 export const POST: RequestHandler = async ({ request }) => {
   const user = await requireUser(request, { fresh: true });
   if (!user.is_admin) throw error(403, 'Only the Conductor can change The Route.');
 
   const body = (await request.json()) as CommitBody;
   const id = String(body.itinerary ?? '');
-  const anchorStopId = String(body.anchorStopId ?? '');
   const stops = body.stops ?? [];
   const removed = body.removed ?? [];
   if (!/^[a-z0-9]{15}$/.test(id)) throw error(400, 'itinerary id required');
@@ -95,7 +92,7 @@ export const POST: RequestHandler = async ({ request }) => {
     //
     //    `accounted` includes every id the editor sent, staged-new stops included — not just the ones
     //    it claims already exist. Otherwise a retry after a partial commit (say, the new stop got
-    //    created but the anchor write or the recompute then failed) sees that stop in `persisted` but
+    //    created but the recompute then failed) sees that stop in `persisted` but
     //    not in `accounted`, and refuses forever as "stale" even though the identical payload is what
     //    the editor is trying, correctly, to converge on.
     //
@@ -134,19 +131,15 @@ export const POST: RequestHandler = async ({ request }) => {
     // real delete this request has to make.
     const toRemove = removed.filter((stopId) => persisted.has(stopId));
 
-    // 2. Validate. `activeAnchor` only lets the position steer the plan on the event's own day —
-    //    opening The Route early to fix a closed bar must not anchor the train search to a timestamp
-    //    that isn't even the same service day (see `activeAnchor`'s own comment).
-    //
-    //    "Behind the crew" comes from the *saved* plan's clock (`savedStops`/`savedLegs`, read above
-    //    before any write), never from the candidate: the crew is riding what is saved. The one
-    //    position gates the 409 and the `impossible` count the response reports.
+    // 2. Validate. "Behind the crew" comes from the *saved* plan's clock (`savedStops`/`savedLegs`, read
+    //    above before any write), never from the candidate: the crew is riding what is saved. The one
+    //    position gates the 409 and is handed to the recompute, which reports the count over the legs
+    //    it actually saved. Planning is always from `start_time`: there is no check-in anchor.
     const at = context.eventNow;
-    const anchor = activeAnchor(itinerary.event_date, anchorStopId ? { stopId: anchorStopId, at } : null, new Date(at));
     const legs = await computeLegs({
       date: itinerary.event_date,
       startMin: parseHm(itinerary.start_time),
-      anchor, startStation: itinerary.start_station || null,
+      startStation: itinerary.start_station || null,
       stops: planStops, context
     });
     const position = savedPosition(
@@ -213,14 +206,12 @@ export const POST: RequestHandler = async ({ request }) => {
         }
       }
 
-      // 4. The anchor, now that every stop it could point at exists.
-      await pb.collection('checkins').create({ user: user.id, stop: anchorStopId, kind: 'at_stop', at });
+      // 4. The legs everyone reads. The stops hooks fire their own recomputes; the per-itinerary queue
+      //    serialises them and they converge on this result. The position was captured before any
+      //    write, so the count is over what the crew was following, not the plan just saved.
+      const recomputed = await recomputeItinerary(id, context, { position });
 
-      // 5. The legs everyone reads. The stops hooks fire their own recomputes; the per-itinerary queue
-      //    serialises them and each one reads the same anchor, so they converge on this result.
-      const recomputed = await recomputeItinerary(id, context);
-
-      // 6. The Bulletin, under the editor's id so a retry cannot say the same thing twice.
+      // 5. The Bulletin, under the editor's id so a retry cannot say the same thing twice.
       let broadcast: string | null = null;
       if (body.bulletin?.body) {
         const bulletin = body.bulletin;
@@ -236,15 +227,15 @@ export const POST: RequestHandler = async ({ request }) => {
         }
       }
 
-      // 7. The Train Sheet.
+      // 6. The Train Sheet.
       await pb.collection('event_log').create({
         itinerary: id, kind: 'plan_edit', actor: user.id, at,
-        payload: { stops: stops.length, added: stops.filter((s) => s.isNew).length, removed: toRemove.length, anchor: anchorStopId, broadcast, impossible: recomputed.impossible }
+        payload: { stops: stops.length, added: stops.filter((s) => s.isNew).length, removed: toRemove.length, broadcast, impossible: recomputed.impossible }
       });
 
-      // The client's `impossible` counts only legs ahead of the saved position, not the raw total: a leg behind the crew is
-      // history and the Conductor cannot fix it, so counting it here would tell them to on every save.
-      return json({ ok: true, anchorAt: at, legs: recomputed.legs, impossible: impossibleAhead({ stops: candidateStops, legs: candidateLegs, position, lastStationIds }).length, broadcast });
+      // `impossible` counts only legs ahead of the position, over the legs actually saved: a leg behind
+      // the crew is history and the Conductor cannot fix it, so counting it would tell them to on every save.
+      return json({ ok: true, legs: recomputed.legs, impossible: recomputed.impossibleAhead, broadcast });
     });
   } catch (err) {
     if (err instanceof ClockServiceError) return json({ message: err.message, clock: err.current }, { status: err.status });

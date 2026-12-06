@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { clearRoutes, closingLegOf, latestAnchor, login, PB, seedLockedCrawl, superuserToken } from '../e2e/helpers';
+import { clearRoutes, closingLegOf, login, PB, seedLockedCrawl, superuserToken } from '../e2e/helpers';
 import { copy, labels } from '../../src/lib/labels';
 import { fmtTime } from '../../src/lib/time';
 
@@ -35,7 +35,7 @@ test('crew cannot move the clock', async ({ page }) => {
   await expect(page.getByTestId('clock-follow')).toHaveCount(0);
 });
 
-test('the Conductor sets the clock to the event day, checks in, and goes back to real time', async ({ page }) => {
+test('the Conductor sets the clock to the event day, the crew moves by the clock, and it goes back to real time', async ({ page }) => {
   test.setTimeout(60_000);
   await login(page, 'Clock Conductor', ADMIN);
   await clearRoutes();
@@ -50,7 +50,7 @@ test('the Conductor sets the clock to the event day, checks in, and goes back to
 
   await page.goto('/sim');
   await expect(page.getByText(copy.clockTrainsLive)).toBeVisible();
-  // Paused first, so the check-in's time is exactly the time set.
+  // Paused first, so the clock reads exactly the time set.
   await page.getByTestId('sim-toggle').click();
   await expect(status).toHaveAttribute('data-status', /Paused/);
   await page.getByTestId('clock-date').fill(DATE);
@@ -64,16 +64,8 @@ test('the Conductor sets the clock to the event day, checks in, and goes back to
   await expect(page.getByTestId('departure-board')).toBeVisible();
   await expect(page.getByTestId('see-you')).toHaveCount(0);
 
-  // A check-in through the editor's Save: the server stamps it with Railroad Time.
-  await page.goto(`/plan/${seeded.itineraryId}/edit`);
-  await page.getByTestId('set-here-1').click();
-  await expect(page.getByTestId('save-plan')).toBeEnabled();
-  await page.getByTestId('save-plan').click();
-  await page.getByTestId('bulletin-skip').click();
-  await expect(page).toHaveURL(/\/route$/); // on the event day Save lands on The Route
-  const anchor = await latestAnchor(seeded.itineraryId);
-  expect(anchor?.stop).toBe(seeded.secondStopId);
-  expect(new Date(anchor!.at).toISOString()).toBe(SIX_PM);
+  // No check-in moves the crew: at 18:00 the saved legs' clock has it at stop 2, at Union Station.
+  await expect(page.getByTestId('departure-board').getByRole('heading')).toHaveText('Union Station');
 
   await page.goto('/sim');
   await page.getByTestId('clock-follow').click();

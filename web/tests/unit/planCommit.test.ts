@@ -85,7 +85,7 @@ vi.mock('$lib/server/pb', () => ({
   }))
 }));
 vi.mock('$lib/server/metra', () => ({ metra: { getSchedule: vi.fn(async () => fixtureSchedule()) } }));
-vi.mock('$lib/server/recompute', () => ({ recomputeItinerary: vi.fn(async () => ({ legs: 1, impossible: 0, impossibleFromAnchor: 0 })) }));
+vi.mock('$lib/server/recompute', () => ({ recomputeItinerary: vi.fn(async () => ({ legs: 1, impossible: 0, impossibleAhead: 0 })) }));
 
 const { POST } = await import('../../src/routes/api/plan/commit/+server');
 const { recomputeItinerary } = await import('$lib/server/recompute');
@@ -95,9 +95,9 @@ const { recomputeItinerary } = await import('$lib/server/recompute');
 const call = (body: unknown) =>
   POST({ request: new Request('http://x/api/plan/commit', { method: 'POST', body: JSON.stringify(body) }) } as never);
 
-// 12:00 local on the crawl day: an anchor at La Grange still catches BN4 at 14:30.
+// 12:00 local on the crawl day, planned from the 11:00 start: BN2 at 12:30 and BN4 at 14:30 both run.
 const rideable = {
-  itinerary: 'itinerary000001', anchorStopId: 's2', removed: [] as string[],
+  itinerary: 'itinerary000001', removed: [] as string[],
   stops: [
     { id: 's2', order: 1, name: 'The Hop Haus', kind: 'bar', station_id: 'LAGRANGE', station_name: 'La Grange Road', dwell_min: 60, walk_min: 5 },
     { id: 's3', order: 2, name: 'Berwyn Beer Hall', kind: 'bar', station_id: 'CUS', station_name: 'Union Station', dwell_min: 60, walk_min: 4 }
@@ -125,7 +125,7 @@ beforeEach(() => {
   state.titleTaken = false;
   state.userFail = false;
   state.stopRows = null;
-  vi.mocked(recomputeItinerary).mockClear().mockResolvedValue({ legs: 1, impossible: 0, impossibleFromAnchor: 0 });
+  vi.mocked(recomputeItinerary).mockClear().mockResolvedValue({ legs: 1, impossible: 0, impossibleAhead: 0 });
   vi.setSystemTime(new Date('2026-12-26T18:00:00.000Z'));
 });
 
@@ -141,7 +141,8 @@ describe('POST /api/plan/commit', () => {
   });
 
   it('refuses a plan that cannot be ridden, and writes nothing', async () => {
-    vi.setSystemTime(new Date('2026-12-26T21:00:00.000Z')); // 15:00 local: BN4 has gone
+    // Starting 14:40 BN4 (14:30) has gone; the saved plan has the crew at s2, so s2 -> s3 still blocks.
+    state.itinerary = { ...state.itinerary, start_time: '14:40' };
     const res = await call(rideable);
     expect(res.status).toBe(409);
     expect((await res.json()).blockers[0].code).toBe('impossible_leg');
@@ -151,7 +152,7 @@ describe('POST /api/plan/commit', () => {
   it('refuses a run home that cannot be ridden, naming the home station', async () => {
     state.itinerary = { ...state.itinerary, start_station: 'AURORA', start_station_name: 'Aurora' };
     const res = await call({
-      ...rideable, anchorStopId: 's2',
+      ...rideable,
       stops: [rideable.stops[0], { ...rideable.stops[1], dwell_min: 600 }]
     });
     expect(res.status).toBe(409);
@@ -183,7 +184,7 @@ describe('POST /api/plan/commit', () => {
     state.itinerary = { ...state.itinerary, start_station: 'AURORA', start_station_name: 'Aurora' };
     const stops = [rideable.stops[0], { ...rideable.stops[1], dwell_min: 120 }];
     state.stopRows = stops.map((s) => ({ ...s, itinerary: state.itinerary.id }));
-    const res = await call({ ...rideable, anchorStopId: 's3', stops });
+    const res = await call({ ...rideable, stops });
     expect(res.status).toBe(200);
     const legs = state.writes.filter((w) => w.op === 'create' && w.collection === 'legs').map((w) => w.body!);
     expect(legs.at(-1)).toMatchObject({ from_stop: 's3', to_stop: '', kind: 'impossible', last_home_at: '2026-12-26T23:03:00.000Z' });
@@ -191,14 +192,14 @@ describe('POST /api/plan/commit', () => {
   });
 
   it('says why when the only train home arrives after midnight', async () => {
-    // UW9 is the next train from OTC to Geneva after 23:43, and it arrives at 01:50.
+    // Planned from the 11:00 start the crew is at Ogilvie by 23:43; UW9 is the next train to Geneva and it arrives at 01:50.
     state.itinerary = { ...state.itinerary, start_station: 'GENEVA', start_station_name: 'Geneva' };
     state.savedLegs = savedLegs(['2026-12-26T20:00:00Z', '2026-12-26T21:00:00Z']); // not started yet
     const res = await call({
-      ...rideable, anchorStopId: 's2',
+      ...rideable,
       stops: [
         { ...rideable.stops[0], station_id: 'OTC', station_name: 'Ogilvie' },
-        { ...rideable.stops[1], station_id: 'OTC', station_name: 'Ogilvie', dwell_min: 630 }
+        { ...rideable.stops[1], station_id: 'OTC', station_name: 'Ogilvie', dwell_min: 530 }
       ]
     });
     expect(res.status).toBe(409);
@@ -211,7 +212,7 @@ describe('POST /api/plan/commit', () => {
     vi.setSystemTime(new Date('2026-12-19T18:00:00.000Z'));
     // Starting 14:40 at La Grange, BN4 (14:30) is gone: s2 -> s3 is impossible whatever the layover.
     state.itinerary = { ...state.itinerary, start_time: '14:40' };
-    const res = await call({ ...rideable, anchorStopId: 's3' });
+    const res = await call({ ...rideable });
     expect(res.status).toBe(409);
     expect((await res.json()).blockers[0].code).toBe('impossible_leg');
     expect(state.writes).toEqual([]);
@@ -221,7 +222,7 @@ describe('POST /api/plan/commit', () => {
   it('still treats legs before the saved position as history on the event day', async () => {
     state.itinerary = { ...state.itinerary, start_time: '14:40' };
     state.savedLegs = savedLegs(['2026-12-26T17:00:00Z', '2026-12-26T17:30:00Z']); // the crew is at s3
-    const res = await call({ ...rideable, anchorStopId: 's3' });
+    const res = await call({ ...rideable });
     expect(res.status).toBe(200);
   });
 
@@ -230,7 +231,7 @@ describe('POST /api/plan/commit', () => {
     // even though its saved legs would put the crew at the last stop.
     state.itinerary = { ...state.itinerary, event_date: '2026-12-27', start_time: '14:40' };
     state.savedLegs = savedLegs(['2026-12-26T17:00:00Z', '2026-12-26T17:30:00Z']);
-    const res = await call({ ...rideable, anchorStopId: 's3' });
+    const res = await call({ ...rideable });
     expect(res.status).toBe(409);
     expect((await res.json()).blockers[0].code).toBe('impossible_leg');
     expect(state.writes).toEqual([]);
@@ -248,8 +249,8 @@ describe('POST /api/plan/commit', () => {
       ({ id, order, name: id, kind: 'bar', station_id, station_name: station_id, dwell_min: 60, walk_min: 5 });
     const fromS1 = [stop('s1', 1, 'LAGRANGE'), stop('s2', 2, 'CUS'), stop('s3', 3, 'CUS')]; // impossible leg s1 -> s2
     const fromS2 = [stop('s1', 1, 'LAGRANGE'), stop('s2', 2, 'LAGRANGE'), stop('s3', 3, 'CUS')]; // impossible leg s2 -> s3
-    expect((await call({ ...rideable, anchorStopId: '', stops: fromS1 })).status).toBe(200);
-    const res = await call({ ...rideable, anchorStopId: '', stops: fromS2 });
+    expect((await call({ ...rideable, stops: fromS1 })).status).toBe(200);
+    const res = await call({ ...rideable, stops: fromS2 });
     expect(res.status).toBe(409);
     expect((await res.json()).blockers[0].code).toBe('impossible_leg');
   });
@@ -283,28 +284,28 @@ describe('POST /api/plan/commit', () => {
     expect(state.writes.some((w) => w.op === 'delete')).toBe(false);
   });
 
-  it('applies the stops, then anchors the crawl, then recomputes', async () => {
+  it('applies the stops, then recomputes, then logs', async () => {
     state.persisted = ['s2', 's3', 'sX'];
     const res = await call({ ...rideable, removed: ['sX'], stops: [...rideable.stops, newStop] });
     expect(res.status).toBe(200);
 
     const order = state.writes.map((w) => `${w.op}:${w.collection}`);
     expect(order.slice(0, 2)).toEqual(['delete:stops', 'update:stops']);
-    expect(order.indexOf('create:checkins')).toBeGreaterThan(order.lastIndexOf('create:stops'));
     expect(order[order.length - 1]).toBe('create:event_log');
-    expect(recomputeItinerary).toHaveBeenCalledWith('itinerary000001', expect.objectContaining({ eventNow: '2026-12-26T18:00:00.000Z' }));
+    expect(recomputeItinerary).toHaveBeenCalledWith('itinerary000001', expect.objectContaining({ eventNow: '2026-12-26T18:00:00.000Z' }), expect.anything());
 
     // The new stop is written under the id the editor generated, not one PocketBase invents.
     expect(state.writes.find((w) => w.op === 'create' && w.collection === 'stops')!.body)
       .toMatchObject({ id: 'abcdefghij01234', itinerary: 'itinerary000001', name: 'Prairie Path Tap' });
-    expect(state.writes.find((w) => w.collection === 'checkins')!.body)
-      .toMatchObject({ user: 'u1', stop: 's2', kind: 'at_stop', at: '2026-12-26T18:00:00.000Z' });
   });
 
-  it('anchors on a stop this very commit created', async () => {
-    const res = await call({ ...rideable, anchorStopId: newStop.id, stops: [...rideable.stops, newStop] });
+  it('commit writes no checkins row', async () => {
+    // Even from a client that still sends an anchorStopId: the server ignores it.
+    const res = await call({ ...rideable, anchorStopId: 's2', stops: [...rideable.stops, newStop] });
     expect(res.status).toBe(200);
-    expect(state.writes.find((w) => w.collection === 'checkins')!.body).toMatchObject({ stop: newStop.id });
+    expect(state.writes.some((w) => w.collection === 'checkins')).toBe(false);
+    const log = state.writes.find((w) => w.collection === 'event_log')!.body!.payload as Record<string, unknown>;
+    expect(log).not.toHaveProperty('anchor');
   });
 
   it('survives a retry after the delete already went through', async () => {
@@ -385,21 +386,27 @@ describe('POST /api/plan/commit', () => {
     expect(state.writes.some((w) => w.collection === 'broadcasts')).toBe(false);
   });
 
-  it('reports only the impossible legs ahead of the saved position, not the raw total', async () => {
-    // Starting 14:40 the one train leg is impossible, but the saved plan has the crew past it.
+  it('reports the recompute\'s count over the legs it saved, not the candidate\'s', async () => {
+    // Starting 14:40 the candidate's one train leg is impossible, but the saved plan has the crew past it
+    // (candidate count 0); the recompute reports what is actually saved ahead of that position.
     state.itinerary = { ...state.itinerary, start_time: '14:40' };
     state.savedLegs = savedLegs(['2026-12-26T17:00:00Z', '2026-12-26T17:30:00Z']);
-    vi.mocked(recomputeItinerary).mockResolvedValue({ legs: 2, impossible: 2, impossibleFromAnchor: 1 });
+    vi.mocked(recomputeItinerary).mockResolvedValue({ legs: 2, impossible: 2, impossibleAhead: 1 });
     const res = await call(rideable);
     expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ ok: true, impossible: 0 });
+    expect(await res.json()).toMatchObject({ ok: true, impossible: 1 });
   });
 
-  it('writes the checkins row at the same instant the response reports as the anchor', async () => {
+  it('passes the position it gated on into the recompute', async () => {
+    await call(rideable); // 12:00 local; the saved legs put the crew at s2
+    expect(recomputeItinerary).toHaveBeenCalledWith('itinerary000001', expect.anything(), { position: { stopId: 's2', source: 'clock' } });
+  });
+
+  it('the response has no anchorAt', async () => {
     const res = await call(rideable);
     const body = await res.json();
-    const checkin = state.writes.find((w) => w.collection === 'checkins')!;
-    expect(checkin.body).toMatchObject({ at: body.anchorAt });
+    expect(body).not.toHaveProperty('anchorAt');
+    expect(Object.keys(body).sort()).toEqual(['broadcast', 'impossible', 'legs', 'ok']);
   });
 
   it('carries direction on an update, but never re-points an existing stop at a new venue', async () => {
@@ -468,13 +475,12 @@ describe('title', () => {
 });
 
 describe('simulation commit', () => {
-  it('uses the captured event day for validation, anchor, log and explicit recompute', async () => {
+  it('uses the captured event day for validation, log and explicit recompute', async () => {
     enableSim();
     const res = await call({ ...rideable, clockRevision: 1 });
     expect(res.status).toBe(200);
-    expect(state.writes.find(w => w.collection === 'checkins')?.body?.at).toBe(simState.epochStart);
     expect(state.writes.find(w => w.collection === 'event_log')?.body?.at).toBe(simState.epochStart);
-    expect(recomputeItinerary).toHaveBeenCalledWith(rideable.itinerary, expect.objectContaining({ eventNow: simState.epochStart, revision: 1 }));
+    expect(recomputeItinerary).toHaveBeenCalledWith(rideable.itinerary, expect.objectContaining({ eventNow: simState.epochStart, revision: 1 }), expect.anything());
   });
   it.each([undefined, 0, 2])('refuses missing or stale revision %s without writes', async clockRevision => {
     enableSim();
@@ -519,7 +525,7 @@ describe('simulation commit', () => {
   it('does not treat an off-day position as history', async () => {
     enableSim('2026-12-26T05:59:59.000Z');
     state.itinerary = { ...state.itinerary, start_time: '14:40' };
-    const res = await call({ ...rideable, clockRevision: 1, anchorStopId: 's3' });
+    const res = await call({ ...rideable, clockRevision: 1 });
     expect(res.status).toBe(409);
     expect(state.writes).toEqual([]);
   });

@@ -6,8 +6,8 @@ import { adminPb } from './pb';
 import { localToUtc, parseHm } from '$lib/time';
 import { stationGroups } from '$lib/dwell';
 import { isEventDay } from '$lib/live/planClock';
-import { activeAnchor, computeLegs, findAnchor } from './plan';
-import { impossibleAhead, savedPosition } from '$lib/live/cohesion';
+import { computeLegs } from './plan';
+import { impossibleAhead, savedPosition, type Position } from '$lib/live/cohesion';
 import type { Itinerary, Leg, Stop } from '$lib/types';
 
 const queues = new Map<string, Promise<unknown>>();
@@ -31,15 +31,19 @@ export function withItineraryQueue<T>(itineraryId: string, fn: () => Promise<T>)
  * may ignore it: the chain always carries its own catch, so a failure logs instead of surfacing as
  * an unhandled rejection (which would take the Node server down).
  */
-export function recomputeItinerary(itineraryId: string, context?: ClockContext): Promise<{ legs: number; impossible: number; impossibleFromAnchor: number }> {
+export function recomputeItinerary(
+  itineraryId: string, context?: ClockContext,
+  /** The crew's position the caller already captured (the commit endpoint, before it changed anything). Omitted: worked out from the legs being replaced. */
+  opts?: { position?: Position }
+): Promise<{ legs: number; impossible: number; impossibleAhead: number }> {
   const run = withItineraryQueue(itineraryId, () => simulationClock.withEventWrite(context?.enabled ? context.revision : undefined,
-    captured => doRecompute(itineraryId, context ?? captured)));
+    captured => doRecompute(itineraryId, context ?? captured, opts?.position)));
   // `run.catch(...)` marks `run` itself as handled, so a fire-and-forget caller is safe too.
   void run.catch((err) => { console.error('[recompute]', itineraryId, err); });
   return run;
 }
 
-async function doRecompute(itineraryId: string, context: ClockContext) {
+async function doRecompute(itineraryId: string, context: ClockContext, given?: Position) {
   const pb = await adminPb();
   // A deleted draft still fires the stops after-delete hook for each cascaded stop, so a missing
   // itinerary is normal: resolve as a no-op instead of rejecting.
@@ -47,16 +51,12 @@ async function doRecompute(itineraryId: string, context: ClockContext) {
   try {
     it = await pb.collection('itineraries').getOne<Itinerary>(itineraryId);
   } catch (err) {
-    if ((err as { status?: number }).status === 404) return { legs: 0, impossible: 0, impossibleFromAnchor: 0 };
+    if ((err as { status?: number }).status === 404) return { legs: 0, impossible: 0, impossibleAhead: 0 };
     throw err;
   }
   const stops = await pb.collection('stops').getFullList<Stop>({ filter: pb.filter('itinerary = {:id}', { id: itineraryId }), sort: 'order,created' });
-  // Only the live day has an anchor; a draft has no Conductor position and plans from its start
-  // time. `activeAnchor` narrows further: even a locked route plans from its start time, exactly
-  // like a draft, unless the anchor's check-in was actually made on the event's own day.
-  const anchor = it.status === 'locked' ? activeAnchor(it.event_date, await findAnchor(pb, itineraryId), new Date(context.eventNow)) : null;
   const computed = await computeLegs({
-    context, date: it.event_date, startMin: parseHm(it.start_time), anchor, startStation: it.start_station || null,
+    context, date: it.event_date, startMin: parseHm(it.start_time), startStation: it.start_station || null,
     stops: stops.map((s) => ({ id: s.id, order: s.order, station_id: s.station_id, dwell_min: s.dwell_min ?? 60, walk_min: s.walk_min ?? 5 }))
   });
   const now = new Date().toISOString();
@@ -71,18 +71,24 @@ async function doRecompute(itineraryId: string, context: ClockContext) {
   }
   const impossible = computed.filter((l) => l.kind === 'impossible').length;
   // A leg behind the crew is history and can look as broken as it likes (`$lib/live/cohesion`'s own
-  // rule, shared with the Save gate): a Conductor cannot fix a train that already left. The crew's
-  // position is the replaced legs' clock over the stops just planned; a draft or an off-day route
-  // has none, so every impossible leg counts. `impossible` stays the true total for logging.
-  const position = it.status === 'locked'
-    ? savedPosition({ stops, legs: old, startAt: localToUtc(it.event_date, parseHm(it.start_time)) },
-        stops.map((s) => s.id), new Date(context.eventNow), isEventDay(it.event_date, new Date(context.eventNow)))
-    : null;
-  const filtered = impossibleAhead({
+  // rule, shared with the Save gate): a Conductor cannot fix a train that already left. The count is
+  // over the legs just persisted. The position is the caller's when it gave one (a Save, which read
+  // the persisted plan before changing it); otherwise it is where the replaced legs' clock puts the
+  // crew, over only the stops those legs actually reached (a stop no old leg touches is new, and
+  // `stopTimings` would otherwise count it as arrived at the start). A draft has none: every
+  // impossible leg counts. `impossible` stays the true total for logging.
+  let position: Position = null;
+  if (given !== undefined) position = given;
+  else if (it.status === 'locked') {
+    const touched = new Set(old.flatMap((l) => [l.from_stop, l.to_stop]).filter(Boolean));
+    position = savedPosition({ stops: stops.filter((s) => touched.has(s.id)), legs: old, startAt: localToUtc(it.event_date, parseHm(it.start_time)) },
+      stops.map((s) => s.id), new Date(context.eventNow), isEventDay(it.event_date, new Date(context.eventNow)));
+  }
+  const ahead = impossibleAhead({
     stops: stops.map((s) => ({ id: s.id, order: s.order, name: s.name })),
     legs: computed.map((l) => ({ fromStopId: l.fromStopId, toStopId: l.toStopId, kind: l.kind })),
     position, lastStationIds: (stationGroups(stops).at(-1) ?? []).map((s) => s.id)
   }).length;
-  await pb.collection('event_log').create({ itinerary: itineraryId, kind: 'recompute', payload: { legs: computed.length, impossible, anchored: !!anchor }, at: context.eventNow });
-  return { legs: computed.length, impossible, impossibleFromAnchor: filtered };
+  await pb.collection('event_log').create({ itinerary: itineraryId, kind: 'recompute', payload: { legs: computed.length, impossible }, at: context.eventNow });
+  return { legs: computed.length, impossible, impossibleAhead: ahead };
 }

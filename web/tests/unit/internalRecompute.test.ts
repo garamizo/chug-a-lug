@@ -16,7 +16,7 @@ vi.mock('$lib/server/recompute', () => ({
   recomputeItinerary: vi.fn(async (id: string) => {
     state.order.push(id);
     if (state.failing.has(id)) throw new Error(`boom ${id}`);
-    return { legs: 0, impossible: 0, impossibleFromAnchor: 0 };
+    return { legs: 0, impossible: 0, impossibleAhead: 0 };
   })
 }));
 const { POST } = await import('../../src/routes/api/internal/recompute/+server');

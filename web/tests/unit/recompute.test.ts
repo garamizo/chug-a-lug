@@ -68,7 +68,7 @@ describe('recomputeItinerary', () => {
   it('resolves as a no-op when the itinerary is gone (cascade delete of a draft)', async () => {
     state.itineraryError = { status: 404, message: "The requested resource wasn't found." };
 
-    await expect(recomputeItinerary('aaaaaaaaaaaaaaa')).resolves.toEqual({ legs: 0, impossible: 0, impossibleFromAnchor: 0 });
+    await expect(recomputeItinerary('aaaaaaaaaaaaaaa')).resolves.toEqual({ legs: 0, impossible: 0, impossibleAhead: 0 });
     expect(metra.getSchedule).not.toHaveBeenCalled();
   });
 
@@ -97,60 +97,86 @@ describe('recomputeItinerary', () => {
   });
 });
 
-describe('recomputeItinerary with an anchor', () => {
-  // The anchor only steers the plan on the event's own day (`activeAnchor`, `$lib/server/plan.ts`):
-  // real "today" has to actually be 2026-12-26 for these check-ins to take effect at all.
+describe('recomputeItinerary with no anchor', () => {
+  // Real "today" is the event day, 09:00 local, so the saved legs' clock can place the crew.
   beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2026-12-26T15:00:00.000Z')); });
   afterEach(() => { vi.useRealTimers(); });
+  const sched = () => vi.mocked(metra.getSchedule).mockResolvedValue(fixtureSchedule());
+  const legRows = () => state.created.filter((c) => c.collection === 'legs').map((c) => c.body);
 
-  it('plans the tail of the day from the Conductor position', async () => {
+  it('a locked route on its event day plans from start_time even with a check-in row present', async () => {
     state.stops = [
       { id: 's2', order: 2, station_id: 'LAGRANGE', dwell_min: 60, walk_min: 5 },
       { id: 's3', order: 3, station_id: 'CUS', dwell_min: 60, walk_min: 4 }
     ];
+    // A 14:40 check-in (the old anchor) would make this leg impossible (past BN4's 14:30).
     state.checkins = [{ stop: 's2', at: '2026-12-26T20:40:00.000Z', expand: { user: { is_admin: true } } }];
-    state.created = [];
-    vi.mocked(metra.getSchedule).mockResolvedValue(fixtureSchedule());
+    sched();
 
     const result = await recomputeItinerary('ddddddddddddddd');
 
-    expect(result.impossible).toBe(1); // 14:40 local at La Grange is past BN4's 14:30 departure
-    expect(result.impossibleFromAnchor).toBe(1); // the crawl's one leg is also its only leg from the anchor on
-    const leg = state.created.find((c) => c.collection === 'legs');
-    expect(leg?.body).toMatchObject({ kind: 'impossible', from_stop: 's2', to_stop: 's3' });
+    expect(result.impossible).toBe(0);
+    expect(legRows()[0]).toMatchObject({ kind: 'train', from_stop: 's2', to_stop: 's3', ready_at: '2026-12-26T18:25:00.000Z' });
   });
 
-  // The gap fix round 2 closes: `cohesionBlockers` (and so Save) never counts a leg before the
-  // anchor, because it is history and the Conductor cannot fix a train that already left. Before
-  // this fix, `recomputeItinerary`'s `impossible` counted it anyway, so a save could land clean by
-  // the gate's own rule and still come back reporting itself broken — on a leg nobody can act on.
-  it('does not count an impossible leg behind the crew, only one from the anchor onward', async () => {
-    state.stops = [
-      // A fake station id, absent from every trip in the fixture: no train ever connects it to
-      // anything, so this leg is impossible regardless of the schedule's fine detail — and it sits
-      // entirely before the anchor, run from the itinerary's plain start time, same as any leg
-      // that already happened.
-      { id: 's1', order: 1, station_id: 'NOWHERE', dwell_min: 10, walk_min: 5 },
-      { id: 's2', order: 2, station_id: 'LAGRANGE', dwell_min: 60, walk_min: 5 },
-      { id: 's3', order: 3, station_id: 'CUS', dwell_min: 60, walk_min: 4 }
-    ];
-    state.checkins = [{ stop: 's2', at: '2026-12-26T20:40:00.000Z', expand: { user: { is_admin: true } } }];
-    // The saved legs' clock (now is 09:00 local) has the crew at s2, so s1 -> s2 is history.
-    state.oldLegs = [
-      { from_stop: '', to_stop: 's1', kind: 'walk', arrive_at: '2026-12-26T13:00:00.000Z', depart_at: '2026-12-26T13:00:00.000Z' },
-      { from_stop: 's1', to_stop: 's2', kind: 'train', arrive_at: '2026-12-26T14:00:00.000Z', depart_at: '2026-12-26T13:30:00.000Z' },
-      { from_stop: 's2', to_stop: 's3', kind: 'train', arrive_at: '2026-12-26T22:00:00.000Z', depart_at: '2026-12-26T21:00:00.000Z' }
-    ];
-    state.created = [];
-    vi.mocked(metra.getSchedule).mockResolvedValue(fixtureSchedule());
+  const nowhere = [
+    // A fake station id, absent from every trip in the fixture: its legs are impossible whatever the schedule.
+    { id: 's1', order: 1, station_id: 'NOWHERE', dwell_min: 10, walk_min: 5 },
+    { id: 's2', order: 2, station_id: 'LAGRANGE', dwell_min: 60, walk_min: 5 },
+    { id: 's3', order: 3, station_id: 'CUS', dwell_min: 60, walk_min: 4 }
+  ];
+  // The saved legs: 09:00 local is when they say the crew is at s2.
+  const savedAtS2 = [
+    { from_stop: '', to_stop: 's1', kind: 'walk', arrive_at: '2026-12-26T13:00:00.000Z', depart_at: '2026-12-26T13:00:00.000Z' },
+    { from_stop: 's1', to_stop: 's2', kind: 'train', arrive_at: '2026-12-26T14:00:00.000Z', depart_at: '2026-12-26T13:30:00.000Z' },
+    { from_stop: 's2', to_stop: 's3', kind: 'train', arrive_at: '2026-12-26T22:00:00.000Z', depart_at: '2026-12-26T21:00:00.000Z' }
+  ];
+
+  it('with no position it counts only impossible legs from where the old legs put the crew', async () => {
+    // s1 -> s2 is impossible and behind the crew (the crew is at s2 by the old legs); the opening
+    // leg is impossible too (NOWHERE has no train) and also behind.
+    state.stops = nowhere;
+    state.oldLegs = savedAtS2;
+    sched();
 
     const result = await recomputeItinerary('eeeeeeeeeeeeeee');
 
-    expect(result.impossible).toBe(2); // s1→s2 (behind the crew) and s2→s3 (ahead of it)
-    expect(result.impossibleFromAnchor).toBe(1); // only s2→s3, the one the Conductor can still fix
-    const legs = state.created.filter((c) => c.collection === 'legs');
-    expect(legs.find((l) => l.body.from_stop === 's1')).toMatchObject({ body: { kind: 'impossible', to_stop: 's2' } });
-    expect(legs.find((l) => l.body.from_stop === 's2')).toMatchObject({ body: { kind: 'impossible', to_stop: 's3' } });
+    expect(result.impossible).toBe(1); // s1 -> s2
+    expect(result.impossibleAhead).toBe(0); // behind the crew: history
+    expect(legRows().find((l) => l.from_stop === 's1')).toMatchObject({ kind: 'impossible', to_stop: 's2' });
+  });
+
+  it('a stop with no incoming old leg is never reached', async () => {
+    // A new stop `sn` (no old leg touches it) sits between s1 and s2. Counted as reached it would
+    // arrive at the start, drag the crew past s1, and hide s1 -> sn as history.
+    state.stops = [
+      { id: 's1', order: 1, station_id: 'LAGRANGE', dwell_min: 10, walk_min: 5 },
+      { id: 'sn', order: 2, station_id: 'NOWHERE', dwell_min: 10, walk_min: 5 },
+      { id: 's2', order: 3, station_id: 'CUS', dwell_min: 60, walk_min: 4 }
+    ];
+    vi.setSystemTime(new Date('2026-12-26T18:00:00.000Z')); // 12:00 local: the crew is at s1
+    state.oldLegs = [
+      { from_stop: 's1', to_stop: 's2', kind: 'train', arrive_at: '2026-12-26T20:00:00.000Z', depart_at: '2026-12-26T19:00:00.000Z' }
+    ];
+    sched();
+
+    const result = await recomputeItinerary('fffffffffffffff');
+
+    expect(result.impossible).toBe(2); // s1 -> sn and sn -> s2
+    expect(result.impossibleAhead).toBe(2); // the crew is at s1: both are still ahead
+  });
+
+  it('a position passed in sets the boundary and the count is over the freshly planned legs', async () => {
+    state.stops = nowhere;
+    state.oldLegs = savedAtS2; // by these the crew is at s2 and the count would be 0
+    sched();
+
+    const atS1 = await recomputeItinerary('ggggggggggggggg', undefined, { position: { stopId: 's1', source: 'clock' } });
+    expect(atS1.impossibleAhead).toBe(1); // s1 -> s2, newly planned, is from the position on
+    const atS3 = await recomputeItinerary('hhhhhhhhhhhhhhh', undefined, { position: { stopId: 's3', source: 'clock' } });
+    expect(atS3.impossibleAhead).toBe(0);
+    const offDay = await recomputeItinerary('iiiiiiiiiiiiiii', undefined, { position: null });
+    expect(offDay.impossibleAhead).toBe(1); // null position: every impossible leg counts
   });
 });
 

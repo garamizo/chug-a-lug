@@ -163,8 +163,8 @@ test('three sessions rehearse clock, replay, route edits, Tab, Freight and recon
     for (const m of media) expect(Math.abs(new Date(m.taken_at).getTime() - Date.now())).toBeLessThan(60_000);
     const bulletins = await pb.collection('broadcasts').getFullList();
     expect(new Date(bulletins[0].at).toISOString()).toBe(new Date(drinks[0].at).toISOString());
-    const anchors = await pb.collection('checkins').getFullList({ sort: '-at,-action_order' });
-    expect(new Date(anchors[0].at).toISOString()).toBe('2026-12-26T18:25:00.000Z');
+    // The Save succeeded (it returned to The Route, the legs and the new venue are saved) and wrote no check-in.
+    expect(await pb.collection('checkins').getFullList()).toHaveLength(0);
     expect((await pb.collection('legs').getFullList()).length).toBe(2);
     const savedStops = await pb.collection('stops').getFullList();
     expect(savedStops.some(s => s.name === 'Rehearsal Added Venue')).toBe(true);

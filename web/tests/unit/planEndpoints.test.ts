@@ -50,21 +50,21 @@ beforeEach(() => {
 });
 
 describe('POST /api/plan/preview', () => {
-  it('plans the submitted stops from the anchor moment', async () => {
-    vi.setSystemTime(new Date('2026-12-26T18:30:00.000Z')); // 12:30 local
+  it('preview ignores anchorStopId and returns no anchorAt', async () => {
+    vi.setSystemTime(new Date('2026-12-26T18:30:00.000Z')); // 12:30 local, the event day
     const res = await call({ itinerary: 'itinerary000001', anchorStopId: 's2', stops });
     expect(res.status).toBe(200);
     const body = await res.json();
-    // Earliest on the platform 12:35, past BN2 (12:30), so BN4 at 14:30 into Union Station at 14:55.
-    expect(body.legs[0]).toMatchObject({ kind: 'train', departAt: '2026-12-26T20:30:00.000Z', arriveAt: '2026-12-26T20:59:00.000Z' });
-    expect(body.anchorAt).toBe('2026-12-26T18:30:00.000Z');
+    expect(body).not.toHaveProperty('anchorAt');
+    // Planned from the 11:00 start, not from "now": the layover snaps to BN2 at 12:30.
+    expect(body.legs[0]).toMatchObject({ readyAt: '2026-12-26T18:25:00.000Z' });
     vi.useRealTimers();
   });
 
-  it('plans from the itinerary start time with no anchor', async () => {
+  it('plans from the itinerary start time', async () => {
     const res = await call({ itinerary: 'itinerary000001', stops });
     const body = await res.json();
-    expect(body.anchorAt).toBeNull();
+    expect(body).not.toHaveProperty('anchorAt');
     expect(body.legs[0]).toMatchObject({ readyAt: '2026-12-26T18:25:00.000Z' }); // snapped to BN2 at 12:30
   });
 
@@ -89,15 +89,13 @@ describe('POST /api/plan/preview', () => {
 });
 
 
-it.each([
-  ['2026-12-26T05:59:59.000Z', null],
-  ['2026-12-26T06:00:00.000Z', '2026-12-26T06:00:00.000Z'],
-  ['2026-12-27T05:59:59.000Z', '2026-12-27T05:59:59.000Z'],
-  ['2026-12-27T06:00:00.000Z', null]
-])('gates preview by simulated Chicago date at %s', async (at, anchorAt) => {
-  enableSim(at);
+it('carries the simulated clock revision and plans from the start at any simulated time', async () => {
+  enableSim('2026-12-26T20:30:00.000Z');
   const res = await call({ itinerary: 'itinerary000001', anchorStopId: 's2', stops });
-  expect(await res.json()).toMatchObject({ anchorAt, clockRevision: 1 });
+  const body = await res.json();
+  expect(body).toMatchObject({ clockRevision: 1 });
+  expect(body).not.toHaveProperty('anchorAt');
+  expect(body.legs[0]).toMatchObject({ readyAt: '2026-12-26T18:25:00.000Z' });
 });
 
 afterEach(() => { vi.useRealTimers(); });

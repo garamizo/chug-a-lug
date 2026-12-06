@@ -50,8 +50,8 @@ test('Save waits while the staged plan is checked', async ({ page }) => {
   await page.getByTestId('bulletin-skip').click();
   await expect(page).toHaveURL(new RegExp(`/plan/${seeded.itineraryId}$`));
 
-  const anchor = await latestAnchor(seeded.itineraryId);
-  expect(anchor?.stop).toBe(seeded.middleStopId);
+  // Save writes no check-in: the plan is always from the start time and the stored minutes.
+  expect(await latestAnchor(seeded.itineraryId)).toBeNull();
 });
 
 test('a staged change reaches the crew only when it is saved', async ({ page, context }) => {

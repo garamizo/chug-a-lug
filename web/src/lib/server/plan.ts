@@ -2,11 +2,9 @@
 // endpoint: whatever the editor previews is exactly what a save writes.
 import type { ClockContext } from './sim/service';
 import { error } from '@sveltejs/kit';
-import type PocketBase from 'pocketbase';
 import { metra } from './metra';
 import { computeLegs as computeWithSchedule } from '$lib/metra/compute';
-import { anchorOnEventDay } from '$lib/anchor';
-import type { Checkin, DwellChoice, Segment } from '$lib/types';
+import type { DwellChoice, Segment } from '$lib/types';
 
 export type PlanStop = { id: string; order: number; station_id: string; dwell_min: number; walk_min: number };
 export type PlannedLeg = {
@@ -48,45 +46,9 @@ export function readStops(value: unknown, opts?: { checkVenueFields?: boolean })
   });
 }
 
-/**
- * The anchor: the newest check-in written by a Conductor for this itinerary. The Crew never writes
- * `checkins` in M3, but an old row from a non-admin (or from the admin UI) must not steer the day,
- * so the reader filters on the expanded user rather than trusting the collection.
- */
-export async function findAnchor(pb: PocketBase, itineraryId: string): Promise<{ stopId: string; at: string } | null> {
-  const rows = await pb.collection('checkins').getList<Checkin>(1, 20, {
-    filter: pb.filter('kind = "at_stop" && stop.itinerary = {:id}', { id: itineraryId }),
-    sort: '-at,-action_order',
-    expand: 'user'
-  });
-  const hit = rows.items.find((c) => c.expand?.user?.is_admin && c.stop);
-  return hit ? { stopId: hit.stop, at: hit.at } : null;
-}
-
-/**
- * The anchor only steers the planner when both today and its own Chicago date are the event day.
- * `at` is a real timestamp — the moment
- * someone clicked "set here" — and `computeLegs` turns it into minutes since the *event date's*
- * midnight via `minutesOfDay`. Off-day (a Conductor opening The Route a week early to fix a bar that
- * closed) that timestamp is nowhere near the event date's midnight, so it comes out as a huge,
- * meaningless offset, and the schedule search it feeds effectively picks whichever trip happens to
- * be earliest that day — unrelated to where the check-in was actually made. Off-day an itinerary
- * plans from `start_time` instead, exactly like a draft: `recomputeItinerary`, `/api/plan/preview`
- * and `/api/plan/commit` all call this rather than deciding it three separate ways, or a preview
- * could disagree with what a save then does. The `checkins` row itself is still written either way;
- * this only decides whether the planner reads it.
- */
-export function activeAnchor(
-  eventDate: string,
-  anchor: { stopId: string; at: string } | null,
-  now: Date = new Date()
-): { stopId: string; at: string } | null {
-  return anchor && anchorOnEventDay(eventDate, anchor, now) ? anchor : null;
-}
-
 /** Leg times for a set of stops, in UTC. Pure apart from reading the cached GTFS schedule. */
 export async function computeLegs(opts: {
-  context?: ClockContext; date: string; startMin: number; anchor?: { stopId: string; at: string } | null;
+  context?: ClockContext; date: string; startMin: number;
   startStation?: string | null; stops: PlanStop[];
 }): Promise<PlannedLeg[]> {
   const schedule = await metra.getSchedule(opts.context);

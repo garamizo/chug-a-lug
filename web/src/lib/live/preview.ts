@@ -6,7 +6,6 @@ import type { DwellChoice, Leg, Segment } from '$lib/types';
 
 type PreviewResponse = {
   clockRevision?: number;
-  anchorAt: string | null;
   legs: { fromStopId: string; toStopId: string; kind: Leg['kind']; reason?: string; lastHomeAt?: string; readyAt: string; departAt: string; arriveAt: string; segments: Segment[]; choices?: DwellChoice[] }[];
 };
 
@@ -16,7 +15,6 @@ export async function previewPlan(plan: StagedPlan, itineraryId: string): Promis
     signal: AbortSignal.timeout(10_000),
     json: {
       itinerary: itineraryId,
-      anchorStopId: plan.anchorStopId,
       stops: plan.stops.map((s) => ({ id: s.id, order: s.order, station_id: s.station_id, dwell_min: s.dwell_min, walk_min: s.walk_min }))
     }
   });

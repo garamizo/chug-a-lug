@@ -115,46 +115,22 @@ describe('recomputeLegs', () => {
   });
 });
 
-describe('recomputeLegs with an anchor', () => {
-  // NAPERVILLE -> LAGRANGE -> CUS, the crawl starting at 11:00.
+describe('recomputeLegs from the start time', () => {
+  // NAPERVILLE -> LAGRANGE -> CUS, the crawl starting at 11:00. There are no check-in anchors
+  // (spec 2026-12-05-station-stay, Part A): the plan is always from the start time.
   const stops = [
     { id: 's1', order: 1, station_id: 'NAPERVILLE', dwell_min: 30, walk_min: 5 },
     { id: 's2', order: 2, station_id: 'LAGRANGE', dwell_min: 60, walk_min: 5 },
     { id: 's3', order: 3, station_id: 'CUS', dwell_min: 60, walk_min: 4 }
   ];
 
-  it('plans from the start time when there is no anchor', () => {
+  it('plans from the start time', () => {
     const legs = recomputeLegs(s, { date: D, startMin: 660 }, stops);
     // leg 1 snaps to BN2 out of Naperville at 12:05 (the 30 min layover stretches to 60), reaching
     // La Grange at 12:30 plus a 5 min walk.
     expect(legs[0]).toMatchObject({ kind: 'train', readyMin: 720, departMin: 725, arriveMin: 755 });
     // leg 2 is then too late for BN2 at La Grange (12:30): BN4 at 14:30 is the only train.
     expect(legs[1]).toMatchObject({ kind: 'train', readyMin: 865, departMin: 870, arriveMin: 899 });
-  });
-
-  it('starts the anchored stop from the anchor minute and leaves earlier legs alone', () => {
-    const legs = recomputeLegs(s, { date: D, startMin: 660, anchor: { stopId: 's2', atMin: 660 } }, stops);
-    expect(legs[0]).toMatchObject({ departMin: 725, arriveMin: 755 });
-    // Anchored at 11:00 the target is 12:05 at the platform; BN2 at 12:30 is the nearest train, into
-    // Union Station at 12:55 plus the 4 min walk.
-    expect(legs[1]).toMatchObject({ kind: 'train', readyMin: 745, departMin: 750, arriveMin: 779 });
-  });
-
-  it('marks the leg impossible when the anchor is too late for the last train', () => {
-    // 14:40 at La Grange: earliest at the platform 14:45, after BN4 (14:30).
-    const legs = recomputeLegs(s, { date: D, startMin: 660, anchor: { stopId: 's2', atMin: 880 } }, stops);
-    expect(legs[1]).toMatchObject({ kind: 'impossible', readyMin: 940, departMin: 945 });
-  });
-
-  it('anchors the first stop too', () => {
-    const legs = recomputeLegs(s, { date: D, startMin: 660, anchor: { stopId: 's1', atMin: 600 } }, stops);
-    expect(legs[0]).toMatchObject({ readyMin: 720, departMin: 725 });
-  });
-
-  it('ignores an anchor whose stop is not in the plan', () => {
-    const plain = recomputeLegs(s, { date: D, startMin: 660 }, stops);
-    const ghost = recomputeLegs(s, { date: D, startMin: 660, anchor: { stopId: 'gone', atMin: 900 } }, stops);
-    expect(ghost).toEqual(plain);
   });
 });
 
@@ -193,12 +169,6 @@ describe('recomputeLegs with a start station', () => {
   it('adds nothing without a start station', () => {
     const legs = recomputeLegs(s, { date: D, startMin: 660 }, stops);
     expect(legs.map((l) => l.fromStopId)).toEqual(['s1']);
-  });
-
-  it('lets an anchor on stop 1 override the opening arrival', () => {
-    const legs = recomputeLegs(s, { date: D, startMin: 660, startStation: 'NAPERVILLE', anchor: { stopId: 's1', atMin: 700 } }, stops);
-    // Anchored at 11:40: target platform 12:45 snaps to BN2 at 12:30 (15 away) over BN4 at 14:30.
-    expect(legs[1]).toMatchObject({ fromStopId: 's1', readyMin: 745, departMin: 750 });
   });
 });
 
@@ -283,10 +253,6 @@ describe('recomputeLegs: the run home', () => {
     expect(legs[legs.length - 1]).toMatchObject({ kind: 'impossible', reason: 'after_midnight' });
     // Neither train home is offered as a choice: both land after midnight.
     expect(legs[legs.length - 1].choices).toEqual([]);
-  });
-  it('replans the run home from an anchor at the last stop', () => {
-    const legs = run({ anchor: { stopId: 's2', atMin: 900 } });
-    expect(legs[2]).toMatchObject({ readyMin: 920, departMin: 1005, arriveMin: 1055 });
   });
 });
 
@@ -460,10 +426,49 @@ describe('recomputeLegs: one layover per station', () => {
       { id: 'd', order: 4, station_id: 'WHEATON', dwell_min: 60, walk_min: 0 }
     ];
     const legs = recomputeLegs(s, { date: D, startMin: 610 }, stops);
-    expect(legs.map((l) => l.readyMin)).toEqual([650, 670, 670]); // a keeps 40; b, the latest inner venue, gives up the 20 minutes; c has none left
+    expect(legs.map((l) => l.readyMin)).toEqual([650, 670, 670]); // a keeps 40; c (inner, 10) gives up all 10 and b, before it, the other 20; d is the last venue and takes the rest
     expect(legs[2]).toMatchObject({ fromStopId: 'c', departMin: 670 });
     for (let i = 1; i < legs.length; i++) expect(legs[i].readyMin).toBeGreaterThanOrEqual(legs[i - 1].readyMin);
     expect(stops.map((v) => v.dwell_min)).toEqual([40, 40, 10, 60]); // typed minutes are never rewritten
+  });
+  it('compression spills across several inner venues: a cut after b reaches 0 comes off a', () => {
+    // S = 640, T = 60, target 700 snaps to the 670 train: V = 30 for 60 typed inner minutes, so c and b
+    // give up their 10 each and a gives up the last 10 of the 30 excess (a keeps 30).
+    const legs = recomputeLegs(s, { date: D, startMin: 640 }, [
+      { id: 'a', order: 1, station_id: 'ELMHURST', dwell_min: 40, walk_min: 0 },
+      { id: 'b', order: 2, station_id: 'ELMHURST', dwell_min: 10, walk_min: 0 },
+      { id: 'c', order: 3, station_id: 'ELMHURST', dwell_min: 10, walk_min: 0 },
+      { id: 'd', order: 4, station_id: 'ELMHURST', dwell_min: 0, walk_min: 0 },
+      { id: 'e', order: 5, station_id: 'WHEATON', dwell_min: 60, walk_min: 0 }
+    ]);
+    expect(legs.map((l) => l.readyMin)).toEqual([670, 670, 670, 670]); // a keeps 30 of its 40; b and c keep nothing
+    expect(legs[3]).toMatchObject({ fromStopId: 'd', toStopId: 'e', departMin: 670 });
+  });
+  it('a venue budget of 0 minutes cuts every inner venue to nothing', () => {
+    // The 670 train is the earliest reachable (S = 670): V = 0, so the typed 30 minutes all go.
+    // (The budget cannot go below 0: boards start at the earliest reachable minute.)
+    const legs = recomputeLegs(s, { date: D, startMin: 670 }, [
+      { id: 'a', order: 1, station_id: 'ELMHURST', dwell_min: 30, walk_min: 0 },
+      { id: 'b', order: 2, station_id: 'ELMHURST', dwell_min: 0, walk_min: 0 },
+      { id: 'c', order: 3, station_id: 'WHEATON', dwell_min: 60, walk_min: 0 }
+    ]);
+    expect(legs[0]).toMatchObject({ fromStopId: 'a', readyMin: 670, arriveMin: 670 });
+    expect(legs[1]).toMatchObject({ fromStopId: 'b', departMin: 670 });
+  });
+  it('choice totals are linear: board - S - walks', () => {
+    // Every choice's total is its board minute minus the station start S, the walks between the
+    // venues W(0) and the last venue's walk to the station.
+    const group = (n: number, walks: number[]): StopInput[] => [
+      ...Array.from({ length: n }, (_, i) => ({ id: `a${i + 1}`, order: i + 1, station_id: 'ELMHURST', dwell_min: 30, walk_min: walks[i] })),
+      { id: 'b', order: n + 1, station_id: 'WHEATON', dwell_min: 60, walk_min: 0 }
+    ];
+    for (const [n, walks] of [[1, [4]], [2, [2, 3]], [3, [2, 3, 5]]] as const) {
+      const W0 = walks.slice(0, -1).reduce((sum, w, i) => sum + w + walks[i + 1], 0);
+      const legs = recomputeLegs(s, { date: D, startMin: 600 }, group(n, [...walks]));
+      const out = legs.find((l) => l.fromStopId === `a${n}`)!;
+      expect(out.choices!.length).toBeGreaterThan(1);
+      for (const c of out.choices!) expect(c.total).toBe(c.boardMin - 600 - W0 - walks[n - 1]);
+    }
   });
   it('a zero-minute venue with a zero walk gives the next venue the same arrival', () => {
     const legs = recomputeLegs(s, { date: D, startMin: 600 }, [
@@ -480,89 +485,6 @@ describe('recomputeLegs: one layover per station', () => {
       { id: 'b', order: 3, station_id: 'WHEATON', dwell_min: 60, walk_min: 0, direction: 'back' }
     ];
     expect(recomputeLegs(s, { date: D, startMin: 600 }, out)).toEqual(recomputeLegs(s, { date: D, startMin: 600 }, pair));
-  });
-  it('anchor at the group first venue moves S', () => {
-    const [leg] = recomputeLegs(s, { date: D, startMin: 600, anchor: { stopId: 'a', atMin: 650 } }, two(120));
-    expect(leg).toMatchObject({ departMin: 790 }); // target 770
-  });
-  it('anchor at an inner venue counts back the shares before it', () => {
-    // share = 120 / 2 = 60: S = 640 - 60 = 580, target 700 snaps to 670.
-    const legs = recomputeLegs(s, { date: D, startMin: 600, anchor: { stopId: 'a2', atMin: 640 } }, pair);
-    expect(legs[1]).toMatchObject({ fromStopId: 'a2', departMin: 670, readyMin: 670 }); // a2's share 30
-    // A total X lands on its board once S moves with it: X - floor(X / 2) = board - 640.
-    expect(legs[1].choices!.map((c) => c.total)).toEqual([59, 299]);
-  });
-  it('late at bar 1, then check-in at bar 2 keeps the later train', () => {
-    const svc = { days: [true, true, true, true, true, true, true], start: '20260101', end: '20271231' };
-    const trip = (id: string, dep: number) => ({ id, routeId: 'R', serviceId: 'X', directionId: 0, headsign: 'B',
-      stops: [{ stopId: 'A', arr: dep, dep, seq: 1 }, { stopId: 'B', arr: dep + 20, dep: dep + 20, seq: 2 }] });
-    const hourly: typeof s = { ...s, services: new Map([['X', svc]]), exceptions: new Map(), trips: [630, 690, 750, 810].map((d) => trip(`T${d}`, d)) };
-    const bars: StopInput[] = [
-      { id: 'a1', order: 1, station_id: 'A', dwell_min: 60, walk_min: 0 },
-      { id: 'a2', order: 2, station_id: 'A', dwell_min: 60, walk_min: 0 },
-      { id: 'b', order: 3, station_id: 'B', dwell_min: 60, walk_min: 0 }
-    ];
-    const out = (anchor?: { stopId: string; atMin: number }) => recomputeLegs(hourly, { date: D, startMin: 570, anchor }, bars).find((l) => l.fromStopId === 'a2')!;
-    expect(out()).toMatchObject({ departMin: 690 });
-    expect(out({ stopId: 'a1', atMin: 630 })).toMatchObject({ departMin: 750 }); // an hour late
-    // An hour at bar 1 later: S = 690 - 60 = 630, target 750, not back to 690.
-    const inner = out({ stopId: 'a2', atMin: 690 });
-    expect(inner).toMatchObject({ departMin: 750 });
-    expect(inner.choices!.find((c) => c.boardMin === 750)!.total).toBe(119); // 119 - 59 = 750 - 690
-  });
-  it('history before an inner anchor is the unanchored plan', () => {
-    const plain = recomputeLegs(s, { date: D, startMin: 600 }, pair);
-    const anchored = recomputeLegs(s, { date: D, startMin: 600, anchor: { stopId: 'a2', atMin: 700 } }, pair);
-    expect(anchored[0]).toEqual(plain[0]);
-    expect(anchored[1]).toMatchObject({ departMin: 790 }); // 670 is gone by 700
-  });
-  it('a pick after an inner check-in is honoured', () => {
-    const svc = { days: [true, true, true, true, true, true, true], start: '20260101', end: '20271231' };
-    const trip = (id: string, dep: number) => ({ id, routeId: 'R', serviceId: 'X', directionId: 0, headsign: 'B',
-      stops: [{ stopId: 'A', arr: dep, dep, seq: 1 }, { stopId: 'B', arr: dep + 20, dep: dep + 20, seq: 2 }] });
-    const hourly: typeof s = { ...s, services: new Map([['X', svc]]), exceptions: new Map(), trips: [630, 690, 750, 810, 870].map((d) => trip(`T${d}`, d)) };
-    const group = (n: number, walk: number): StopInput[] => [
-      ...Array.from({ length: n }, (_, i) => ({ id: `a${i + 1}`, order: i + 1, station_id: 'A', dwell_min: 60, walk_min: walk })),
-      { id: 'b', order: n + 1, station_id: 'B', dwell_min: 60, walk_min: 0 }
-    ];
-    for (const [n, walk, anchor] of [[2, 0, { stopId: 'a2', atMin: 690 }], [3, 2, { stopId: 'a3', atMin: 700 }], [3, 2, { stopId: 'a2', atMin: 640 }]] as const) {
-      const bars = group(n, walk);
-      const out = (b: StopInput[]) => recomputeLegs(hourly, { date: D, startMin: 570, anchor }, b).find((l) => l.fromStopId === `a${n}`)!;
-      const choices = out(bars).choices!;
-      expect(choices.length).toBeGreaterThan(1);
-      for (const c of choices) {
-        const spread = new Map(spreadTotal(bars.slice(0, n), c.total).map((x) => [x.id, x.dwell_min]));
-        const picked = bars.map((b) => ({ ...b, dwell_min: spread.get(b.id) ?? b.dwell_min }));
-        expect([anchor.stopId, c.total, out(picked).departMin]).toEqual([anchor.stopId, c.total, c.boardMin]);
-      }
-    }
-  });
-  it('early check-in never offers a negative total', () => {
-    // S = 640, W = 10, walk_l = 5: a train boarding before 655 would be a negative total. The anchor
-    // at a2 (630) makes UW2 at 645 reachable, but it is not offered.
-    const legs = recomputeLegs(s, { date: D, startMin: 640, anchor: { stopId: 'a2', atMin: 630 } }, [
-      { id: 'a1', order: 1, station_id: 'WHEATON', dwell_min: 30, walk_min: 5 },
-      { id: 'a2', order: 2, station_id: 'WHEATON', dwell_min: 30, walk_min: 5 },
-      { id: 'b', order: 3, station_id: 'ELMHURST', dwell_min: 60, walk_min: 0 }
-    ]);
-    // S = 630 - 30 - 10 = 590, target 665. 645 lands at total 19 (19 - 9 = 645 - 630 - 5).
-    const out = legs.find((l) => l.fromStopId === 'a2')!;
-    expect(out.choices!.length).toBeGreaterThan(0);
-    for (const c of out.choices!) expect(c.total).toBeGreaterThanOrEqual(0);
-    expect(out.choices!.find((c) => c.boardMin === 645)!.total).toBe(19);
-    expect(out).toMatchObject({ departMin: 645, readyMin: 640 }); // target 665
-  });
-  it('a late inner anchor never leaves before the check-in', () => {
-    // No train leaves Naperville for La Grange after 14:05.
-    const legs = recomputeLegs(s, { date: D, startMin: 600, anchor: { stopId: 'a2', atMin: 950 } }, [
-      { id: 'a1', order: 1, station_id: 'NAPERVILLE', dwell_min: 30, walk_min: 2 },
-      { id: 'a2', order: 2, station_id: 'NAPERVILLE', dwell_min: 90, walk_min: 3 },
-      { id: 'b', order: 3, station_id: 'LAGRANGE', dwell_min: 60, walk_min: 0 }
-    ]);
-    const out = legs.find((l) => l.fromStopId === 'a2')!;
-    // S = 950 - 60 - 5 = 885: at the platform at 885 + 120 + 5 + 3 = 1013.
-    expect(out).toMatchObject({ kind: 'impossible', departMin: 1013, readyMin: 1010 });
-    expect(out.departMin).toBeGreaterThanOrEqual(950);
   });
   it('walk-only next leg is not snapped', () => {
     const legs = recomputeLegs(s, { date: D, startMin: 600 }, [

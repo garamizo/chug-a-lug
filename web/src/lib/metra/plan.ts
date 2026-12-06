@@ -22,9 +22,6 @@ export type ComputedLeg = {
   lastHomeMin?: number;
 };
 
-/** Where the crawl actually is, and when it got there: the tail of the day is planned from here. */
-export type Anchor = { stopId: string; atMin: number };
-
 export const DOWNTOWN_WALK_MIN = 6;
 const MINUTES_PER_DAY = 1440;
 
@@ -223,14 +220,14 @@ const CHOICE_WINDOW_MIN = 180;
 /**
  * Walk the itinerary one station group at a time: a maximal run of consecutive stops at the same
  * station. Its layover is the sum of its stops' `dwell_min`; the train out is the one boarding
- * nearest to the planned at-station minute (a tie takes the later), and the venues share whatever
- * time that leaves, evenly. The opening leg (start station -> stop 1) and the run home keep the
- * first-train rule. With an `anchor`, the day is re-planned from the anchored stop's check-in;
- * legs before it keep the times they always had: they are history, not a forecast.
+ * nearest to the planned at-station minute (a tie takes the later), and the inner venues keep
+ * their own minutes, compressed from the latest backwards when the train leaves sooner. The
+ * opening leg (start station -> stop 1) and the run home keep the first-train rule. There is no
+ * check-in anchor: the day is always planned from the start time.
  */
 export function recomputeLegs(
   s: Schedule,
-  opts: { date: string; startMin: number; anchor?: Anchor | null; startStation?: string | null },
+  opts: { date: string; startMin: number; startStation?: string | null },
   stops: StopInput[]
 ): ComputedLeg[] {
   const sorted = [...stops].sort((a, b) => a.order - b.order);
@@ -250,50 +247,30 @@ export function recomputeLegs(
     else groups.push([st]);
   }
   for (let gi = 0; gi < groups.length; gi++) {
-    const g = groups[gi];
-    const k = opts.anchor ? g.findIndex((v) => v.id === opts.anchor!.stopId) : -1;
-    const run = (anchorAt: number) => planGroup(s, opts, g, groups[gi + 1]?.[0] ?? null, arrival, anchorAt, k > 0 ? k : 0);
-    const planned = run(k >= 0 ? opts.anchor!.atMin : NaN);
-    // History before an inner anchor: the same group planned without it, its first k inner legs verbatim.
-    if (k > 0) legs.push(...run(NaN).legs.slice(0, k));
+    const planned = planGroup(s, opts, groups[gi], groups[gi + 1]?.[0] ?? null, arrival);
     legs.push(...planned.legs);
     arrival = planned.arrival;
   }
   return legs;
 }
 
-/**
- * One station group: venue legs from venue `k` on, then the leg out (to `next`, or the run home).
- * `anchorAt` is the check-in minute at venue `k` (NaN: none). Returns the arrival at the next venue.
- */
+/** One station group: its venue legs, then the leg out (to `next`, or the run home). Returns the arrival at the next venue. */
 function planGroup(
   s: Schedule, opts: { date: string; startStation?: string | null }, g: StopInput[], next: StopInput | null,
-  arrival: number, anchorAt: number, k: number
+  arrival: number
 ): { legs: ComputedLeg[]; arrival: number } {
-  const anchored = !Number.isNaN(anchorAt);
-  const kk = anchored ? k : 0;
   const last = g[g.length - 1];
   const walkL = last.walk_min;
-  const T = g.reduce((n, v) => n + v.dwell_min, 0);
-  const W = (from: number) => { let w = 0; for (let j = from; j + 1 < g.length; j++) w += g[j].walk_min + g[j + 1].walk_min; return w; };
-  // A check-in at venue k means the k venues before it had their even share and the walks between
-  // them: the station start is counted back from the check-in, so a late crew keeps its later train.
-  const S = anchored ? anchorAt - kk * Math.floor(T / g.length) - (W(0) - W(kk)) : arrival;
-  const startAt = anchored ? anchorAt : S;
-  const target = S + T + W(0) + walkL;
-  const earliest = startAt + W(kk) + walkL;
+  const T = g.reduce((sum, v) => sum + v.dwell_min, 0);
+  let W0 = 0; // the walks between the venues
+  for (let j = 0; j + 1 < g.length; j++) W0 += g[j].walk_min + g[j + 1].walk_min;
+  const S = arrival;
+  const target = S + T + W0 + walkL;
+  const earliest = S + W0 + walkL;
   const base = Math.max(target, earliest);
   const toStation = next ? next.station_id : opts.startStation ?? null;
-  // The station total that lands exactly on `board`. Anchored, writing total X also moves S by the
-  // shares counted back (k·floor(X/n)), so solve X − k·floor(X/n) = R for the smallest X; it exists
-  // and is ≥ R because that function never steps up by more than 1. Boards from `earliest` give R ≥ 0.
-  const totalOf = (board: number) => {
-    if (!anchored) return board - S - W(0) - walkL;
-    const R = board - anchorAt - W(kk) - walkL;
-    let X = R;
-    while (X - kk * Math.floor(X / g.length) !== R) X++;
-    return X;
-  };
+  // The station total that lands exactly on `board`: board − S − W0 − walkL (never negative: boards start at `earliest`).
+  const totalOf = (board: number) => board - S - W0 - walkL;
   const choose = (keep: (j: Journey) => boolean = () => true) => {
     const cands = journeysByBoard(s, last.station_id, toStation!, earliest, target + CHOICE_WINDOW_MIN, opts.date).filter(keep);
     const { kept, pick } = nearTarget(cands, target);
@@ -347,21 +324,21 @@ function planGroup(
   }
   if (out) nextArrival = out.arriveMin;
 
-  // Inner venues kk..n-2 stay their own dwell_min. When they do not fit before the chosen train, the
+  // Inner venues 0..n-2 stay their own dwell_min. When they do not fit before the chosen train, the
   // excess comes off the latest inner venues first, down to 0, in the leg times only.
   const legs: ComputedLeg[] = [];
-  const V = leave - startAt - W(kk) - walkL;
+  const V = leave - S - W0 - walkL;
   const stay: number[] = [];
-  for (let j = kk; j + 1 < g.length; j++) stay.push(g[j].dwell_min);
-  let excess = stay.reduce((n, m) => n + m, 0) - V;
+  for (let j = 0; j + 1 < g.length; j++) stay.push(g[j].dwell_min);
+  let excess = stay.reduce((sum, m) => sum + m, 0) - V;
   for (let i = stay.length - 1; i >= 0 && excess > 0; i--) {
     const cut = Math.min(stay[i], excess);
     stay[i] -= cut;
     excess -= cut;
   }
-  let t = startAt;
-  for (let j = kk; j + 1 < g.length; j++) {
-    const readyMin = t + stay[j - kk];
+  let t = S;
+  for (let j = 0; j + 1 < g.length; j++) {
+    const readyMin = t + stay[j];
     const plan = planLeg(s, g[j].station_id, g[j + 1].station_id, readyMin + g[j].walk_min, opts.date);
     const arriveMin = plan.arriveMin + g[j + 1].walk_min;
     legs.push({ fromStopId: g[j].id, toStopId: g[j + 1].id, kind: plan.kind, readyMin, departMin: plan.departMin, arriveMin, segments: plan.segments });
