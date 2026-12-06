@@ -5,8 +5,8 @@ import { untrack } from 'svelte';
 import { pb, subscribe } from '$lib/pb';
 import { dayBounds, localToUtc, parseHm, todayInTz } from '$lib/time';
 import { clearMirror, mirrorPayload, readMirror, saveMirror, scopeMirror } from '$lib/offline';
-import { anchorOnEventDay } from '$lib/anchor';
 import { api } from '$lib/api';
+import { stationGroups } from '$lib/dwell';
 import { closingKey, type ClosingScope } from './closing';
 import { currentStop, type Current } from './current';
 import { closingPassed } from './closingTime';
@@ -17,7 +17,7 @@ import { resolveCurrentRoute } from './route';
 import { ROSTER_FIELDS, riderFilter, ridersOnly } from '$lib/roles';
 import { spikes, type SpikeEvent } from './spikes';
 import { celebrationWithPasses, countingMutes, forfeited, latestCutoffs, mutePasses, type MuteResult } from './mutes';
-import type { Alert, Broadcast, BroadcastAck, ChatMessage, Checkin, ClosingSnapshot, DrinkEntry, FeedMode, Itinerary, Leg, Media, NextTrip, Reaction, Stop, UserRecord } from '$lib/types';
+import type { Alert, Broadcast, BroadcastAck, ChatMessage, ClosingSnapshot, DrinkEntry, FeedMode, Itinerary, Leg, Media, NextTrip, Reaction, Stop, UserRecord } from '$lib/types';
 
 export type SnapshotState = 'idle' | 'loading' | 'not_yet' | 'error' | 'ready';
 type SealReply = { status: 'not_yet' | 'sealed' | 'no_route'; snapshot?: ClosingSnapshot };
@@ -35,7 +35,6 @@ export class LiveDay {
    *  when a retry starts: the planner fails open on it and must not blink back to a spinner. */
   routeFailed = $state(false);
   mirrorSavedAt = $state<string | null>(null);
-  anchor = $state<{ stopId: string; at: string } | null>(null);
   trips = $state<NextTrip[]>([]);
   alerts = $state<Alert[]>([]);
   bulletins = $state<Broadcast[]>([]);
@@ -93,23 +92,16 @@ export class LiveDay {
   get isEventDay(): boolean { return this.hasRoute && onEventDate(this.itinerary!.event_date, this.realNow); }
   /** A route on another day: its live day is idle. Realtime alerts belong to today's trains, so it shows none. */
   private get offDay(): boolean { return this.hasRoute && !this.isEventDay; }
-  /**
-   * A Conductor's correction steers the board only on the event day, and only one made that day:
-   * the same gate as the planner's `activeAnchor`.
-   */
-  get effectiveAnchor() {
-    return this.isEventDay && anchorOnEventDay(this.itinerary!.event_date, this.anchor, this.realNow) ? this.anchor : null;
-  }
   syncNow() { this.realNow = clientClock.eventNow() ?? this.realNow; }
   /** Off the event day the live day is idle: no position, so no board, Closing Time or trains. */
   get here(): Current | null {
     if (!this.isEventDay) return null;
-    return currentStop(this.stops, this.legs, this.now, { startAt: this.startAt, override: this.effectiveAnchor });
+    return currentStop(this.stops, this.legs, this.now, { startAt: this.startAt });
   }
   /** The stop drinks and Freight are filed under: none before or after the crawl, when the board still shows one. */
   get tabStop() {
     const here = this.here;
-    return here?.source === 'clock' || here?.source === 'override' ? here.stop : null;
+    return here?.source === 'clock' ? here.stop : null;
   }
   /**
    * Closing Time on the activity clock: when the train home arrives, as the day's own instants (ISO).
@@ -222,7 +214,7 @@ export class LiveDay {
   }
   /** At the last stop: waiting for, then riding, the train home (see `rideHome`). */
   get rideHome(): RideHome | null {
-    return this.isEventDay ? rideHome(this.itinerary, this.stops, this.legs, this.here, this.now, this.effectiveAnchor) : null;
+    return this.isEventDay ? rideHome(this.itinerary, this.stops, this.legs, this.here, this.now) : null;
   }
   /** Before the crawl, the train the plan starts on; the board counts down to it, not the next one. */
   get plannedTrip(): { tripId: string; dep: string } | null {
@@ -271,7 +263,6 @@ export class LiveDay {
   // When the scope changes the old rows are wrong at once, whether or not a reload succeeds, so a
   // scope change clears first and reloads second, and every read drops an answer from an earlier scope.
   private scopeKey = $state('');
-  private scopeRoute = '';
   /** Scope entries that reloaded everything: a caller about to reload the same things skips it. */
   private scopeReloads = 0;
   private get currentScope() { return `${this.itinerary?.id ?? ''}|${this.today}`; }
@@ -282,9 +273,6 @@ export class LiveDay {
   /** Route or day changed: nothing on screen belongs to the new scope, so empty it now. */
   enterScope(reload = true) {
     this.scopeKey = this.currentScope;
-    // The Conductor's position belongs to a route, not a day: it survives midnight, not a switch.
-    const route = this.itinerary?.id ?? '';
-    if (route !== this.scopeRoute) { this.anchorRead++; this.anchor = null; this.scopeRoute = route; }
     if (reload && this.itinerary) this.scopeReloads++;
     this.feedRead++; this.bulletinRead++; this.trainRead++;
     this.feed = { drinks: [], media: [], messages: [], reactions: [] };
@@ -292,7 +280,7 @@ export class LiveDay {
     // Off the event day a route shows no alerts, whatever an earlier event-day route or read left behind.
     if (this.offDay) { this.alertRead++; this.alerts = []; }
     if (reload && this.itinerary) {
-      void this.loadAnchor(); void this.loadFeed(); void this.loadBulletins(); void this.loadTrains();
+      void this.loadFeed(); void this.loadBulletins(); void this.loadTrains();
       if (!this.offDay) void this.loadAlerts();
     }
   }
@@ -332,7 +320,7 @@ export class LiveDay {
     const fresh = !!early && early.at === this.routeRead;
     const request = ++this.routeRead, runId = clientClock.runId;
     if (clientClock.enabled && runId && this.routeRun !== runId) {
-      this.itinerary = null; this.stops = []; this.legs = []; this.anchor = null;
+      this.itinerary = null; this.stops = []; this.legs = [];
       this.bulletins = []; this.ackedIds = []; this.acking = []; this.feed = { drinks: [], media: [], messages: [], reactions: [] };
       this.fromMirror = false; this.mirrorSavedAt = null; this.routeRun = runId; this.scopeKey = ''; this.routeKnown = false;
       await scopeMirror(runId);
@@ -344,7 +332,7 @@ export class LiveDay {
       if (request !== this.routeRead || runId !== clientClock.runId) return;
       if (!read) {
         const had = this.itinerary;
-        this.itinerary = null; this.stops = []; this.legs = []; this.anchor = null;
+        this.itinerary = null; this.stops = []; this.legs = [];
         this.fromMirror = false; this.mirrorSavedAt = null; this.routeKnown = true; this.routeFailed = false;
         void clearMirror(readStartedAt);
         if (had) this.enterScope();
@@ -358,7 +346,7 @@ export class LiveDay {
       this.itinerary = itinerary; this.stops = stops; this.legs = legs;
       this.fromMirror = false; this.mirrorSavedAt = null; this.routeKnown = true; this.routeFailed = false;
       // A different route is a new scope: clear the old route's activity now, then reload it all.
-      if (switched) this.enterScope(); else await this.loadAnchor();
+      if (switched) this.enterScope();
     } catch {
       // No signal: the last known plan is better than an empty screen, as long as it says so.
       const mirror = await readMirror();
@@ -372,21 +360,6 @@ export class LiveDay {
       this.fromMirror = true; this.routeKnown = true; this.routeFailed = false;
       if (switched) this.enterScope();
     }
-  }
-
-  private anchorRead = 0;
-  async loadAnchor(itineraryId = this.itinerary?.id) {
-    const request = ++this.anchorRead;
-    if (!itineraryId) { this.anchor = null; return; }
-    try {
-      const rows = await pb.collection('checkins').getList<Checkin>(1, 20, {
-        filter: pb.filter('kind = "at_stop" && stop.itinerary = {:id}', { id: itineraryId }),
-        sort: '-at,-action_order', expand: 'user'
-      });
-      if (request !== this.anchorRead) return;
-      const hit = rows.items.find((c) => c.expand?.user?.is_admin && c.stop);
-      this.anchor = hit ? { stopId: hit.stop, at: hit.at } : null;
-    } catch { if (request === this.anchorRead) this.anchor = null; }
   }
 
   private bulletinRead = 0;
@@ -474,7 +447,7 @@ export class LiveDay {
     const from = boarding?.from ?? here?.stop?.station_id;
     // At the last stop nothing is onward: the train goes to the Board at station. That holds with stale
     // or impossible legs too, so the board shows the next trains home rather than "no train left".
-    const lastStop = here?.stop && !here.nextStop && (here.source === 'clock' || here.source === 'override');
+    const lastStop = here?.stop && here.source === 'clock' && stationGroups(this.stops).at(-1)!.some((s) => s.id === here.stop!.id);
     const homeStation = lastStop ? this.itinerary?.start_station : undefined;
     const to = home?.to ?? boarding?.to ?? here?.onwardStop?.station_id ?? homeStation;
     if (!from || !to || from === to || !this.itinerary) { this.trips = []; return; }
@@ -512,7 +485,7 @@ export class LiveDay {
       // A seek: whatever was read is from another moment of the run. A snapshot not yet in is asked again.
       this.resetSnapshotAsk();
       this.syncNow();
-      this.anchorRead++; this.feedRead++; this.bulletinRead++;
+      this.feedRead++; this.bulletinRead++;
       this.trainRead++; this.alertRead++; this.trips = []; this.alerts = [];
       const reloads = this.scopeReloads;
       void this.loadRoute().then(() => {
@@ -561,13 +534,12 @@ export class LiveDay {
       subscribe('itineraries', '', queueRefresh),
       subscribe('stops', '', queueRefresh),
       subscribe('legs', '', queueRefresh),
-      subscribe('checkins', '', () => void this.loadAnchor()),
       subscribe('broadcasts', '', () => void this.loadBulletins()),
       subscribe('broadcast_acks', '', () => void this.loadBulletins()),
       ...['drink_entries', 'media', 'chat_messages', 'reactions', 'users'].map((name) => subscribe(name, '', () => void this.loadFeed()))
     ];
     return () => {
-      stopped = true; this.resetSnapshotAsk(true); this.routeRead++; this.anchorRead++; this.feedRead++; this.bulletinRead++; revisionRefresh(); this.trainRead++; this.alertRead++; clearInterval(replayPoll); clearTimeout(refreshTimer);
+      stopped = true; this.resetSnapshotAsk(true); this.routeRead++; this.feedRead++; this.bulletinRead++; revisionRefresh(); this.trainRead++; this.alertRead++; clearInterval(replayPoll); clearTimeout(refreshTimer);
       clearInterval(tick); clearInterval(poll); unsubs.forEach((u) => u());
       if (typeof window !== 'undefined') window.removeEventListener('online', online);
     };

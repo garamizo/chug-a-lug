@@ -1,6 +1,7 @@
 // The Departure Board's state machine. Pure, with `now` injected, so M4's sim clock drives it
 // without changing a line here.
-import { closingFresh, closingLeg, type Current } from './current';
+import { stationGroups } from '$lib/dwell';
+import { closingLeg, type Current } from './current';
 import type { Itinerary, Leg, NextTrip, Stop } from '$lib/types';
 
 /** Minutes of slack between arriving on the platform and the train leaving. */
@@ -76,19 +77,17 @@ export type RideHome = {
 /**
  * At the last stop, the run home to the Board at station. Waiting until the planned train leaves,
  * then riding until it arrives (`riding`). Null when there is nothing to count down to: no Board at
- * station, not at the last stop, a walk or an impossible run home (the board stays as it was), or
- * legs not yet replanned from the last check-in, which say nothing true about the train home.
+ * station, not at the last station, a walk or an impossible run home (the board stays as it was).
  */
 export function rideHome(
   itinerary: Pick<Itinerary, 'start_station' | 'start_station_name'> | null,
-  stops: Stop[], legs: Leg[], here: Current | null, now: Date,
-  anchor: { stopId: string; at: string } | null
+  stops: Stop[], legs: Leg[], here: Current | null, now: Date
 ): RideHome | null {
-  if (!itinerary?.start_station || !here?.stop || (here.source !== 'clock' && here.source !== 'override')) return null;
+  if (!itinerary?.start_station || !here?.stop || here.source !== 'clock') return null;
   const last = stops.reduce<Stop | null>((m, s) => (m === null || s.order > m.order ? s : m), null);
-  if (!last || here.stop.id !== last.id) return null;
+  if (!last || !stationGroups(stops).at(-1)!.some((s) => s.id === here.stop!.id)) return null;
   const closing = closingLeg(stops, legs);
-  if (!closing || closing.kind !== 'train' || !closingFresh(stops, legs, anchor)) return null;
+  if (!closing || closing.kind !== 'train') return null;
   const train = closing.segments?.find((seg) => seg.kind === 'train');
   if (!train || train.kind !== 'train') return null;
   return {

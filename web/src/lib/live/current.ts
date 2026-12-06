@@ -1,10 +1,9 @@
-// Which stop the crawl is at. Derived from the clock over the locked itinerary's legs, with the
-// Conductor's check-in as the floor the clock moves on from. No GPS:
+// Which stop the crawl is at. Derived from the clock over the locked itinerary's legs. No check-ins, no GPS:
 // browsers cannot track location with the screen off, and a clock is something everyone can check.
 import type { Leg, Stop } from '$lib/types';
 import { stationGroups } from '$lib/dwell';
 
-export type CurrentSource = 'override' | 'clock' | 'before' | 'after';
+export type CurrentSource = 'clock' | 'before' | 'after';
 export type Current = {
   stop: Stop | null;
   /** The stop after this one, or null at the end of the crawl. */
@@ -48,24 +47,6 @@ export function crawlEnd(stops: Stop[], legs: Leg[], startAt: Date): CrawlEnd {
   return { at: arrive ? new Date(arrive) : startAt };
 }
 
-/** True when the closing leg was planned from this check-in (what `recomputeLegs` produces from that
- *  anchor). Always true with no anchor, no closing leg, or an anchor outside the last station group
- *  (the trailing run of stops sharing the last stop's station). An anchor at venue k of the group's
- *  n venues counts back k even shares (floor(T / n)) of the group's total T, so ready_at must be
- *  within 60 s of anchor + T - k·share + the inner walks from venue k on. */
-export function closingFresh(stops: Stop[], legs: Leg[], anchor: { stopId: string; at: string } | null): boolean {
-  const last = lastStop(stops);
-  if (!anchor || !last) return true;
-  const group = stationGroups(stops).at(-1)!;
-  const k = group.findIndex((s) => s.id === anchor.stopId);
-  const closing = closingLeg(stops, legs);
-  if (k < 0 || !closing) return true;
-  const T = group.reduce((m, s) => m + s.dwell_min, 0);
-  const walks = group.reduce((m, s, i) => m + (i > k ? group[i - 1].walk_min + s.walk_min : 0), 0);
-  const min = T - k * Math.floor(T / group.length) + walks;
-  return Math.abs(new Date(closing.ready_at).getTime() - (new Date(anchor.at).getTime() + min * 60_000)) <= 60_000;
-}
-
 export type Timing = {
   stop: Stop; arriveAt: number; departAt: number | null; departIso: string | null;
   next: Stop | null; onward: Stop | null;
@@ -98,7 +79,7 @@ export function currentStop(
   stops: Stop[],
   legs: Leg[],
   now: Date,
-  opts: { startAt: Date; override?: { stopId: string; at: string } | null }
+  opts: { startAt: Date }
 ): Current {
   const ts = stopTimings(stops, legs, opts.startAt);
   if (ts.length === 0) return { stop: null, nextStop: null, onwardStop: null, departAt: null, source: 'before' };
@@ -108,33 +89,6 @@ export function currentStop(
   // The crawl is over once the train home has arrived, or with no run home, once the last one has.
   const end = crawlEnd(stops, legs, opts.startAt);
   const finished = (t: Timing) => t === last && end.at !== null && at >= end.at.getTime();
-
-  const override = opts.override;
-  const hit = override ? ts.findIndex((t) => t.stop.id === override.stopId) : -1;
-  if (override && hit >= 0) {
-    // The Conductor's check-in is where the crew is. Recompute replans every leg after it from that
-    // moment and keeps the ones before it as history, so the clock only moves the crawl on from the
-    // checked-in stop: a history arrival that is still ahead cannot drag it back. A later stop whose
-    // arrival is no later than the check-in comes from legs not yet replanned from it, so it is
-    // skipped rather than counted as reached. A check-in from an earlier day never gets here: callers
-    // gate it with `anchorOnEventDay`.
-    const checkedIn = new Date(override.at).getTime();
-    let i = hit;
-    for (let j = hit + 1; j < ts.length; j++) {
-      if (ts[j].arriveAt <= checkedIn) continue;
-      if (at < ts[j].arriveAt) break;
-      i = j;
-    }
-    if (i > hit) return result(ts[i], finished(ts[i]) ? 'after' : 'clock');
-    // Still at the checked-in stop. At the last stop the crawl ends when the train home arrives, but
-    // only if that leg was replanned from this check-in; stale legs say nothing about it.
-    const t = ts[hit];
-    if (t !== last) return result(t, 'override');
-    const closing = closingLeg(stops, legs);
-    if (!closing) return result(t, finished(t) && checkedIn <= t.arriveAt ? 'after' : 'override');
-    const done = closingFresh(stops, legs, override) && finished(t);
-    return result(t, done ? 'after' : 'override');
-  }
 
   // Walk forward to the last stop the crawl has already arrived at.
   let picked = ts[0];

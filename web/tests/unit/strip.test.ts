@@ -11,7 +11,7 @@ const states = (here: Current | null) => stripStops(stops, legs, here, start).ma
 
 it('orders stops and marks those behind the crew done', () => {
   expect(states(at('b', 'clock'))).toEqual(['a:done', 'b:current', 'c:next']);
-  expect(states(at('c', 'override'))).toEqual(['a:done', 'b:done', 'c:current']);
+  expect(states(at('c', 'clock'))).toEqual(['a:done', 'b:done', 'c:current']);
 });
 it('shows nothing done before the crawl and everything done after it', () => {
   expect(states(at('a', 'before'))).toEqual(['a:next', 'b:next', 'c:next']);

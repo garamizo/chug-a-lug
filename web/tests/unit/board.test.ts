@@ -153,33 +153,33 @@ describe('rideHome', () => {
   const at = (iso: string) => new Date(iso);
 
   it('is null before the crawl and at a non-last stop', () => {
-    expect(rideHome(itin, stops, [closing()], here({ source: 'before' }), at('2026-12-26T22:00:00Z'), null)).toBeNull();
-    expect(rideHome(itin, stops, [closing()], here({ stop: stops[0] }), at('2026-12-26T22:00:00Z'), null)).toBeNull();
-    expect(rideHome(itin, stops, [closing()], here({ source: 'after' }), at('2026-12-26T23:50:00Z'), null)).toBeNull();
+    expect(rideHome(itin, stops, [closing()], here({ source: 'before' }), at('2026-12-26T22:00:00Z'))).toBeNull();
+    expect(rideHome(itin, stops, [closing()], here({ stop: stops[0] }), at('2026-12-26T22:00:00Z'))).toBeNull();
+    expect(rideHome(itin, stops, [closing()], here({ source: 'after' }), at('2026-12-26T23:50:00Z'))).toBeNull();
   });
   it('is null with no Board at station', () => {
-    expect(rideHome({ start_station: '', start_station_name: '' }, stops, [closing()], here(), at('2026-12-26T22:00:00Z'), null)).toBeNull();
+    expect(rideHome({ start_station: '', start_station_name: '' }, stops, [closing()], here(), at('2026-12-26T22:00:00Z'))).toBeNull();
   });
   it('no rideHome for a walk', () => {
     const walk = closing({ kind: 'walk', segments: [{ kind: 'walk', minutes: 5, from: 'LAGRANGE', to: 'AURORA' }] } as Partial<Leg>);
-    expect(rideHome(itin, stops, [walk], here(), at('2026-12-26T22:00:00Z'), null)).toBeNull();
+    expect(rideHome(itin, stops, [walk], here(), at('2026-12-26T22:00:00Z'))).toBeNull();
   });
   it('no rideHome when the run home is impossible, even though it still carries times', () => {
     const impossible = closing({ kind: 'impossible', reason: 'after_midnight' } as Partial<Leg>);
-    expect(rideHome(itin, stops, [impossible], here(), at('2026-12-26T22:00:00Z'), null)).toBeNull();
+    expect(rideHome(itin, stops, [impossible], here(), at('2026-12-26T22:00:00Z'))).toBeNull();
   });
   it('is waiting before the home train leaves and riding from its departure minute', () => {
-    const waiting = rideHome(itin, stops, [closing()], here(), at('2026-12-26T22:59:00Z'), null);
+    const waiting = rideHome(itin, stops, [closing()], here(), at('2026-12-26T22:59:00Z'));
     expect(waiting).toEqual({ from: 'LAGRANGE', fromName: 'LAGRANGE', to: 'AURORA', toName: 'Aurora',
       planned: { tripId: 'BN9', dep: seg.dep }, arriveAt: seg.arr, riding: false });
-    expect(rideHome(itin, stops, [closing()], here(), at('2026-12-26T23:00:00Z'), null)?.riding).toBe(true);
-    expect(rideHome(itin, stops, [closing()], here({ source: 'override' }), at('2026-12-26T23:20:00Z'), null)?.riding).toBe(true);
+    expect(rideHome(itin, stops, [closing()], here(), at('2026-12-26T23:00:00Z'))?.riding).toBe(true);
+    expect(rideHome(itin, stops, [closing()], here(), at('2026-12-26T23:20:00Z'))?.riding).toBe(true);
   });
-  it('stale legs after a terminal correction are not riding', () => {
-    // Checked in at 22:40: the closing leg should be ready at 23:10, but it still says 22:30.
-    const anchor = { stopId: 'b', at: '2026-12-26T22:40:00.000Z' };
-    expect(rideHome(itin, stops, [closing()], here({ source: 'override' }), at('2026-12-26T23:05:00Z'), anchor)).toBeNull();
-    const fresh = closing({ ready_at: '2026-12-26T23:10:00.000Z' } as Partial<Leg>);
-    expect(rideHome(itin, stops, [fresh], here({ source: 'override' }), at('2026-12-26T23:05:00Z'), anchor)).not.toBeNull();
+  it('counts down from the first place of a two-place last station', () => {
+    const two = [stop('a', 1, 'NAPERVILLE'), stop('b', 2, 'LAGRANGE'), stop('c', 3, 'LAGRANGE')];
+    const home = closing({ from_stop: 'c' });
+    const r = rideHome(itin, two, [home], here({ stop: two[1], nextStop: two[2] }), at('2026-12-26T22:00:00Z'));
+    expect(r?.planned.tripId).toBe('BN9');
+    expect(rideHome(itin, two, [home], here({ stop: two[0], nextStop: two[1] }), at('2026-12-26T22:00:00Z'))).toBeNull();
   });
 });

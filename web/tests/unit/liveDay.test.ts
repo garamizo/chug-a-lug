@@ -90,35 +90,14 @@ describe('live route refresh', () => {
   });
 });
 
-describe('live anchor lookup', () => {
-  it('scopes the newest admin check-in to the loaded itinerary', async () => {
-    const day = new LiveDay();
-    day.itinerary = { id: 'route' } as Itinerary;
-    mocks.getList.mockResolvedValue({ items: [
-      { stop: 'crew', at: 'later', expand: { user: { is_admin: false } } },
-      { stop: 'a', at: 'now', expand: { user: { is_admin: true } } }
-    ] });
-    await day.loadAnchor();
-    expect(mocks.filter).toHaveBeenCalledWith('kind = "at_stop" && stop.itinerary = {:id}', { id: 'route' });
-    expect(mocks.getList).toHaveBeenCalledWith(1, 20, expect.objectContaining({ sort: '-at,-action_order', expand: 'user' }));
-    expect(day.anchor).toEqual({ stopId: 'a', at: 'now' });
-  });
-
-  it('clears the anchor without querying when no itinerary is loaded', async () => {
-    const day = new LiveDay(); day.anchor = { stopId: 'old', at: 'yesterday' };
-    await day.loadAnchor();
-    expect(day.anchor).toBeNull();
-    expect(mocks.getList).not.toHaveBeenCalled();
-  });
-});
-
-it('does not let an earlier anchor query overwrite a newer correction', async () => {
-  const day = new LiveDay();
-  let finish!: (value: unknown) => void;
-  mocks.getList.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
-    .mockResolvedValueOnce({ items: [{ stop: 'new', at: 'now', expand: { user: { is_admin: true } } }] });
-  const older = day.loadAnchor('route'); await day.loadAnchor('route');
-  finish({ items: [] }); await older; expect(day.anchor?.stopId).toBe('new');
+it('reads and subscribes to no checkins', async () => {
+  const { stop } = startDay();
+  try {
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mocks.callbacks.has('checkins')).toBe(false);
+    expect(mocks.fullLists).not.toContain('checkins');
+    expect(mocks.getList.mock.calls.length).toBe(0);
+  } finally { stop(); }
 });
 
 describe('live feed', () => {
@@ -245,22 +224,6 @@ describe('off the event day the live day is idle', () => {
     expect(day.rideHome).toBeNull();
     await day.loadTrains();
     expect(mocks.fetchNext).not.toHaveBeenCalled();
-  });
-  it('ignores the Conductor’s position off the event day', () => {
-    const day = new LiveDay();
-    day.itinerary = route; day.stops = [] as never;
-    day.anchor = { stopId: 's2', at: '2026-12-26T18:00:00Z' };
-    day.realNow = new Date('2026-09-22T19:05:00Z');
-    expect(day.effectiveAnchor).toBeNull();
-    day.realNow = new Date('2026-12-26T19:05:00Z');
-    expect(day.effectiveAnchor).toEqual(day.anchor);
-  });
-  it('ignores a check-in from an earlier day on the event day, as the server does', () => {
-    const day = new LiveDay();
-    day.itinerary = route; day.stops = [] as never;
-    day.anchor = { stopId: 's2', at: '2026-09-22T18:00:00Z' };
-    day.realNow = new Date('2026-12-26T19:05:00Z');
-    expect(day.effectiveAnchor).toBeNull();
   });
 });
 
@@ -425,19 +388,6 @@ describe('alerts stay empty off the event day', () => {
   });
 });
 
-describe('the Conductor’s position belongs to its route', () => {
-  it('forgets the old route’s anchor on a switch, but keeps it across midnight', () => {
-    mocks.getList.mockImplementation(() => new Promise(() => {}));
-    const day = new LiveDay();
-    day.itinerary = route; day.serverOffset = 0; day.realNow = new Date('2026-09-25T04:58:00Z'); day.enterScope(false);
-    day.anchor = { stopId: 's1', at: '2026-09-25T04:00:00Z' };
-    day.realNow = new Date('2026-09-25T05:01:00Z'); day.enterScope(false);
-    expect(day.anchor).toEqual({ stopId: 's1', at: '2026-09-25T04:00:00Z' });
-    day.itinerary = { ...route, id: 'r2' }; day.enterScope(false);
-    expect(day.anchor).toBeNull();
-  });
-});
-
 it('reads the route while the day is still being asked, and applies it only after the day answers', async () => {
   let answerDay!: () => void;
   mocks.fetchDay.mockReturnValue(new Promise((r) => (answerDay = () => r({ today: '2026-12-26', now: '2026-12-26T18:00:00.000Z' }))));
@@ -502,6 +452,25 @@ describe('before the crawl the board waits for the planned train', () => {
     expect(day.trip?.tripId).toBe('BN6');
   });
 
+  it('trains home are asked for at the first place of the last station', async () => {
+    mocks.fetchNext.mockResolvedValue({ trips: [], mode: 'schedule_only', fetchedAt: null });
+    const day = new LiveDay();
+    day.itinerary = { ...route, start_station: 'AURORA', start_station_name: 'Aurora' } as Itinerary;
+    day.stops = [
+      { id: 'a', order: 1, station_id: 'NAPERVILLE', dwell_min: 30, walk_min: 2 },
+      { id: 'b', order: 2, station_id: 'LAGRANGE', dwell_min: 30, walk_min: 2 },
+      { id: 'c', order: 3, station_id: 'LAGRANGE', dwell_min: 30, walk_min: 2 }
+    ] as never;
+    day.legs = [
+      { from_stop: 'a', to_stop: 'b', kind: 'train', depart_at: '2026-12-26T18:30:00Z', arrive_at: '2026-12-26T18:55:00Z', segments: [] },
+      { from_stop: 'b', to_stop: 'c', kind: 'walk', depart_at: '2026-12-26T19:25:00Z', arrive_at: '2026-12-26T19:27:00Z', segments: [] }
+    ] as never;
+    day.realNow = new Date('2026-12-26T19:00:00Z');
+    expect(day.here?.stop?.id).toBe('b');
+    await day.loadTrains();
+    expect(mocks.fetchNext).toHaveBeenCalledWith('LAGRANGE', 'AURORA', '2026-12-26', expect.any(Date));
+  });
+
   it('prefers the planned train even when an earlier one is in the list', () => {
     const day = plannedDay();
     day.realNow = new Date('2026-12-26T16:00:00Z');
@@ -551,35 +520,6 @@ describe('a route that boards at another station', () => {
     expect(day.boarding?.fromName).toBe('Aurora');
   });
 
-  it('a check-in left over from the day before does not end the boarding journey', () => {
-    const day = boardingDay(true);
-    // A Route save on Christmas Day wrote this check-in; on the event morning it is history.
-    day.anchor = { stopId: 'a', at: '2026-12-25T20:00:00Z' };
-    day.realNow = new Date('2026-12-26T16:00:00Z');
-    expect(day.here?.source).toBe('before');
-    expect(day.boarding?.fromName).toBe('Aurora');
-    expect(day.plannedTrip).toEqual({ tripId: 'BN2', dep: '2026-12-26T17:20:00.000Z' });
-  });
-
-  it('a check-in left over from the day before does not hide the planned train without Board at', () => {
-    const day = boardingDay(true);
-    day.itinerary = route;
-    day.legs = [onward] as never;
-    day.anchor = { stopId: 'b', at: '2026-12-25T20:00:00Z' };
-    day.realNow = new Date('2026-12-26T16:00:00Z');
-    expect(day.here?.source).toBe('before');
-    expect(day.plannedTrip).toEqual({ tripId: 'BN6', dep: '2026-12-26T18:30:00.000Z' });
-  });
-
-  it('a Conductor check-in at stop 1 ends the boarding journey on the event day', async () => {
-    const day = boardingDay(true);
-    day.anchor = { stopId: 'a', at: '2026-12-26T17:25:00Z' };
-    day.realNow = new Date('2026-12-26T17:26:00Z');
-    expect(day.isEventDay).toBe(true);
-    expect(day.boarding).toBeNull();
-    await day.loadTrains();
-    expect(mocks.fetchNext).toHaveBeenCalledWith('NAPERVILLE', 'CUS', '2026-12-26', expect.any(Date));
-  });
 });
 
 describe('the run home', () => {
@@ -995,16 +935,6 @@ describe('the run home', () => {
     expect(day.plannedTrip).toBeNull();
     day.trips = [trip('BN7', '2026-12-26T22:30:00.000Z'), trip('BN9', trainSeg.dep)];
     expect(day.trip?.tripId).toBe('BN7');
-  });
-
-  it('stale legs after a terminal correction fall back to asking toward the Board at station', async () => {
-    const day = homeDay();
-    day.anchor = { stopId: 'b', at: '2026-12-26T22:40:00Z' };
-    day.realNow = new Date('2026-12-26T23:05:00Z');
-    expect(day.isEventDay).toBe(true);
-    expect(day.rideHome).toBeNull();
-    await day.loadTrains();
-    expect(mocks.fetchNext).toHaveBeenCalledWith('LAGRANGE', 'AURORA', '2026-12-26', expect.any(Date));
   });
 });
 

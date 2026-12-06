@@ -15,7 +15,7 @@ export function stripStops(stops: Stop[], legs: Leg[], here: Current | null, sta
   // Only a train leg is drawn as track; a walk, or a leg the planner could not make, is a plain line.
   const by = new Map(legs.map((l) => [l.to_stop, l.kind === 'train' ? 'train' as const : 'walk' as const]));
   const link = (i: number): LinkKind | null => i <= 0 || i >= ordered.length ? null : by.get(ordered[i].id) ?? 'walk';
-  const underway = here?.source === 'clock' || here?.source === 'override';
+  const underway = here?.source === 'clock';
   const at = underway ? ordered.findIndex((s) => s.id === here!.stop?.id) : -1;
   return ordered.map((stop, i) => ({
     stop,
