@@ -594,3 +594,6 @@ export function proofCaption(kind: string | undefined, author: string): string {
 export const seeYou = (date: string, days: number): string => `See you ${date} · ${days} ${days === 1 ? 'day' : 'days'} to go`;
 /** Live once the event day has passed. */
 export const thatWas = (date: string): string => `That was ${date}`;
+
+/** A station edit refused because one place would pass the schema's 10-hour cap (`MAX_DWELL`). */
+export const overCap = (name: string): string => `${name} can't hold more than 10 hours. Pick an earlier departure first.`;

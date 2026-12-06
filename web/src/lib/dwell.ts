@@ -71,6 +71,93 @@ export function changedRows(before: { id: string; dwell_min: number }[], fit: Ex
     .map((p) => ({ id: p.id, dwell_min: fit.minutes.get(p.id)! }));
 }
 
+/** A station edit as the screen asks for it; the action fits it against the latest rows. */
+export type StationIntent =
+  | { kind: 'minutes'; stopId: string; minutes: number }   // typed time at an inner place
+  | { kind: 'pick'; lastStopId: string; total: number }     // departure dropdown
+  | { kind: 'remove'; stopId: string }
+  | { kind: 'move'; stopId: string; dir: -1 | 1 };
+export type StationResult =
+  | { ok: true; zeroed: string[] }
+  | { ok: false; message: string };
+
+export type StationRow = Place & { order: number; station_id: string; direction?: string };
+/** The whole route after a station edit, in crawl order, and the stop it deletes if any. */
+export type StationEdit<T extends StationRow> =
+  | { ok: true; rows: T[]; deleted: string | null; zeroed: string[] }
+  | { ok: false; reason: 'over_cap'; name: string };
+
+/** The station group holding `id` in `seq` (already in crawl order), and whether it is the first. */
+function groupAt<T extends StationRow>(seq: T[], id: string): { group: T[]; first: boolean } | null {
+  const groups = stationGroups(seq.map((r, i) => ({ id: r.id, station_id: r.station_id, order: i })));
+  const gi = groups.findIndex((g) => g.some((r) => r.id === id));
+  if (gi < 0) return null;
+  const ids = new Set(groups[gi].map((r) => r.id));
+  return { group: seq.filter((r) => ids.has(r.id)), first: gi === 0 };
+}
+
+function refit<T extends StationRow>(seq: T[], group: T[], total: number, deleted: string | null, fresh?: string[]): StationEdit<T> {
+  const fit = fitStation(group, total, { fresh });
+  if (!fit.ok) return fit;
+  return { ok: true, rows: seq.map((r) => (fit.minutes.has(r.id) ? { ...r, dwell_min: fit.minutes.get(r.id)! } : r)), deleted, zeroed: fit.zeroed };
+}
+
+/**
+ * Every row after a station edit, fitted so the station keeps its departure (a pick sets it).
+ * `startStation`: the route has a Board at, so its first station is not the opening one. Null when
+ * there is nothing to do (an unknown stop, a move off the end or across stations).
+ * A move renumbers every order to 1…n; a remove leaves the other orders as they are.
+ */
+export function editStation<T extends StationRow>(rows: T[], intent: StationIntent, opts: { startStation: boolean }): StationEdit<T> | null {
+  const seq = [...rows].sort((a, b) => a.order - b.order);
+  const id = intent.kind === 'pick' ? intent.lastStopId : intent.stopId;
+  const at = groupAt(seq, id);
+  if (!at) return null;
+  const opening = at.first && !opts.startStation;
+  const stored = at.group.reduce((n, p) => n + p.dwell_min, 0);
+  switch (intent.kind) {
+    case 'minutes': {
+      const minutes = Math.max(0, Math.round(intent.minutes));
+      return refit(seq, at.group.map((p) => (p.id === id ? { ...p, dwell_min: minutes } : p)), stored, null);
+    }
+    case 'pick':
+      return refit(seq, at.group, intent.total, null);
+    case 'remove': {
+      const rest = seq.filter((r) => r.id !== id);
+      const after = at.group.filter((p) => p.id !== id);
+      // A station's only place takes the station and its time with it.
+      if (!after.length) return { ok: true, rows: rest, deleted: id, zeroed: [] };
+      return refit(rest, after, keepTarget(at.group, after, { opening }), id);
+    }
+    case 'move': {
+      const i = seq.findIndex((r) => r.id === id);
+      const j = i + intent.dir;
+      if (j < 0 || j >= seq.length || seq[i].station_id !== seq[j].station_id || (seq[i].direction ?? '') !== (seq[j].direction ?? '')) return null;
+      const swapped = [...seq];
+      [swapped[i], swapped[j]] = [swapped[j], swapped[i]];
+      const next = swapped.map((r, k) => ({ ...r, order: k + 1 }));
+      const after = groupAt(next, id)!.group;
+      return refit(next, after, keepTarget(at.group, after, { opening }), null);
+    }
+  }
+}
+
+/**
+ * The route with `newcomer` inserted at `index` of `seq` (crawl order; orders are the caller's), at
+ * 0 minutes. Joining an existing station keeps its departure: the newcomer's walks come off the
+ * total. A new station just starts at 0; its dropdown sets its stay.
+ */
+export function addToStation<T extends StationRow>(seq: T[], newcomer: T, index: number, opts: { startStation: boolean }): StationEdit<T> {
+  const fresh = { ...newcomer, dwell_min: 0 };
+  const next = [...seq];
+  next.splice(Math.max(0, Math.min(index, next.length)), 0, fresh);
+  const at = groupAt(next, fresh.id)!;
+  const before = at.group.filter((p) => p.id !== fresh.id);
+  if (!before.length) return { ok: true, rows: next, deleted: null, zeroed: [] };
+  const total = keepTarget(before, at.group, { opening: at.first && !opts.startStation });
+  return refit(next, at.group, total, null, [fresh.id]);
+}
+
 /** A group total spread evenly over its stops (floor, remainder on the last); only the changed ones. */
 export function spreadTotal(group: { id: string; dwell_min: number }[], total: number): { id: string; dwell_min: number }[] {
   if (total < 0 || total > MAX_DWELL * group.length) throw new RangeError(`layover ${total} out of range`);

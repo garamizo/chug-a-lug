@@ -1,6 +1,8 @@
 // The live editor's model. Every change is a new plan object rather than a write, so the Crew's
 // boards keep showing the route as it stands until the Conductor saves the whole thing at once.
 import type { Stop, VenueKind } from '$lib/types';
+import { addToStation, editStation, type StationEdit, type StationIntent, type StationResult } from '$lib/dwell';
+import { overCap } from '$lib/labels';
 
 const ID_ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789';
 
@@ -32,7 +34,10 @@ export type StagedStop = {
   place?: string; place_id?: string; osm_id?: string; address?: string; lat?: number; lon?: number;
   phone?: string; website?: string;
 };
-export type StagedPlan = { stops: StagedStop[]; removed: string[]; title?: string };
+/** `picked`: the stops whose departure dropdown was used in this session (the edits that move a train). */
+export type StagedPlan = { stops: StagedStop[]; removed: string[]; picked: string[]; title?: string };
+/** `startStation`: the route's Board at, if any. Without one the first station is the opening one. */
+export type StationOpts = { startStation?: string };
 
 const renumber = (stops: StagedStop[]): StagedStop[] => stops.map((s, i) => ({ ...s, order: i + 1 }));
 const sorted = (stops: StagedStop[]) => [...stops].sort((a, b) => a.order - b.order);
@@ -44,7 +49,7 @@ export function stagePlan(stops: Stop[]): StagedPlan {
       station_name: s.station_name, dwell_min: s.dwell_min ?? 60, walk_min: s.walk_min ?? 5,
       direction: s.direction ?? ''
     })))),
-    removed: []
+    removed: [], picked: []
   };
 }
 
@@ -52,32 +57,44 @@ export function setDwell(plan: StagedPlan, stopId: string, dwellMin: number): St
   return { ...plan, stops: plan.stops.map((s) => (s.id === stopId ? { ...s, dwell_min: dwellMin } : s)) };
 }
 
-/** Only stops at the same station swap places; the line decides everything else, as in the planner. */
-export function moveStop(plan: StagedPlan, stopId: string, dir: -1 | 1): StagedPlan {
-  const stops = sorted(plan.stops);
-  const i = stops.findIndex((s) => s.id === stopId);
-  const j = i + dir;
-  if (i < 0 || j < 0 || j >= stops.length || stops[i].station_id !== stops[j].station_id || stops[i].direction !== stops[j].direction) return plan;
-  const next = [...stops];
-  [next[i], next[j]] = [next[j], next[i]];
-  return { ...plan, stops: renumber(next) };
-}
-
-export function removeStop(plan: StagedPlan, stopId: string): StagedPlan {
-  const going = plan.stops.find((s) => s.id === stopId);
-  if (!going) return plan;
+/**
+ * One station edit applied to the staged plan, fitted as the draft fits its rows, so the station
+ * keeps its departure. A refused edit (a place over the cap) returns the plan unchanged.
+ */
+export function applyStationIntent(plan: StagedPlan, intent: StationIntent, opts: StationOpts = {}): { plan: StagedPlan; result: StationResult } {
+  const edit = editStation(plan.stops, intent, { startStation: !!opts.startStation });
+  if (!edit) return { plan, result: { ok: true, zeroed: [] } };
+  if (!edit.ok) return { plan, result: { ok: false, message: overCap(edit.name) } };
+  const picked = plan.picked ?? [];
   return {
-    ...plan,
-    stops: renumber(sorted(plan.stops.filter((s) => s.id !== stopId))),
-    // A staged stop was never written, so there is nothing for the server to delete.
-    removed: going.isNew ? plan.removed : [...plan.removed, stopId]
+    plan: { ...withEdit(plan, edit), picked: intent.kind === 'pick' && !picked.includes(intent.lastStopId) ? [...picked, intent.lastStopId] : picked },
+    result: { ok: true, zeroed: edit.zeroed }
   };
 }
 
-export function addStop(plan: StagedPlan, stop: Omit<StagedStop, 'id' | 'order' | 'isNew'>, index: number): StagedPlan {
-  const next = sorted(plan.stops);
-  next.splice(Math.max(0, Math.min(index, next.length)), 0, { ...stop, id: newRecordId(), isNew: true, order: 0 });
-  return { ...plan, stops: renumber(next) };
+function withEdit(plan: StagedPlan, edit: Extract<StationEdit<StagedStop>, { ok: true }>): StagedPlan {
+  const going = edit.deleted ? plan.stops.find((s) => s.id === edit.deleted) : undefined;
+  return {
+    ...plan,
+    stops: renumber(edit.rows),
+    // A staged stop was never written, so there is nothing for the server to delete.
+    removed: going && !going.isNew ? [...plan.removed, going.id] : plan.removed
+  };
+}
+
+/** Only stops at the same station swap places; the line decides everything else, as in the planner. */
+export function moveStop(plan: StagedPlan, stopId: string, dir: -1 | 1, opts: StationOpts = {}): StagedPlan {
+  return applyStationIntent(plan, { kind: 'move', stopId, dir }, opts).plan;
+}
+
+export function removeStop(plan: StagedPlan, stopId: string, opts: StationOpts = {}): StagedPlan {
+  return applyStationIntent(plan, { kind: 'remove', stopId }, opts).plan;
+}
+
+/** A new stop starts at 0 minutes; joining a station, it keeps that station's departure. */
+export function addStop(plan: StagedPlan, stop: Omit<StagedStop, 'id' | 'order' | 'isNew'>, index: number, opts: StationOpts = {}): StagedPlan {
+  const edit = addToStation(sorted(plan.stops), { ...stop, id: newRecordId(), isNew: true, order: 0 }, index, { startStation: !!opts.startStation });
+  return edit.ok ? withEdit(plan, edit) : plan;
 }
 
 export function commitPayload(plan: StagedPlan, itineraryId: string) {

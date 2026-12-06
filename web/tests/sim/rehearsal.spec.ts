@@ -2,6 +2,7 @@ import { expect, test, devices, type Page } from '@playwright/test';
 import { login, openTab, tapDrink } from '../e2e/helpers';
 import { admin } from './setup';
 import { copy } from '../../src/lib/labels';
+import { fmtTime } from '../../src/lib/time';
 async function token(page: Page) {
   const cookie = (await page.context().cookies()).find(c => c.name === 'pb_auth_rehearsal');
   return JSON.parse(decodeURIComponent(cookie!.value)).token;
@@ -106,6 +107,8 @@ test('three sessions rehearse clock, replay, route edits, Tab, Freight and recon
     const picked = (await trains.evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value))).find((v) => v !== snapped)!;
     await dwell.selectOption(picked);
     await expect(dwell).toHaveValue(picked);
+    // The picked train's departure ("12:55 PM · …"), to compare with the saved leg after the remove.
+    const pickedDepart = (await dwell.locator('option:checked').textContent())!.split(' · ')[0];
     await expect(page.getByTestId('save-plan')).toBeEnabled();
     const preview = page.waitForResponse(r => r.url().includes('/api/plan/preview') && r.request().method() === 'POST');
     await change(page, { action: 'rate', rate: 5 });
@@ -167,8 +170,12 @@ test('three sessions rehearse clock, replay, route edits, Tab, Freight and recon
     expect((await pb.collection('legs').getFullList()).length).toBe(2);
     const savedStops = await pb.collection('stops').getFullList();
     expect(savedStops.some(s => s.name === 'Rehearsal Added Venue')).toBe(true);
-    // The pick was spread over both bars; removing Rehearsal Round took its share with it.
-    expect(savedStops.find(s => s.name === 'Rehearsal Tap')?.dwell_min).toBe(Math.floor(Number(picked) / 2));
+    // Removing Rehearsal Round kept Union Station's departure: its walk is 0, so Rehearsal Tap holds
+    // the whole picked total and the saved ride leaves on the picked train.
+    expect(savedStops.find(s => s.name === 'Rehearsal Tap')?.dwell_min).toBe(Number(picked));
+    const tap = savedStops.find(s => s.name === 'Rehearsal Tap')!;
+    const ride = (await pb.collection('legs').getFullList()).find(l => l.from_stop === tap.id)!;
+    expect(fmtTime(ride.depart_at)).toBe(pickedDepart);
     const logs = await pb.collection('event_log').getFullList();
     expect(logs.some(row => new Date(row.at).toISOString() === '2026-12-26T18:25:00.000Z')).toBe(true);
     await other.goto('/crew');

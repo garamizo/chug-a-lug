@@ -19,7 +19,7 @@ vi.mock('$lib/api', () => ({
 const { previewPlan } = await import('$lib/live/preview');
 
 const plan = {
-  removed: [],
+  removed: [], picked: [],
   stops: [
     { id: 'a', order: 1, name: 'The Hop Haus', kind: 'bar' as const, station_id: 'LAGRANGE', station_name: 'La Grange Road', dwell_min: 60, walk_min: 5, direction: 'out' as const },
     { id: 'b', order: 2, name: 'Berwyn Beer Hall', kind: 'bar' as const, station_id: 'CUS', station_name: 'Union Station', dwell_min: 60, walk_min: 4, direction: 'out' as const }

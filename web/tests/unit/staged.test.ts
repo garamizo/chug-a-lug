@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { addStop, commitPayload, moveStop, newRecordId, removeStop, setDwell, setTitle, stagePlan } from '../../src/lib/live/staged';
+import { addStop, applyStationIntent, commitPayload, moveStop, newRecordId, removeStop, setDwell, setTitle, stagePlan } from '../../src/lib/live/staged';
+import { overCap } from '../../src/lib/labels';
 import type { Stop } from '../../src/lib/types';
 
 const record = (id: string, order: number, name: string, station = 'LAGRANGE'): Stop => ({
@@ -23,7 +24,7 @@ describe('stagePlan', () => {
     const plan = base();
     expect(plan.stops.map((s) => s.id)).toEqual(['a', 'b', 'c']);
     expect(plan.stops.every((s) => !s.isNew)).toBe(true);
-    expect(plan).toEqual({ stops: plan.stops, removed: [] });
+    expect(plan).toEqual({ stops: plan.stops, removed: [], picked: [] });
   });
   it('does not alias the records it was given', () => {
     const stops = [record('a', 1, 'The Hop Haus')];
@@ -111,5 +112,60 @@ describe('setTitle', () => {
   it('stages a title that Save sends; no title staged sends none', () => {
     expect(commitPayload(base(), 'itinerary000001')).not.toHaveProperty('title');
     expect(commitPayload(setTitle(base(), 'New name'), 'itinerary000001')).toMatchObject({ title: 'New name' });
+  });
+});
+
+describe('station edits keep the departure', () => {
+  // Boarding at Aurora, so La Grange is not the opening station.
+  const boarding = { startStation: 'AURORA' };
+  const at = (id: string, order: number, dwell_min: number, walk_min: number, station = 'LAGRANGE'): Stop =>
+    ({ ...record(id, order, id.toUpperCase(), station), dwell_min, walk_min } as Stop);
+  const minutes = (p: { stops: { dwell_min: number }[] }) => p.stops.map((s) => s.dwell_min);
+
+  it('addStop to an existing station starts at 0 and keeps the target', () => {
+    const plan = stagePlan([at('a', 1, 30, 5), at('b', 2, 30, 5), at('z', 3, 60, 5, 'CUS')]);
+    const added = addStop(plan, { ...venue, station_id: 'LAGRANGE', station_name: 'La Grange Road' }, 1, boarding);
+    expect(added.stops.map((s) => s.name)).toEqual(['A', 'Prairie Path Tap', 'B', 'Z']);
+    // 60 + 2·10 − 2·16: the newcomer's 6-minute walk there and back comes off the last place.
+    expect(minutes(added)).toEqual([30, 0, 18, 60]);
+  });
+
+  it('addStop starts a new station at 0', () => {
+    const added = addStop(base(), venue, 2, boarding);
+    expect(added.stops[2]).toMatchObject({ name: 'Prairie Path Tap', dwell_min: 0 });
+  });
+
+  it('removeStop keeps the target', () => {
+    const plan = removeStop(stagePlan([at('a', 1, 30, 2), at('b', 2, 30, 3)]), 'a', boarding);
+    expect(plan.stops.map((s) => [s.id, s.dwell_min])).toEqual([['b', 64]]);
+    expect(plan.removed).toEqual(['a']);
+  });
+
+  it('remove over_cap leaves the plan as it was', () => {
+    const plan = stagePlan([at('a', 1, 400, 0), at('b', 2, 400, 0)]);
+    const { plan: after, result } = applyStationIntent(plan, { kind: 'remove', stopId: 'a' }, boarding);
+    expect(after).toBe(plan);
+    expect(result).toEqual({ ok: false, message: overCap('B') });
+    expect(removeStop(plan, 'a', boarding)).toBe(plan);
+  });
+
+  it('moveStop keeps every dwell_min', () => {
+    const plan = moveStop(stagePlan([at('a', 1, 20, 2), at('b', 2, 40, 6)]), 'b', -1, boarding);
+    expect(plan.stops.map((s) => [s.id, s.order, s.dwell_min])).toEqual([['b', 1, 40], ['a', 2, 20]]);
+  });
+
+  it('typed minutes at an inner place come off the last one and name it when it hits 0', () => {
+    const plan = stagePlan([at('a', 1, 30, 2), at('b', 2, 30, 3), at('c', 3, 40, 4)]);
+    const { plan: after, result } = applyStationIntent(plan, { kind: 'minutes', stopId: 'b', minutes: 70 }, boarding);
+    expect(minutes(after)).toEqual([30, 70, 0]);
+    expect(result).toEqual({ ok: true, zeroed: ['C'] });
+  });
+
+  it('pick records the visit in picked', () => {
+    const { plan, result } = applyStationIntent(base(), { kind: 'pick', lastStopId: 'b', total: 90 }, boarding);
+    expect(result).toEqual({ ok: true, zeroed: [] });
+    expect(minutes(plan)).toEqual([60, 30, 60]);
+    expect(plan.picked).toEqual(['b']);
+    expect(applyStationIntent(plan, { kind: 'pick', lastStopId: 'b', total: 120 }, boarding).plan.picked).toEqual(['b']);
   });
 });

@@ -184,12 +184,12 @@ test('staged reorder at a station keeps the station total and re-lists trains', 
   await expect(page.getByTestId('dwell-0')).toHaveCount(0);
   await expect(page.getByTestId('dwell-1')).toHaveValue('135');
   await expect(page.getByTestId('dwell-1').locator('option:checked')).toHaveText('2:30 PM · 2 h 15 min layover');
-  // Removing the last bar takes its 90 min with it: 45 min snaps to the 12:30 PM train (25 min).
+  // Removing the last bar keeps the station's train: The Second Round takes its time and its walks,
+  // and La Grange still leaves on the 2:30 PM train.
   page.once('dialog', (d) => d.accept());
   await page.getByTestId('remove-1').click();
   await expect(page.getByTestId('stop-row-2')).toHaveCount(0);
-  await expect(page.getByTestId('dwell-0')).toHaveValue('25');
-  await expect(page.getByTestId('dwell-0').locator('option:checked')).toHaveText('12:30 PM · 25 min layover');
+  await expect(page.getByTestId('dwell-0').locator('option:checked')).toContainText('2:30 PM · ');
   // All staged: nothing reached the database without Save.
   await page.reload();
   await expect(page.getByTestId('stop-row-0')).toContainText('The Whistle Stop');

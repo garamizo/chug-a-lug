@@ -15,8 +15,8 @@
   import { deleteRoute } from '$lib/planList';
   import { cloneRoute } from '$lib/cloneRoute';
   import { liveDay } from '$lib/live/day.svelte';
-  import { recordActions, type PlanActions } from '$lib/planActions';
-  import { addStop, commitPayload, moveStop, newRecordId, removeStop, setDwell, setTitle, stagePlan, type StagedPlan, type StagedStop } from '$lib/live/staged';
+  import { recordActions, type PlanActions, type StationIntent, type StationResult } from '$lib/planActions';
+  import { addStop, applyStationIntent, commitPayload, newRecordId, setDwell, setTitle, stagePlan, type StagedPlan, type StagedStop } from '$lib/live/staged';
   import { insertionIndex, plannerStations } from '$lib/lineMap';
   import { bulletinKind, bulletinText, planDiff, type BulletinKind, type PlanSnapshot } from '$lib/live/diff';
   import { previewPlan } from '$lib/live/preview';
@@ -155,7 +155,7 @@
       const parked = JSON.parse(raw) as { plan: StagedPlan; before: PlanSnapshot; parkedAt?: number };
       if (!parked.plan?.stops?.length) return null;
       if (typeof parked.parkedAt !== 'number' || Date.now() - parked.parkedAt > PARK_MAX_AGE_MS) return null;
-      return parked;
+      return { ...parked, plan: { ...parked.plan, picked: parked.plan.picked ?? [] } };
     } catch { return null; }
   }
   function clearParked() {
@@ -242,12 +242,21 @@
       })
     : []);
 
+  /** A station edit applied to the staged plan at once; a refused one leaves the plan as it was. */
+  function stageStation(intent: StationIntent): StationResult {
+    if (!plan || !draft) return { ok: true, zeroed: [] };
+    const { plan: next, result } = applyStationIntent(plan, intent, { startStation: draft.itinerary.start_station });
+    plan = next;
+    return result;
+  }
+
   const stagedActions: PlanActions = {
     // No `setStartTime`: The Route's start time is fixed once the crew is riding it, and
     // `ItineraryView` only renders that control when `actions.setStartTime` is present.
     setDwell: (stopId, dwellMin) => { if (plan) plan = setDwell(plan, stopId, dwellMin); },
-    move: (stopId, dir) => { if (plan) plan = moveStop(plan, stopId, dir); },
-    remove: (stopId) => { if (plan) plan = removeStop(plan, stopId); },
+    applyStation: async (intent) => stageStation(intent),
+    move: (stopId, dir) => { const r = stageStation({ kind: 'move', stopId, dir }); if (!r.ok) error = r.message; },
+    remove: (stopId) => { const r = stageStation({ kind: 'remove', stopId }); if (!r.ok) error = r.message; },
     add: (stationId, side) => {
       // A rename in flight from the name box (its blur can land right before this click) has to
       // land before the plan is parked, or a slow "ok" answer only updates the departed editor's
@@ -293,12 +302,13 @@
     let stop: Omit<StagedStop, 'id' | 'order' | 'isNew'>;
     try { stop = JSON.parse(raw); } catch { return; }
     const current = plan;
+    const opts = { startStation: draft.itinerary.start_station };
     void api<{ lines: Line[] }>(`/api/metra/stations?date=${encodeURIComponent(draft.itinerary.event_date)}`)
       .then(({ lines }) => {
         const at = insertionIndex(plannerStations(lines), current.stops, stop.station_id, stop.direction === 'back' ? 'back' : 'out');
-        plan = addStop(current, stop, at);
+        plan = addStop(current, stop, at, opts);
       })
-      .catch(() => { plan = addStop(current, stop, current.stops.length); });
+      .catch(() => { plan = addStop(current, stop, current.stops.length, opts); });
   });
 
   /** The Save button: drafts the Bulletin from what actually changed and opens the sheet. The

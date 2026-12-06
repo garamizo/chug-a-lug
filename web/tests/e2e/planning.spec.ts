@@ -247,9 +247,10 @@ test('a new route boards at Aurora and runs home to it', async ({ page }) => {
   await page.getByTestId('sheet-add').click();
   await expect(page.getByTestId('stop-row-0')).toBeVisible();
   await expect(page.getByTestId('closing-leg')).toContainText(`${copy.runHome} Aurora`);
-  // BN3 leaves La Grange at 1:55 PM and reaches Aurora at 2:42 PM; Finish is that arrival.
-  await expect(page.getByTestId('closing-leg')).toContainText('2:42 PM');
-  await expect(page.locator('.stats > div').filter({ hasText: copy.statFinish })).toContainText('2:42 PM');
+  // A new place starts at 0 minutes: BN1 leaves La Grange at 12:55 PM and reaches Aurora at 1:42 PM;
+  // Finish is that arrival.
+  await expect(page.getByTestId('closing-leg')).toContainText('1:42 PM');
+  await expect(page.locator('.stats > div').filter({ hasText: copy.statFinish })).toContainText('1:42 PM');
 });
 
 test('Board at counts the ride in to the first stop', async ({ page }) => {
@@ -310,7 +311,8 @@ test('a stored venue shows its photos in the sheet on Add Stop', async ({ page }
 });
 
 test('a failed add shows its error inside the venue sheet', async ({ page }) => {
-  await page.route('**/api/collections/stops/records', (route) => route.request().method() === 'POST'
+  // A draft add is one batch: the order shifts, the new stop and its station's minutes.
+  await page.route('**/api/batch', (route) => route.request().method() === 'POST'
     ? route.fulfill({ status: 400, json: { status: 400, message: 'Stop rejected for the test.', data: {} } })
     : route.fallback());
   await login(page, 'E2E Skipper', ADMIN);
@@ -324,6 +326,67 @@ test('a failed add shows its error inside the venue sheet', async ({ page }) => 
   await page.getByTestId('sheet-add').click();
   await expect(page.getByTestId('venue-sheet').getByTestId('venue-sheet-error')).toContainText('Stop rejected for the test.');
   await expect(page.getByTestId('sheet-add')).toBeEnabled();
+});
+
+test('adding a venue to a station keeps its departure', async ({ page }) => {
+  await login(page, 'E2E Skipper', ADMIN);
+  // Two bars at La Grange (30 min each, 5 min walks) leave on BN1 at 12:55 PM; Naperville after.
+  const { itineraryId } = await seedDraftRoute({ ownerName: 'E2E Skipper', eventDate: '2026-12-26', startTime: '12:00', stops: [
+    { name: 'Grange Tap', station_id: 'LAGRANGE', station_name: 'La Grange Road', direction: 'out' },
+    { name: 'Grange Cellar', station_id: 'LAGRANGE', station_name: 'La Grange Road', direction: 'out' },
+    { name: 'Naperville Wine Bar', station_id: 'NAPERVILLE', station_name: 'Naperville', direction: 'back' }
+  ] });
+  await page.goto(`/plan/${itineraryId}/edit`);
+  await expect(page.getByTestId('dwell-1').locator('option:checked')).toContainText('12:55 PM');
+  await expect(page.getByTestId('stop-row-2')).toContainText('Arrive 1:25 PM');
+  // Test Tavern is a 2-minute walk: it joins La Grange last, at 0 minutes, and the station still
+  // makes the 12:55 PM train.
+  await page.goto(`/plan/${itineraryId}/add?station=LAGRANGE&side=left`);
+  await page.getByTestId('venue-p1').click();
+  await page.getByTestId('sheet-add').click();
+  await expect(page).toHaveURL(/\/edit$/);
+  await expect(page.getByTestId('stop-row-2')).toContainText('Test Tavern');
+  await expect(page.getByTestId('dwell-2').locator('option:checked')).toContainText('12:55 PM');
+  await expect(page.getByTestId('stop-row-3')).toContainText('Arrive 1:25 PM');
+  const token = await superuserToken();
+  const stops = (await (await fetch(`${PB}/api/collections/stops/records?sort=order&filter=${encodeURIComponent(`itinerary="${itineraryId}"`)}`,
+    { headers: { Authorization: token } })).json()).items as { name: string; dwell_min: number }[];
+  // 60 + 2·10 − 5 before, 2·12 − 5 after: 56 minutes, the newcomer last at 0.
+  expect(stops.map((s) => [s.name, s.dwell_min])).toEqual([['Grange Tap', 30], ['Grange Cellar', 26], ['Test Tavern', 0], ['Naperville Wine Bar', 30]]);
+});
+
+test('a repeated add with the same id does not add the venue twice', async ({ page }) => {
+  await login(page, 'E2E Skipper', ADMIN);
+  const { itineraryId } = await seedDraftRoute({ ownerName: 'E2E Skipper', eventDate: '2026-12-26', startTime: '12:00', stops: [
+    { name: 'Naperville Wine Bar', station_id: 'NAPERVILLE', station_name: 'Naperville', direction: 'out' }
+  ] });
+  // The first add commits on the server, but its answer never arrives, and neither does the re-read
+  // that would have found it: the outcome is unknown on screen.
+  let batches = 0, lost = false;
+  await page.route('**/api/batch', async (route) => {
+    if (++batches > 1) return route.fallback();
+    const response = await route.fetch();
+    expect(response.ok(), await response.text()).toBe(true);
+    lost = true;
+    await route.abort('failed');
+  });
+  await page.route('**/api/collections/stops/records?**', (route) => {
+    if (!lost || route.request().method() !== 'GET') return route.fallback();
+    lost = false;
+    return route.abort('failed');
+  });
+  await page.goto(`/plan/${itineraryId}/add?station=LAGRANGE&side=left`);
+  await page.getByTestId('venue-p1').click();
+  await page.getByTestId('sheet-add').click();
+  await expect(page.getByTestId('venue-sheet').getByTestId('venue-sheet-error')).toBeVisible();
+  // Tapped again, the add finds its own stop by the id it minted the first time.
+  await page.getByTestId('sheet-add').click();
+  await expect(page).toHaveURL(/\/edit$/);
+  expect(batches).toBe(1);
+  const token = await superuserToken();
+  const stops = (await (await fetch(`${PB}/api/collections/stops/records?filter=${encodeURIComponent(`itinerary="${itineraryId}"`)}`,
+    { headers: { Authorization: token } })).json()).items as { name: string }[];
+  expect(stops.filter((s) => s.name === 'Test Tavern')).toHaveLength(1);
 });
 
 test('another crew member can read and cheer a draft but not change it, even by deep link', async ({ page, browser }) => {
