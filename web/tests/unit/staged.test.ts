@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addStop, commitPayload, moveStop, newRecordId, removeStop, setAnchor, setDwell, setTitle, stagePlan } from '../../src/lib/live/staged';
+import { addStop, commitPayload, moveStop, newRecordId, removeStop, setDwell, setTitle, stagePlan } from '../../src/lib/live/staged';
 import type { Stop } from '../../src/lib/types';
 
 const record = (id: string, order: number, name: string, station = 'LAGRANGE'): Stop => ({
@@ -8,7 +8,7 @@ const record = (id: string, order: number, name: string, station = 'LAGRANGE'): 
 } as Stop);
 
 const venue = { name: 'Prairie Path Tap', kind: 'bar' as const, station_id: 'CUS', station_name: 'Union Station', dwell_min: 45, walk_min: 6, direction: 'out' as const };
-const base = () => stagePlan([record('a', 1, 'The Hop Haus'), record('b', 2, 'The Second Round'), record('c', 3, 'Berwyn Beer Hall', 'CUS')], 'a');
+const base = () => stagePlan([record('a', 1, 'The Hop Haus'), record('b', 2, 'The Second Round'), record('c', 3, 'Berwyn Beer Hall', 'CUS')]);
 
 describe('newRecordId', () => {
   it('looks like a PocketBase id and does not repeat', () => {
@@ -23,11 +23,11 @@ describe('stagePlan', () => {
     const plan = base();
     expect(plan.stops.map((s) => s.id)).toEqual(['a', 'b', 'c']);
     expect(plan.stops.every((s) => !s.isNew)).toBe(true);
-    expect(plan).toMatchObject({ anchorStopId: 'a', removed: [] });
+    expect(plan).toEqual({ stops: plan.stops, removed: [] });
   });
   it('does not alias the records it was given', () => {
     const stops = [record('a', 1, 'The Hop Haus')];
-    const plan = setDwell(stagePlan(stops, 'a'), 'a', 120);
+    const plan = setDwell(stagePlan(stops), 'a', 120);
     expect(plan.stops[0].dwell_min).toBe(120);
     expect(stops[0].dwell_min).toBe(60);
   });
@@ -52,7 +52,7 @@ describe('editing', () => {
     const plan = stagePlan([
       record('a', 1, 'The Hop Haus'),
       { ...record('b', 2, 'The Second Round'), direction: 'back' } as Stop
-    ], 'a');
+    ]);
     expect(moveStop(plan, 'b', -1).stops.map((s) => s.id)).toEqual(['a', 'b']);
   });
 
@@ -61,10 +61,6 @@ describe('editing', () => {
     expect(plan.stops.map((s) => s.id)).toEqual(['a', 'c']);
     expect(plan.stops.map((s) => s.order)).toEqual([1, 2]);
     expect(plan.removed).toEqual(['b']);
-  });
-
-  it('keeps the anchor pointing at a removed stop so the gate can complain', () => {
-    expect(removeStop(base(), 'a').anchorStopId).toBe('a');
   });
 
   it('forgets a staged stop instead of queueing a delete for a record that never existed', () => {
@@ -95,16 +91,18 @@ describe('editing', () => {
     expect(two.stops[3].id).not.toBe(two.stops[4].id);
   });
 
-  it('moves the crew', () => {
-    expect(setAnchor(base(), 'c').anchorStopId).toBe('c');
+  it('stagePlan takes only stops and commitPayload has no anchorStopId', () => {
+    expect(stagePlan.length).toBe(1);
+    expect(base()).not.toHaveProperty('anchorStopId');
+    expect(commitPayload(base(), 'itinerary000001')).not.toHaveProperty('anchorStopId');
   });
 });
 
 describe('commitPayload', () => {
-  it('carries the itinerary, the anchor, the stops and the deletions', () => {
-    const plan = removeStop(setAnchor(base(), 'b'), 'c');
+  it('carries the itinerary, the stops and the deletions', () => {
+    const plan = removeStop(base(), 'c');
     expect(commitPayload(plan, 'itinerary000001')).toEqual({
-      itinerary: 'itinerary000001', anchorStopId: 'b', removed: ['c'], stops: plan.stops
+      itinerary: 'itinerary000001', removed: ['c'], stops: plan.stops
     });
   });
 });

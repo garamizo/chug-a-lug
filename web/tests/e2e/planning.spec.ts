@@ -506,7 +506,6 @@ test('Add stop on The Favorite Route stages the venue even without the staged fl
   await expect(page).toHaveURL(new RegExp(`/plan/${itineraryId}/edit$`));
   await expect(page.getByText('Bookmark Tap')).toBeVisible();
   expect(await stopNames(itineraryId)).not.toContain('Bookmark Tap');
-  await page.getByTestId('set-here-0').click();
   await page.getByTestId('save-plan').click();
   await page.getByTestId('bulletin-skip').click();
   await expect(page).toHaveURL(new RegExp(`/plan/${itineraryId}$`));

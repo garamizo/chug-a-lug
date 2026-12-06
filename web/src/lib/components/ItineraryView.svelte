@@ -191,14 +191,6 @@
       <LegRow leg={closing} index={sorted.length - 1} {names} reason={closingReason} />
     </div>
   {/if}
-  {#if actions.setAnchor}
-    <div class="under">
-      <button type="button" class="here" class:on={actions.anchorStopId === stop.id}
-        onclick={() => actions.setAnchor?.(stop.id)} data-testid="set-here-{i}">
-        {actions.anchorStopId === stop.id ? copy.crewIsHere : copy.crewIsHereSet}
-      </button>
-    </div>
-  {/if}
 {/snippet}
 
 {#snippet label(station: Station, i: number, side: Side)}
@@ -324,6 +316,4 @@
   .name small { font-size: 11px; }
   .list { max-width: 320px; }
   a.button { display: block; text-align: center; background: #ffb400; color: #111; font-weight: 700; padding: 14px; border-radius: 10px; text-decoration: none; margin-top: 20px; min-height: 48px; }
-  .here { font-size: 13px; padding: 8px; min-height: 40px; margin-top: 8px; background: transparent; color: #ffce5c; border: 1px solid #555; border-radius: 9px; }
-  .here.on { background: #ffb400; color: #111; border-color: #ffb400; }
 </style>

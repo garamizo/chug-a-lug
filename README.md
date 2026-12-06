@@ -50,7 +50,7 @@ with an album and a scoreboard to argue about at dinner.
 - **Runs on the admin's own computer.** One machine at home holds the database, the media, and the API
   keys, published to the internet through a Cloudflare Tunnel at chugalug.app. No cloud accounts to manage.
 - **Simulation is a first-class feature.** The whole live experience must be rehearsable at home with a fake
-  clock, a replayed train feed, and the Conductor's shared position anchor. No GPS.
+  clock and a replayed train feed; where the crew is comes from the plan's clock. No GPS.
 - **Metra data is proxied through our server** (their license requires it) and displayed with
   "not affiliated with Metra" and a last-updated time.
 
@@ -81,7 +81,7 @@ The full original design is [docs/superpowers/specs/2026-09-19-chugalug-design.m
 
 **Data model** (PocketBase collections): `itineraries` (draft or locked), `stops`, `places` and
 `place_lookups` (venues and their photos), `legs` (computed: walk, one train, or two trains via a
-downtown transfer), `votes`, `approval_votes`, `comments`, `checkins` (the Conductor's anchor),
+downtown transfer), `votes`, `approval_votes`, `comments`, `checkins` (unused: no one checks in),
 `broadcasts` and `broadcast_acks` (Bulletins), `chat_messages`, `drink_entries` (the Tab), `media`
 (Freight), `event_log`, `crawl_settings` (the current route); for crew access `users`, `join_links`,
 `signups`, `access_log`; for simulation `simulation_clock` and `action_sequence`. Stations come
@@ -150,7 +150,6 @@ users see. Bars and restaurants keep their plain names.
 | First warning (about 10 min out) | **Last Call** | Bar | |
 | Leave-now alert | **All Aboard** | Rail | |
 | Location sharing | **Position Report** | Rail radio | |
-| Check-in button | **Punch** | Rail ticket punch; bar punch bowl | |
 | Plan edit: reroute | **Reroute** | Rail | |
 | Plan edit: extend a stop | **Hold** | Rail | |
 | Plan edit: cancel a stop | **Annul** | Rail, Metra's own word | |

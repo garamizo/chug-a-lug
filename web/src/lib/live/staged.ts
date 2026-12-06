@@ -32,19 +32,18 @@ export type StagedStop = {
   place?: string; place_id?: string; osm_id?: string; address?: string; lat?: number; lon?: number;
   phone?: string; website?: string;
 };
-export type StagedPlan = { stops: StagedStop[]; anchorStopId: string | null; removed: string[]; title?: string };
+export type StagedPlan = { stops: StagedStop[]; removed: string[]; title?: string };
 
 const renumber = (stops: StagedStop[]): StagedStop[] => stops.map((s, i) => ({ ...s, order: i + 1 }));
 const sorted = (stops: StagedStop[]) => [...stops].sort((a, b) => a.order - b.order);
 
-export function stagePlan(stops: Stop[], anchorStopId: string | null): StagedPlan {
+export function stagePlan(stops: Stop[]): StagedPlan {
   return {
     stops: renumber(sorted(stops.map((s) => ({
       id: s.id, order: s.order, name: s.name, kind: s.kind ?? 'bar', station_id: s.station_id,
       station_name: s.station_name, dwell_min: s.dwell_min ?? 60, walk_min: s.walk_min ?? 5,
       direction: s.direction ?? ''
     })))),
-    anchorStopId,
     removed: []
   };
 }
@@ -81,13 +80,9 @@ export function addStop(plan: StagedPlan, stop: Omit<StagedStop, 'id' | 'order' 
   return { ...plan, stops: renumber(next) };
 }
 
-export function setAnchor(plan: StagedPlan, stopId: string): StagedPlan {
-  return { ...plan, anchorStopId: stopId };
-}
-
 export function commitPayload(plan: StagedPlan, itineraryId: string) {
   return {
-    itinerary: itineraryId, anchorStopId: plan.anchorStopId ?? '', stops: plan.stops, removed: plan.removed,
+    itinerary: itineraryId, stops: plan.stops, removed: plan.removed,
     ...(plan.title !== undefined ? { title: plan.title } : {})
   };
 }

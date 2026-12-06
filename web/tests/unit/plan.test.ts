@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { journeysByBoard, lastTrainHome, nextTrips, planLeg, recomputeLegs, type StopInput } from '../../src/lib/metra/plan';
 import { fixtureSchedule } from '../fixtures/loadFixture';
-import { spreadTotal } from '../../src/lib/dwell';
 
 const s = fixtureSchedule();
 const D = '2026-12-26';

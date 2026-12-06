@@ -6,9 +6,8 @@ import type { BulletinKind } from '$lib/types';
 export type { BulletinKind };
 
 export type DiffStop = { id: string; name: string; order: number; station_name: string; dwell_min: number };
-export type PlanSnapshot = { anchorStopId: string | null; stops: DiffStop[] };
+export type PlanSnapshot = { stops: DiffStop[] };
 export type Change =
-  | { kind: 'position'; stopName: string }
   | { kind: 'hold'; stopName: string; departAt: string | null }
   | { kind: 'annul'; stopName: string }
   | { kind: 'extra'; stopName: string; stationName: string }
@@ -24,10 +23,6 @@ export function planDiff(before: PlanSnapshot, after: PlanSnapshot, departAt?: (
   const afterById = new Map(after.stops.map((s) => [s.id, s]));
   const ordered = [...after.stops].sort((a, b) => a.order - b.order);
 
-  if (after.anchorStopId && after.anchorStopId !== before.anchorStopId) {
-    const stop = afterById.get(after.anchorStopId);
-    if (stop) changes.push({ kind: 'position', stopName: stop.name });
-  }
   for (const stop of before.stops) {
     if (!afterById.has(stop.id)) changes.push({ kind: 'annul', stopName: stop.name });
   }
@@ -50,17 +45,16 @@ export function planDiff(before: PlanSnapshot, after: PlanSnapshot, departAt?: (
   return changes;
 }
 
-const RANK: Record<Change['kind'], number> = { reroute: 5, extra: 4, annul: 3, hold: 2, position: 1 };
+const RANK: Record<Change['kind'], number> = { reroute: 5, extra: 4, annul: 3, hold: 2 };
 
 export function bulletinKind(changes: Change[]): BulletinKind {
   const top = [...changes].sort((a, b) => RANK[b.kind] - RANK[a.kind])[0];
-  return !top || top.kind === 'position' ? 'message' : top.kind;
+  return top?.kind ?? 'message';
 }
 
 export function bulletinText(changes: Change[]): string {
   return changes.map((c) => {
     switch (c.kind) {
-      case 'position': return `${copy.bulletinPosition} ${c.stopName}.`;
       case 'hold': return c.departAt
         ? `${copy.bulletinHold} ${c.stopName} ${copy.bulletinUntil} ${fmtTime(c.departAt)}.`
         : `${copy.bulletinHoldPlain} ${c.stopName}.`;

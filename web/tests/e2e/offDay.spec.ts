@@ -187,7 +187,7 @@ test('off the event day the crew gets the tab bar on The Route and the Crew Boar
     await expect(crew.getByTestId('tab-bar')).toBeVisible();
     await expect(crew.getByTestId('tab-route')).toHaveAttribute('aria-current', 'page');
     await expect(crew.getByTestId('locked-on')).toBeVisible();
-    for (const id of ['edit-route', 'set-here-0', 'remove-0', 'dwell-0', 'up-1', 'add-stop', 'start-time']) await expect(crew.getByTestId(id)).toHaveCount(0);
+    for (const id of ['edit-route', 'remove-0', 'dwell-0', 'up-1', 'add-stop', 'start-time']) await expect(crew.getByTestId(id)).toHaveCount(0);
     await crew.getByTestId('tab-crew').click();
     await expect(crew).toHaveURL(/\/crew$/);
     await expect(crew.getByTestId('tab-bar')).toBeVisible();

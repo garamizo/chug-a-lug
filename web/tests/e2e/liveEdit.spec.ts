@@ -18,6 +18,13 @@ async function openEditor(page: import('@playwright/test').Page, name: string, p
   return seeded;
 }
 
+test('the event-day editor has no "crew is here" control', async ({ page }) => {
+  await openEditor(page, 'E2E No Position Conductor', ADMIN);
+  await expect(page.getByTestId('save-plan')).toBeEnabled();
+  await expect(page.getByTestId('set-here-0')).toHaveCount(0);
+  await expect(page.getByTestId('set-here-1')).toHaveCount(0);
+});
+
 test('Save waits while the staged plan is checked', async ({ page }) => {
   const seeded = await openEditor(page, 'E2E Editor Conductor', ADMIN);
 
@@ -40,7 +47,7 @@ test('Save waits while the staged plan is checked', async ({ page }) => {
     await gate;
     await route.continue();
   });
-  await page.getByTestId('set-here-1').click();
+  await page.getByTestId('remove-1').click();
   await expect(save).toBeDisabled();
   await expect(page.getByTestId('preview-status')).toContainText('Checking the route');
   release?.();
@@ -57,7 +64,6 @@ test('Save waits while the staged plan is checked', async ({ page }) => {
 test('a staged change reaches the crew only when it is saved', async ({ page, context }) => {
   page.on('dialog', (d) => d.accept());
   const seeded = await openEditor(page, 'E2E Staging Conductor', ADMIN);
-  await page.getByTestId('set-here-0').click();
   await page.getByTestId('remove-1').click(); // annul the second bar at La Grange
   // Let the staged edit settle on the Conductor's own screen before checking anyone else's.
   await expect(page.getByText('The Second Round')).toBeHidden();
@@ -80,7 +86,6 @@ test('a staged change reaches the crew only when it is saved', async ({ page, co
 
 test('a 409 stale after someone else edits The Route survives a reload without resurrecting the old plan', async ({ page }) => {
   const seeded = await openEditor(page, 'E2E Stale Conductor', ADMIN);
-  await page.getByTestId('set-here-0').click();
   await expect(page.getByTestId('save-plan')).toBeEnabled();
 
   // Someone else's edit lands while this editor is open — the exact situation the commit
@@ -99,7 +104,6 @@ test('a 409 stale after someone else edits The Route survives a reload without r
 test('a failed preview warns but Save stays possible; a transport failure says No signal beside Save, and a retry lands', async ({ page }) => {
   const seeded = await openEditor(page, 'E2E Preview Failure Conductor', ADMIN);
   await page.route('**/api/plan/preview', (route) => route.abort('failed'));
-  await page.getByTestId('set-here-0').click();
   await expect(page.getByTestId('preview-status')).toContainText(copy.checkFailed);
   await expect(page.getByTestId('save-plan')).toBeEnabled();
 
@@ -121,7 +125,6 @@ test('edits made before adding a stop survive the trip to the venue picker', asy
   const seeded = await openEditor(page, 'E2E Roundtrip Conductor', ADMIN);
 
   // Change the plan first, the way anyone would: place the crew, then annul a bar.
-  await page.getByTestId('set-here-0').click();
   await page.getByTestId('remove-1').click();
   await expect(page.getByText('The Second Round')).toBeHidden();
 
@@ -149,7 +152,6 @@ test('edits made before adding a stop survive the trip to the venue picker', asy
 
 test('a stop opens in the sheet over the editor, and closing it keeps the staged change', async ({ page }) => {
   await openEditor(page, 'E2E Sheet Conductor', ADMIN);
-  await page.getByTestId('set-here-0').click();
   // La Grange's two bars share one layover, picked on the station's last card: the 2:30 PM train
   // (2 h 15 min of bars). The other train is the earlier 12:30 PM.
   const dwell = page.getByTestId('dwell-1');

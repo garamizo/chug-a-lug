@@ -19,7 +19,7 @@ vi.mock('$lib/api', () => ({
 const { previewPlan } = await import('$lib/live/preview');
 
 const plan = {
-  anchorStopId: 'a', removed: [],
+  removed: [],
   stops: [
     { id: 'a', order: 1, name: 'The Hop Haus', kind: 'bar' as const, station_id: 'LAGRANGE', station_name: 'La Grange Road', dwell_min: 60, walk_min: 5, direction: 'out' as const },
     { id: 'b', order: 2, name: 'Berwyn Beer Hall', kind: 'bar' as const, station_id: 'CUS', station_name: 'Union Station', dwell_min: 60, walk_min: 4, direction: 'out' as const }
@@ -49,8 +49,6 @@ describe('previewPlan', () => {
   });
 
   it('preview ignores anchorStopId and returns no anchorAt', async () => {
-    const { anchorStopId } = plan; // a staged plan may still carry one until the editor drops it
-    expect(anchorStopId).toBe('a');
     await previewPlan(plan, 'itinerary000001');
     expect(sent.body).not.toHaveProperty('anchorStopId');
     expect(await previewPlan(plan, 'itinerary000001')).not.toHaveProperty('anchorAt');

@@ -17,9 +17,6 @@ export type PlanActions = {
   move: (stopId: string, dir: -1 | 1) => void | Promise<void>;
   remove: (stopId: string) => void | Promise<void>;
   add: (stationId: string, side: 'left' | 'right') => void;
-  /** Set only by the live editor: which stop the crew is standing in, and how to change it. */
-  anchorStopId?: string | null;
-  setAnchor?: (stopId: string) => void;
   /** Present where the name may change. Rejects with copy the name box shows under itself. */
   rename?: (title: string) => Promise<void>;
   /** Present alongside `rename`: called when the box reverts an in-progress rename without

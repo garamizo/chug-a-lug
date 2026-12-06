@@ -17,7 +17,6 @@ test('a plan change drafts a Bulletin Save cannot replace while its sheet is ope
   });
 
   await page.goto(`/plan/${seeded.itineraryId}/edit`);
-  await page.getByTestId('set-here-0').click();
   await page.getByTestId('remove-1').click();
   await page.getByTestId('save-plan').click();
 
@@ -57,7 +56,6 @@ test('retrying a lost save response preserves the edited Bulletin without postin
     departAt: '2026-12-26T20:34:00.000Z', arriveAt: '2026-12-26T20:49:00.000Z'
   });
   await page.goto(`/plan/${seeded.itineraryId}/edit`);
-  await page.getByTestId('set-here-0').click();
   const submitted: { id: string; body: string }[] = [];
   await page.route('**/api/plan/commit', async (route) => {
     submitted.push(route.request().postDataJSON().bulletin);

@@ -5,7 +5,6 @@ const stop = (id: string, order: number, name: string, dwell = 60, station = 'La
   ({ id, order, name, dwell_min: dwell, station_name: station });
 
 const before = {
-  anchorStopId: 'a',
   stops: [stop('a', 1, 'The Hop Haus'), stop('b', 2, 'The Second Round'), stop('c', 3, 'Berwyn Beer Hall', 60, 'Union Station')]
 };
 
@@ -14,9 +13,9 @@ describe('planDiff', () => {
     expect(planDiff(before, before)).toEqual([]);
   });
 
-  it('reports the crew moving', () => {
-    expect(planDiff(before, { ...before, anchorStopId: 'b' }))
-      .toEqual([{ kind: 'position', stopName: 'The Second Round' }]);
+  it('no position change kind exists', () => {
+    expect(planDiff(before, before).some((c) => (c.kind as string) === 'position')).toBe(false);
+    expect(bulletinText([{ kind: 'position', stopName: 'x' } as never])).not.toContain('still at');
   });
 
   it('reports a longer layover, with the train it is waiting for', () => {
@@ -45,7 +44,6 @@ describe('bulletinKind', () => {
   it('picks the most significant change', () => {
     expect(bulletinKind([{ kind: 'hold', stopName: 'x', departAt: null }, { kind: 'annul', stopName: 'y' }])).toBe('annul');
     expect(bulletinKind([{ kind: 'annul', stopName: 'y' }, { kind: 'reroute', stopName: 'z', beforeName: 'w' }])).toBe('reroute');
-    expect(bulletinKind([{ kind: 'position', stopName: 'x' }])).toBe('message');
     expect(bulletinKind([])).toBe('message');
   });
 });
@@ -53,14 +51,13 @@ describe('bulletinKind', () => {
 describe('bulletinText', () => {
   it('writes one sentence per change, in the crew’s vocabulary', () => {
     const text = bulletinText([
-      { kind: 'position', stopName: 'The Hop Haus' },
       { kind: 'hold', stopName: 'The Hop Haus', departAt: '2026-12-26T20:44:00.000Z' },
       { kind: 'annul', stopName: 'Berwyn Beer Hall' },
       { kind: 'extra', stopName: 'Prairie Path Tap', stationName: 'Wheaton' },
       { kind: 'reroute', stopName: 'The Second Round', beforeName: 'The Hop Haus' }
     ]);
     expect(text).toBe(
-      'We are still at The Hop Haus. Holding at The Hop Haus until the 2:44 PM. ' +
+      'Holding at The Hop Haus until the 2:44 PM. ' +
       'Berwyn Beer Hall is annulled. Extra stop: Prairie Path Tap, Wheaton. ' +
       'Rerouted: The Second Round before The Hop Haus.'
     );

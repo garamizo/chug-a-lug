@@ -16,7 +16,7 @@
   import { cloneRoute } from '$lib/cloneRoute';
   import { liveDay } from '$lib/live/day.svelte';
   import { recordActions, type PlanActions } from '$lib/planActions';
-  import { addStop, commitPayload, moveStop, newRecordId, removeStop, setAnchor, setDwell, setTitle, stagePlan, type StagedPlan, type StagedStop } from '$lib/live/staged';
+  import { addStop, commitPayload, moveStop, newRecordId, removeStop, setDwell, setTitle, stagePlan, type StagedPlan, type StagedStop } from '$lib/live/staged';
   import { insertionIndex, plannerStations } from '$lib/lineMap';
   import { bulletinKind, bulletinText, planDiff, type BulletinKind, type PlanSnapshot } from '$lib/live/diff';
   import { previewPlan } from '$lib/live/preview';
@@ -88,7 +88,6 @@
   }
 
   const snapshot = (p: StagedPlan): PlanSnapshot => ({
-    anchorStopId: p.anchorStopId,
     stops: p.stops.map((s) => ({ id: s.id, name: s.name, order: s.order, station_name: s.station_name, dwell_min: s.dwell_min }))
   });
 
@@ -121,15 +120,7 @@
         const parked = readParked();
         if (parked) { plan = parked.plan; before = parked.before; }
         else {
-          // The shared live day owns the "newest check-in belonging to an admin" rule; force a
-          // fresh read so the staged plan starts from where the Conductor actually is, not from
-          // whatever `liveDay` happened to have loaded first.
-          await liveDay.loadAnchor(routeId);
-          // Every mount runs two loads (the first read and the subscription's catch-up), so both can
-          // get here. Only the newest may stage, and never over a plan already staged: an edit made
-          // during the await would be lost.
-          if (superseded() || plan) return;
-          plan = stagePlan(loaded.stops, liveDay.anchor?.stopId ?? null);
+          plan = stagePlan(loaded.stops);
           before = snapshot(plan);
         }
       }
@@ -229,7 +220,7 @@
     const seq = ++draftPreview;
     if (!d || live || !d.stops.length) { draftChoices = {}; return; }
     const timer = setTimeout(() => {
-      previewPlan(stagePlan(d.stops, null), d.itinerary.id)
+      previewPlan(stagePlan(d.stops), d.itinerary.id)
         .then((r) => { if (seq === draftPreview) draftChoices = r.choices; })
         .catch(() => { if (seq === draftPreview) draftChoices = {}; });
     }, 300);
@@ -268,8 +259,6 @@
         await goto(`/plan/${data.id}/add?station=${encodeURIComponent(stationId)}&side=${side}&staged=1`);
       })();
     },
-    get anchorStopId() { return plan?.anchorStopId ?? null; },
-    setAnchor: (stopId) => { if (plan) plan = setAnchor(plan, stopId); },
     // Staged like the rest, but checked now so "taken" shows on blur, not at Save. Tracked so Save
     // can wait for it: see `renaming` above. `renameRefused` outlives `renaming` itself, so Save
     // stays blocked even once the tracker has cleared.
@@ -420,8 +409,8 @@
   {/if}
   {#if live && !plan}
     <!-- `draft` (and so `live`) is set the moment the itinerary loads, but the staged plan needs a
-         second, separate await (the anchor lookup) before it exists. Rendering the staged controls
-         any earlier would wire "Set here"/"Remove" to a `plan` that is still null, so the click's
+         second step (staging it from the loaded records) before it exists. Rendering the staged controls
+         any earlier would wire "Remove" to a `plan` that is still null, so the click's
          `if (plan) ...` guard would silently discard the very first tap. -->
     <p>{copy.working}</p>
   {:else}

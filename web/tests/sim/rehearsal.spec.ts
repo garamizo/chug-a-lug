@@ -95,7 +95,6 @@ test('three sessions rehearse clock, replay, route edits, Tab, Freight and recon
     const pb = await admin();
     const route = (await pb.collection('itineraries').getFullList())[0];
     await page.goto(`/plan/${route.id}/edit`);
-    await page.getByTestId('set-here-0').click();
     // Union Station's two bars share one layover, picked on the station's last card from the
     // planner's trains: take one it did not snap to.
     await expect(page.getByTestId('dwell-0')).toHaveCount(0);

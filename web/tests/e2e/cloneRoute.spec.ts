@@ -87,7 +87,6 @@ test('the Conductor renames The Route through Save', async ({ page }) => {
   const name = `Renamed Route ${RUN}`;
   await page.getByTestId('route-title').fill(name);
   await page.getByTestId('route-title').press('Enter');
-  await page.getByTestId('set-here-1').click();
   await page.getByTestId('save-plan').click();
   await page.getByTestId('bulletin-skip').click();
   await expect(page).toHaveURL(new RegExp(`/plan/${itineraryId}$`));
@@ -114,7 +113,6 @@ test('Save waits for a pending rename: a refusal keeps the Conductor on the edit
   const { itineraryId } = await seedLockedCrawl({ ownerName: 'E2E Slow Rename Conductor', eventDate: '2026-12-26', startTime: '12:00',
     departAt: '2026-12-26T20:34:00.000Z', arriveAt: '2026-12-26T20:49:00.000Z', extraVenueAtFirstStation: true });
   await page.goto(`/plan/${itineraryId}/edit`);
-  await page.getByTestId('set-here-1').click();
 
   // Gated exactly like liveEdit.spec's preview-pending test: the in-flight window has to be
   // observed, not raced past. Fill the box and click Save straight away, the way a Conductor on a
@@ -167,7 +165,6 @@ test('one tap on Save while the name box is focused renames and then saves, with
   const { itineraryId } = await seedLockedCrawl({ ownerName: 'E2E One Tap Conductor', eventDate: '2026-12-26', startTime: '12:00',
     departAt: '2026-12-26T20:34:00.000Z', arriveAt: '2026-12-26T20:49:00.000Z', extraVenueAtFirstStation: true });
   await page.goto(`/plan/${itineraryId}/edit`);
-  await page.getByTestId('set-here-1').click();
 
   // A slow but accepted check; the real click's mousedown blurs the focused box and starts it.
   let releaseOk: (() => void) | undefined;
@@ -192,7 +189,6 @@ test('one tap on Save still saves when the check answers between mousedown and m
   const { itineraryId } = await seedLockedCrawl({ ownerName: 'E2E Straddle Conductor', eventDate: '2026-12-26', startTime: '12:00',
     departAt: '2026-12-26T20:34:00.000Z', arriveAt: '2026-12-26T20:49:00.000Z', extraVenueAtFirstStation: true });
   await page.goto(`/plan/${itineraryId}/edit`);
-  await page.getByTestId('set-here-1').click();
   await expect(page.getByTestId('save-plan')).toBeEnabled();
 
   // The check answers at once; the re-plan its title change triggers is held back.
@@ -222,7 +218,6 @@ test('one tap on Save while the name box holds a refused name stays on the edito
   const { itineraryId } = await seedLockedCrawl({ ownerName: 'E2E One Tap Refused Conductor', eventDate: '2026-12-26', startTime: '12:00',
     departAt: '2026-12-26T20:34:00.000Z', arriveAt: '2026-12-26T20:49:00.000Z', extraVenueAtFirstStation: true });
   await page.goto(`/plan/${itineraryId}/edit`);
-  await page.getByTestId('set-here-1').click();
   await page.route('**/api/plan/title-check**', (route) => route.fulfill({
     status: 400, contentType: 'application/json', body: JSON.stringify({ message: copy.titleTaken })
   }));
@@ -241,7 +236,6 @@ test('a rejected rename keeps Save blocked once the refusal has already landed, 
   const { itineraryId } = await seedLockedCrawl({ ownerName: 'E2E Stuck Rename Conductor', eventDate: '2026-12-26', startTime: '12:00',
     departAt: '2026-12-26T20:34:00.000Z', arriveAt: '2026-12-26T20:49:00.000Z', extraVenueAtFirstStation: true });
   await page.goto(`/plan/${itineraryId}/edit`);
-  await page.getByTestId('set-here-1').click();
   await expect(page.getByTestId('save-plan')).toBeEnabled();
 
   await page.route('**/api/plan/title-check**', (route) => route.fulfill({

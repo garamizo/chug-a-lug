@@ -146,7 +146,6 @@ test('a Conductor-saved position change refreshes the board train immediately, n
   // which this frozen page clock cannot reach, so `currentStop`'s correction path never fires in
   // this harness — the dwell change is what actually pulls the crawl's clock-picked position to
   // the second stop, deterministically, well before the 30 s poll would have).
-  await page.getByTestId('set-here-1').click();
   await page.getByTestId('dwell-1').selectOption('15');
   await page.getByTestId('save-plan').click();
   await page.getByTestId('bulletin-skip').click();
