@@ -1,12 +1,15 @@
 // What changed in the plan, and the Bulletin that describes it. The Conductor edits the words before
 // they go out, so this only has to be right enough to save typing in a loud bar.
+import { stationGroups } from '$lib/dwell';
 import { copy } from '$lib/labels';
 import { fmtTime } from '$lib/time';
 import type { BulletinKind } from '$lib/types';
 export type { BulletinKind };
 
-export type DiffStop = { id: string; name: string; order: number; station_name: string; dwell_min: number };
-export type PlanSnapshot = { stops: DiffStop[] };
+export type DiffStop = { id: string; name: string; order: number; station_name: string; station_id: string; dwell_min: number };
+export type DiffLeg = { from_stop: string; to_stop: string; depart_at: string };
+/** `legs`: the planned legs; `picked`: last-stop ids of the station visits whose departure was picked. */
+export type PlanSnapshot = { stops: DiffStop[]; legs: DiffLeg[]; picked: string[] };
 export type Change =
   | { kind: 'hold'; stopName: string; departAt: string | null }
   | { kind: 'annul'; stopName: string }
@@ -14,25 +17,30 @@ export type Change =
   | { kind: 'reroute'; stopName: string; beforeName: string };
 
 /**
- * `departAt` answers "when does the crawl leave this stop under the new plan", so a Hold can name
- * the train it is waiting for. It comes from the previewed legs; without it the Hold reads plainly.
+ * A Hold is one per station visit whose departure the Conductor picked in this edit and whose
+ * out-leg departure differs from the saved one. A train that moved only because of an earlier pick,
+ * or typed minutes that kept the departure, give none.
  */
-export function planDiff(before: PlanSnapshot, after: PlanSnapshot, departAt?: (stopId: string) => string | null): Change[] {
+export function planDiff(before: PlanSnapshot, after: PlanSnapshot): Change[] {
   const changes: Change[] = [];
   const byId = new Map(before.stops.map((s) => [s.id, s]));
   const afterById = new Map(after.stops.map((s) => [s.id, s]));
   const ordered = [...after.stops].sort((a, b) => a.order - b.order);
+  const departOf = (legs: DiffLeg[], id: string) => legs.find((l) => l.from_stop === id)?.depart_at ?? null;
 
   for (const stop of before.stops) {
     if (!afterById.has(stop.id)) changes.push({ kind: 'annul', stopName: stop.name });
   }
   for (const stop of ordered) {
-    const was = byId.get(stop.id);
-    if (!was) {
-      changes.push({ kind: 'extra', stopName: stop.name, stationName: stop.station_name });
-    } else if (was.dwell_min !== stop.dwell_min) {
-      changes.push({ kind: 'hold', stopName: stop.name, departAt: departAt?.(stop.id) ?? null });
-    }
+    if (!byId.has(stop.id)) changes.push({ kind: 'extra', stopName: stop.name, stationName: stop.station_name });
+  }
+  const picked = new Set(after.picked);
+  for (const group of stationGroups(ordered)) {
+    const last = group[group.length - 1];
+    if (!picked.has(last.id)) continue;
+    const was = departOf(before.legs, last.id);
+    const now = departOf(after.legs, last.id);
+    if (was && now && was !== now) changes.push({ kind: 'hold', stopName: last.name, departAt: now });
   }
   // A reorder is reported once, on the stop that moved earliest in the new plan.
   const kept = ordered.filter((s) => byId.has(s.id));

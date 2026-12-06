@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { bulletinKind, bulletinText, planDiff, type Change } from '../../src/lib/live/diff';
 
-const stop = (id: string, order: number, name: string, dwell = 60, station = 'La Grange Road') =>
-  ({ id, order, name, dwell_min: dwell, station_name: station });
+const stop = (id: string, order: number, name: string, dwell = 60, station = 'La Grange Road', station_id = station) =>
+  ({ id, order, name, dwell_min: dwell, station_name: station, station_id });
+
+const T = (m: number) => new Date(Date.UTC(2026, 11, 26, 20, m)).toISOString();
+const legs = (...mins: number[]) => ['a', 'b', 'c', 'd'].slice(0, mins.length).map((id, i) => ({ from_stop: id, to_stop: 'next' + i, depart_at: T(mins[i]) }));
 
 const before = {
-  stops: [stop('a', 1, 'The Hop Haus'), stop('b', 2, 'The Second Round'), stop('c', 3, 'Berwyn Beer Hall', 60, 'Union Station')]
+  stops: [stop('a', 1, 'The Hop Haus'), stop('b', 2, 'The Second Round'), stop('c', 3, 'Berwyn Beer Hall', 60, 'Union Station')],
+  legs: legs(10, 20, 30), picked: [] as string[]
 };
 
 describe('planDiff', () => {
@@ -23,8 +27,8 @@ describe('planDiff', () => {
 
   it('reports a longer layover, with the train it is waiting for', () => {
     const after = { ...before, stops: [stop('a', 1, 'The Hop Haus', 120), before.stops[1], before.stops[2]] };
-    expect(planDiff(before, after, () => '2026-12-26T20:44:00.000Z'))
-      .toEqual([{ kind: 'hold', stopName: 'The Hop Haus', departAt: '2026-12-26T20:44:00.000Z' }]);
+    expect(planDiff(before, { ...after, legs: legs(10, 44, 30), picked: ['b'] }))
+      .toEqual([{ kind: 'hold', stopName: 'The Second Round', departAt: T(44) }]);
   });
 
   it('reports an annulled stop', () => {
@@ -40,6 +44,48 @@ describe('planDiff', () => {
   it('reports a reorder as a reroute naming what now comes after', () => {
     const after = { ...before, stops: [stop('b', 1, 'The Second Round'), stop('a', 2, 'The Hop Haus'), before.stops[2]] };
     expect(planDiff(before, after)).toEqual([{ kind: 'reroute', stopName: 'The Second Round', beforeName: 'The Hop Haus' }]);
+  });
+});
+
+describe('planDiff holds per station visit', () => {
+  const two = (dwellA = 30, dwellB = 30) => ({
+    stops: [stop('a', 1, 'Pizza Barn', dwellA, 'Wheaton'), stop('b', 2, 'Tap Room', dwellB, 'Wheaton'), stop('c', 3, 'Beer Hall', 60, 'Union Station')],
+    legs: legs(10, 20, 30), picked: [] as string[]
+  });
+  const base = two();
+
+  it('a re-picked departure gives one Hold named for the visit\'s last place, with the new departure', () => {
+    const after = { ...two(40, 30), legs: legs(10, 44, 54), picked: ['b'] };
+    expect(planDiff(base, after)).toEqual([{ kind: 'hold', stopName: 'Tap Room', departAt: T(44) }]);
+  });
+
+  it('typed minutes with the same departure give no Hold', () => {
+    expect(planDiff(base, { ...two(10, 50), legs: legs(10, 20, 30), picked: ['b'] })).toEqual([]);
+  });
+
+  it('adding a place gives Extra, no Hold', () => {
+    const after = { stops: [...base.stops, stop('n', 4, 'New Bar', 0, 'Union Station')], legs: legs(10, 20, 30), picked: [] as string[] };
+    expect(planDiff(base, after).map((c) => c.kind)).toEqual(['extra']);
+  });
+
+  it('a downstream visit whose train moved only because of an earlier pick gets no Hold', () => {
+    const after = { ...two(), legs: legs(10, 44, 54), picked: ['b'] };
+    expect(planDiff(base, after)).toEqual([{ kind: 'hold', stopName: 'Tap Room', departAt: T(44) }]);
+  });
+
+  it('an upstream pick plus typed minutes downstream gives one Hold, upstream only', () => {
+    const after = { stops: [stop('a', 1, 'Pizza Barn', 30, 'Wheaton'), stop('b', 2, 'Tap Room', 30, 'Wheaton'), stop('c', 3, 'Beer Hall', 90, 'Union Station')], legs: legs(10, 44, 54), picked: ['b'] };
+    expect(planDiff(base, after)).toEqual([{ kind: 'hold', stopName: 'Tap Room', departAt: T(44) }]);
+  });
+
+  it('a revisited station with picks on both visits gives two Holds', () => {
+    const s = (dw: number[]) => [stop('a', 1, 'One', dw[0], 'Wheaton'), stop('b', 2, 'Two', 60, 'Berwyn'), stop('c', 3, 'Three', dw[1], 'Wheaton')];
+    const b = { stops: s([60, 60]), legs: legs(10, 20, 30), picked: [] as string[] };
+    const a = { stops: s([90, 90]), legs: legs(40, 50, 60), picked: ['a', 'c'] };
+    expect(planDiff(b, a)).toEqual([
+      { kind: 'hold', stopName: 'One', departAt: T(40) },
+      { kind: 'hold', stopName: 'Three', departAt: T(60) }
+    ]);
   });
 });
 

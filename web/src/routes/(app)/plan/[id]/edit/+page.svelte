@@ -88,8 +88,10 @@
     return actions.rename ? { ...actions, rename: trackRename(actions.rename) } : actions;
   }
 
-  const snapshot = (p: StagedPlan): PlanSnapshot => ({
-    stops: p.stops.map((s) => ({ id: s.id, name: s.name, order: s.order, station_name: s.station_name, dwell_min: s.dwell_min }))
+  const snapshot = (p: StagedPlan, legs: Leg[], picked: string[]): PlanSnapshot => ({
+    stops: p.stops.map((s) => ({ id: s.id, name: s.name, order: s.order, station_name: s.station_name, station_id: s.station_id, dwell_min: s.dwell_min })),
+    legs: legs.map((l) => ({ from_stop: l.from_stop, to_stop: l.to_stop, depart_at: l.depart_at })),
+    picked
   });
 
   const live = $derived(!!draft && draft.itinerary.status === 'locked');
@@ -122,7 +124,7 @@
         if (parked) { plan = parked.plan; before = parked.before; }
         else {
           plan = stagePlan(loaded.stops);
-          before = snapshot(plan);
+          before = snapshot(plan, loaded.legs, []);
         }
       }
     } catch {
@@ -341,8 +343,7 @@
     // `renaming` any more (it cleared once the check settled) — see `renameRefused`'s comment.
     if (renameRefused) return;
     if (!plan || !before || blockers.length || simBlocked || saving || pending) return;
-    const departAt = (stopId: string) => previewLegs.find((l) => l.from_stop === stopId)?.depart_at ?? null;
-    const changes = planDiff(before, snapshot(plan), departAt);
+    const changes = planDiff(before, snapshot(plan, previewLegs, plan.picked));
     // The id is minted here, once, so a retried save cannot post the same Bulletin twice.
     pending = { id: newRecordId(), text: bulletinText(changes), kind: bulletinKind(changes) };
   }
