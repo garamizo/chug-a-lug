@@ -1,7 +1,7 @@
 // The live editor's model. Every change is a new plan object rather than a write, so the Crew's
 // boards keep showing the route as it stands until the Conductor saves the whole thing at once.
 import type { Stop, VenueKind } from '$lib/types';
-import { addToStation, editStation, type StationEdit, type StationIntent, type StationResult } from '$lib/dwell';
+import { addToStation, editStation, stationGroups, type StationEdit, type StationIntent, type StationResult } from '$lib/dwell';
 import { overCap } from '$lib/labels';
 
 const ID_ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789';
@@ -61,9 +61,18 @@ export function applyStationIntent(plan: StagedPlan, intent: StationIntent, opts
   const edit = editStation(plan.stops, intent, { startStation: !!opts.startStation });
   if (!edit) return { plan, result: { ok: true, zeroed: [] } };
   if (!edit.ok) return { plan, result: { ok: false, message: overCap(edit.name), refused: true } };
-  const picked = plan.picked ?? [];
+  let picked = plan.picked ?? [];
+  if (intent.kind === 'pick' && !picked.includes(intent.lastStopId)) picked = [...picked, intent.lastStopId];
+  // A removed stop's pick moves to what is left of its visit, so the Bulletin still sees it.
+  if (edit.deleted && picked.includes(edit.deleted)) {
+    const gone = edit.deleted;
+    const visit = stationGroups(plan.stops).find((g) => g.some((s) => s.id === gone))?.filter((s) => s.id !== gone) ?? [];
+    picked = picked.filter((id) => id !== gone);
+    const heir = visit.at(-1)?.id;
+    if (heir && !picked.includes(heir)) picked = [...picked, heir];
+  }
   return {
-    plan: { ...withEdit(plan, edit), picked: intent.kind === 'pick' && !picked.includes(intent.lastStopId) ? [...picked, intent.lastStopId] : picked },
+    plan: { ...withEdit(plan, edit), picked },
     result: { ok: true, zeroed: edit.zeroed }
   };
 }

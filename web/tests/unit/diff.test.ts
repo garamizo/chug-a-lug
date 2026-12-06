@@ -71,6 +71,23 @@ describe('planDiff holds per station visit', () => {
   it('a downstream visit whose train moved only because of an earlier pick gets no Hold', () => {
     const after = { ...two(), legs: legs(10, 44, 54), picked: ['b'] };
     expect(planDiff(base, after)).toEqual([{ kind: 'hold', stopName: 'Tap Room', departAt: T(44) }]);
+    expect(planDiff(base, after).some((c) => c.kind === 'hold' && c.stopName === 'Beer Hall')).toBe(false);
+  });
+
+  it('a pick still gives its Hold when a place is added after the picked one', () => {
+    const after = { stops: [base.stops[0], base.stops[1], stop('n', 3, 'New Bar', 0, 'Wheaton'), { ...base.stops[2], order: 4 }], legs: [...legs(10, 44, 54), { from_stop: 'n', to_stop: 'x', depart_at: T(44) }], picked: ['b'] };
+    expect(planDiff(base, after)).toEqual([
+      { kind: 'extra', stopName: 'New Bar', stationName: 'Wheaton' },
+      { kind: 'hold', stopName: 'New Bar', departAt: T(44) }
+    ]);
+  });
+
+  it('a pick still gives its Hold when the picked place is removed', () => {
+    const after = { stops: [base.stops[0], { ...base.stops[2], order: 2 }], legs: [{ from_stop: 'a', to_stop: 'c', depart_at: T(44) }, ...legs(0, 0, 54).slice(2)], picked: ['a'] };
+    expect(planDiff(base, after)).toEqual([
+      { kind: 'annul', stopName: 'Tap Room' },
+      { kind: 'hold', stopName: 'Pizza Barn', departAt: T(44) }
+    ]);
   });
 
   it('an upstream pick plus typed minutes downstream gives one Hold, upstream only', () => {

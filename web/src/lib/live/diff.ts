@@ -37,8 +37,13 @@ export function planDiff(before: PlanSnapshot, after: PlanSnapshot): Change[] {
   const picked = new Set(after.picked);
   for (const group of stationGroups(ordered)) {
     const last = group[group.length - 1];
-    if (!picked.has(last.id)) continue;
-    const was = departOf(before.legs, last.id);
+    // Any stop of the visit counts: the pick was recorded on the last stop at the time, and an add
+    // after it or a removal of it changes which stop is last. A picked stop moved into another visit
+    // marks that visit picked; the Hold still needs a changed departure, so that is acceptable.
+    if (!group.some((g) => picked.has(g.id))) continue;
+    // The baseline is the visit's previous out-leg: the last stop in the group that had one before.
+    const prev = [...group].reverse().find((g) => departOf(before.legs, g.id));
+    const was = prev ? departOf(before.legs, prev.id) : null;
     const now = departOf(after.legs, last.id);
     if (was && now && was !== now) changes.push({ kind: 'hold', stopName: last.name, departAt: now });
   }

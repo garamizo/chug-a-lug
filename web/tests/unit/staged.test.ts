@@ -186,4 +186,9 @@ describe('station edits keep the departure', () => {
     expect(plan.picked).toEqual(['b']);
     expect(applyStationIntent(plan, { kind: 'pick', lastStopId: 'b', total: 120 }, boarding).plan.picked).toEqual(['b']);
   });
+
+  it('removing a picked place moves its pick to what is left of the visit', () => {
+    const plan = { ...stagePlan([at('a', 1, 30, 2), at('b', 2, 30, 3)]), picked: ['b'] };
+    expect(removeStop(plan, 'b', boarding).picked).toEqual(['a']);
+  });
 });
