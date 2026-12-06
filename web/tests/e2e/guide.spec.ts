@@ -36,20 +36,28 @@ test('older phones without exclusive details still get one section at a time', a
   await expect(page.getByTestId('guide-section-live')).toHaveAttribute('open', '');
   await expect(page.getByTestId('guide-section-join')).not.toHaveAttribute('open', /.*/);
 });
-test('a link to a section opens it', async ({ page }) => {
-  await page.goto('/docs#password');
-  await expect(page.getByTestId('guide-section-password')).toHaveAttribute('open', '');
-  await expect(page.getByTestId('guide-summary-password')).toBeInViewport();
+test('a link to a section opens it with its header and walkthrough on screen', async ({ page }) => {
+  for (const size of [{ width: 390, height: 844 }, { width: 430, height: 932 }]) { // near the page's end on a tall phone
+    await page.setViewportSize(size);
+    await page.goto('/docs#password');
+    const sec = page.getByTestId('guide-section-password');
+    await expect(sec).toHaveAttribute('open', '');
+    await settle(page);
+    for (const id of ['walk-ring', 'walk-balloon', 'walk-next']) await expect(sec.getByTestId(id), `${size.height} ${id}`).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId('guide-summary-password')).toBeInViewport({ ratio: 1 });
+  }
 });
 test('a link to no section opens nothing and breaks nothing', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  for (const hash of ['#nope', '#home', '#sign-in']) {
+  for (const hash of ['#nope', '#home', '#sign-in', '#%']) {
     await page.goto(`/docs${hash}`);
     await expect(page.getByTestId('guide-summary-join')).toBeVisible();
     for (const id of ids) await expect(page.getByTestId(`guide-section-${id}`)).not.toHaveAttribute('open', /.*/);
   }
   expect(errors).toEqual([]);
+  await page.evaluate(() => { location.hash = 'tab'; }); // links keep working after a bad one
+  await expect(page.getByTestId('guide-section-tab')).toHaveAttribute('open', '');
 });
 // One step at a time: the walkthrough inside an open section.
 const plain = (t: string) => parseRich(t).map((p) => p.text).join('');

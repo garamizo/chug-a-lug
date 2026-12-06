@@ -1,7 +1,7 @@
 <script lang="ts">
   // The family guide: public, signed in or not. All of its words are in $lib/guide.
   // Every section starts closed; one is open at a time (spec: 2026-12-05-guide-simplify-design.md).
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { guide, guideTitle, guideUi } from '$lib/guide';
   import { parseRich } from '$lib/guideText';
   import GuideWalkthrough from '$lib/components/GuideWalkthrough.svelte';
@@ -23,13 +23,15 @@
   let printing = false;
   // Phones older than Safari 17.2 / Chrome 120 ignore <details name>: close the others by hand. Reads
   // the live `open` state, because the browser delivers toggle events late (after other changes).
-  function ontoggle(e: Event) {
+  async function ontoggle(e: Event) {
     const el = e.currentTarget as HTMLDetailsElement;
     opened[el.id] = el.open;
     if (printing || !el.open) return;
     for (const d of sections()) if (d !== el && d.open) d.open = false;
-    // The walkthrough is sized for one screen under this header: put the header at the top.
-    el.scrollIntoView({ block: 'start' });
+    // The walkthrough is sized for one screen under this header: put the header at the top, once the
+    // walkthrough is in the page (scrolling earlier is clamped against the shorter page).
+    await tick();
+    if (el.open) el.scrollIntoView({ block: 'start' });
   }
 
   function done(id: string) {
@@ -54,13 +56,13 @@
     printing = false;
   }
 
-  // /docs#password opens that section; any other hash is left alone.
+  // /docs#password opens that section (its toggle scrolls it into place); any other hash, malformed
+  // ones included, is left alone.
   function openFromHash() {
-    const id = decodeURIComponent(location.hash.slice(1));
+    let id = '';
+    try { id = decodeURIComponent(location.hash.slice(1)); } catch { return; }
     const el = sections().find((d) => d.id === id);
-    if (!el) return;
-    el.open = true;
-    el.scrollIntoView({ block: 'start' });
+    if (el) el.open = true;
   }
 
   onMount(() => {
