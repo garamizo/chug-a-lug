@@ -2,7 +2,7 @@
   // One section's steps, one at a time: a screenshot with a ring round the target and a numbered
   // balloon pointing at it, or a card for a step outside the app. Back / Next / Done, swipe, arrow keys.
   // Spec: docs/superpowers/specs/2026-12-05-guide-simplify-design.md, "Walkthrough".
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { guideUi, type GuideSection } from '$lib/guide';
   import { parseRich } from '$lib/guideText';
   import { panOffset, placeBalloon, type Rect } from '$lib/guideBalloon';
@@ -21,8 +21,9 @@
   const shot = $derived(current?.shot ? shots[current.shot] : undefined);
   const plain = (t: string) => parseRich(t).map((p) => p.text).join('');
 
-  // Measured: the frame's width, the window's height, the top bar, and the balloon's own size.
-  let frameWidth = $state(0);
+  // Measured: the stage's width, the window's height, the top bar, and the balloon's own size.
+  let stageWidth = $state(0);
+  const frameWidth = $derived(Math.max(0, stageWidth - 2)); // inside the frame's 1px border
   let innerHeight = $state(0);
   let topBar = $state(64);
   let balloonSize = $state({ width: 0, height: 0 });
@@ -37,9 +38,23 @@
     const r = shot && current?.target ? shot.targets[current.target] : undefined;
     return r && { x: r.x * scale, y: r.y * scale, width: r.width * scale, height: r.height * scale };
   });
+  // The frame's height for a picture `h` tall: all of it, or the room under the header (never under 240).
+  const fit = (imgHeight: number, h: number) => Math.min(imgHeight, Math.max(240, h));
+  // Every step of a section gets the same stage, the tallest of them, so Back and Next never move.
+  const CARD = 200;
+  const stageHeight = $derived(frameWidth ? Math.max(...steps.map((s) => {
+    const sh = s.shot ? shots[s.shot] : undefined;
+    return sh ? fit(sh.height * frameWidth / sh.width, room) + 2 : CARD;
+  })) : 0);
+  // The ring sits 4px outside its target, but never past the picture's edge (the frame would cut it off).
+  const ring = $derived.by(() => {
+    if (!target) return undefined;
+    const left = Math.max(0, target.x - 4), top = Math.max(0, target.y - 4);
+    return { left, top, width: Math.min(frameWidth, target.x + target.width + 4) - left,
+      height: Math.min(imageHeight, target.y + target.height + 4) - top };
+  });
   /** The frame, the pan and where the balloon goes, all from measurements (never from their own output). */
   const layout = $derived.by(() => {
-    const fit = (h: number) => Math.min(imageHeight, Math.max(240, h));
     const at = (frameHeight: number) => {
       const pan = target ? panOffset(target, imageHeight, frameHeight) : 0;
       const frame = { width: frameWidth, height: frameHeight };
@@ -48,13 +63,21 @@
         : { mode: 'inside' as const, left: (frameWidth - balloonSize.width) / 2, top: Math.max(8, frameHeight - balloonSize.height - 8), arrowX: 0 };
       return { frameHeight, pan, place };
     };
-    const first = at(fit(room));
+    const first = at(fit(imageHeight, room));
     // A caption sits under the frame: give it the frame's room, so Next stays on the same screen.
-    return first.place.mode === 'caption' ? at(fit(room - balloonSize.height - GAP)) : first;
+    return first.place.mode === 'caption' ? at(fit(imageHeight, room - balloonSize.height - GAP)) : first;
   });
 
+  let backButton = $state<HTMLButtonElement>();
+  let nextButton = $state<HTMLButtonElement>();
   function next() { if (last) ondone(); else step++; }
-  function back() { if (step > 0) step--; }
+  // On step 1 Back turns itself off: hand its focus to Next rather than drop it on the page.
+  async function back() {
+    if (step === 0) return;
+    const hadFocus = document.activeElement === backButton;
+    step--;
+    if (step === 0 && hadFocus) { await tick(); nextButton?.focus(); }
+  }
 
   // Swipe: a mostly horizontal drag over 40px. It never wraps and never closes the section.
   let start: { x: number; y: number } | null = null;
@@ -69,7 +92,7 @@
   }
   function onkeydown(e: KeyboardEvent) {
     if (e.key === 'ArrowRight' && !last) { step++; e.preventDefault(); }
-    else if (e.key === 'ArrowLeft' && step > 0) { step--; e.preventDefault(); }
+    else if (e.key === 'ArrowLeft' && step > 0) { back(); e.preventDefault(); }
   }
 
   onMount(() => {
@@ -91,14 +114,14 @@
     <p class="sr" aria-live="polite">{guideUi.stepOf(step + 1, steps.length)}: {plain(current.text)}</p>
     <!-- Swiping is a touch shortcut; Back and Next are the accessible controls. -->
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="stage" {onpointerdown} {onpointerup} onpointercancel={() => (start = null)}>
+    <div class="stage" bind:clientWidth={stageWidth} style:min-height={stageHeight ? `${stageHeight}px` : null} {onpointerdown} {onpointerup} onpointercancel={() => (start = null)}>
       {#if shot && current.shot}
-        <div class="frame" data-testid="walk-frame" bind:clientWidth={frameWidth} style:height="{layout.frameHeight}px">
+        <div class="frame" data-testid="walk-frame" style:height="{layout.frameHeight + 2}px">
           <div class="shot" style:aspect-ratio="{shot.width} / {shot.height}" style:transform="translateY({-layout.pan}px)">
             <img data-testid="walk-image" src="/docs/{current.shot}.webp" alt={guideUi.shotAlt[current.shot] ?? ''} draggable="false" loading="lazy" />
-            {#if target && scale}
-              <div class="ring" data-testid="walk-ring" style:left="{target.x - 4}px" style:top="{target.y - 4}px"
-                style:width="{target.width + 8}px" style:height="{target.height + 8}px"></div>
+            {#if ring && scale}
+              <div class="ring" data-testid="walk-ring" style:left="{ring.left}px" style:top="{ring.top}px"
+                style:width="{ring.width}px" style:height="{ring.height}px"></div>
             {/if}
           </div>
         </div>
@@ -117,9 +140,9 @@
       {/if}
     </div>
     <div class="controls">
-      <button type="button" data-testid="walk-back" onclick={back} disabled={step === 0}>{guideUi.back}</button>
+      <button type="button" data-testid="walk-back" bind:this={backButton} onclick={back} disabled={step === 0}>{guideUi.back}</button>
       <span class="count" data-testid="walk-count">{guideUi.stepOf(step + 1, steps.length)}</span>
-      <button type="button" class="primary" data-testid="walk-next" onclick={next}>{last ? guideUi.done : guideUi.next}</button>
+      <button type="button" class="primary" data-testid="walk-next" bind:this={nextButton} onclick={next}>{last ? guideUi.done : guideUi.next}</button>
     </div>
   </div>
 {/if}
@@ -128,7 +151,7 @@
 <style>
   .walk { margin: 0 0 8px; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .stage { position: relative; max-width: 360px; margin: 0 auto; touch-action: pan-y; user-select: none; }
+  .stage { position: relative; display: flex; flex-direction: column; max-width: 360px; margin: 0 auto; touch-action: pan-y; user-select: none; }
   .frame { position: relative; overflow: hidden; border-radius: 12px; border: 1px solid #333; background: #111; }
   .shot { position: relative; width: 100%; transition: transform 0.2s ease; }
   .shot img { display: block; width: 100%; height: 100%; }
@@ -146,7 +169,7 @@
   .n { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px;
     border-radius: 50%; background: var(--gold); color: #111; font-weight: 800; font-size: 16px; }
   .text { padding-top: 1px; }
-  .card { min-height: 200px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+  .card { flex: 1; min-height: 200px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
     padding: 20px; border-radius: 12px; border: 1px solid #333; background: #141414; text-align: center; }
   .card .icon { font-size: 56px; line-height: 1; }
   .card p { margin: 0; color: #fff !important; font-size: 18px; }

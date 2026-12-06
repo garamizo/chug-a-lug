@@ -232,6 +232,44 @@ test('turning the phone keeps the balloon on the picture or right under it', asy
   }
 });
 
+for (const size of [{ width: 375, height: 548 }, { width: 390, height: 844 }]) {
+  test(`Next stays in one place through every step at ${size.width}×${size.height}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    for (const id of ['join', 'tab', 'plan', 'password']) {
+      await page.goto('/docs');
+      const sec = await openSection(page, id);
+      const ys: number[] = [];
+      for (let i = 0; i < stepsOf(id).length; i++) {
+        await settle(page);
+        ys.push(Math.round((await sec.getByTestId('walk-next').boundingBox())!.y + await page.evaluate(() => scrollY)));
+        if (i < stepsOf(id).length - 1) await sec.getByTestId('walk-next').click();
+      }
+      expect(Math.max(...ys) - Math.min(...ys), `${id}: ${ys.join(' ')}`).toBeLessThanOrEqual(2);
+    }
+  });
+}
+test('Back on step 2 hands focus to Next when it turns itself off', async ({ page }) => {
+  await page.goto('/docs');
+  const join = await openSection(page, 'join');
+  await join.getByTestId('walk-next').click();
+  await join.getByTestId('walk-back').focus();
+  await page.keyboard.press('Enter');
+  await expect(join.getByTestId('walk-count')).toHaveText(guideUi.stepOf(1, 7));
+  await expect(join.getByTestId('walk-next')).toBeFocused();
+});
+test('the ring stays whole on a target at the picture edge', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' }); // no slide: measure where the ring ends up
+  await page.goto('/docs');
+  const live = await openSection(page, 'live');
+  await goToStep(live, 5); // the bottom bar: full width, bottom edge
+  await settle(page);
+  const f = (await live.getByTestId('walk-frame').boundingBox())!;
+  const r = (await live.getByTestId('walk-ring').boundingBox())!;
+  expect(r.x).toBeGreaterThanOrEqual(f.x - 0.5);
+  expect(r.x + r.width).toBeLessThanOrEqual(f.x + f.width + 0.5);
+  expect(r.y + r.height).toBeLessThanOrEqual(f.y + f.height + 0.5);
+});
+
 test('the guide served before any script says noindex', async ({ request }) => {
   expect(await (await request.get('/docs')).text()).toContain('<meta name="robots" content="noindex, nofollow"');
 });
