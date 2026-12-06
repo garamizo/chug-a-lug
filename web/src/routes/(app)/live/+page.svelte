@@ -13,7 +13,7 @@
   import { compressForUpload, uploadBatch } from '$lib/live/upload';
   import { openStop, sheetStopId } from '$lib/nav';
   import { closingKey, closingSession, closingStore, eventfulReel, leftThisSession, shouldAutoOpen } from '$lib/live/closing';
-  import { stripStops } from '$lib/live/strip';
+  import { stripStations } from '$lib/live/strip';
   import CrewChat from '$lib/components/CrewChat.svelte';
   import StopSheet from '$lib/components/StopSheet.svelte';
   import RouteStrip from '$lib/components/RouteStrip.svelte';
@@ -29,7 +29,7 @@
   const here = $derived(liveDay.here);
   // The board retains a stop before and after the crawl, when the Tab and Freight must stay closed.
   const tabStop = $derived(liveDay.tabStop);
-  const strip = $derived(stripStops(liveDay.stops, liveDay.legs, here, liveDay.startAt));
+  const strip = $derived(stripStations(liveDay.stops, liveDay.legs, here, liveDay.startAt));
   // Off the event day: days to the route's date on the same clock `isEventDay` reads, so never 0 here.
   const daysLeft = $derived(liveDay.itinerary ? daysUntil(liveDay.itinerary.event_date, todayInTz(liveDay.realNow)) : 0);
 

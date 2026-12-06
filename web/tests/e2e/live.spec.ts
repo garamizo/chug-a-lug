@@ -207,3 +207,15 @@ test('off the event day Live says see you, and no screen shows a board or asks f
   await expect(page.getByTestId('banner')).toHaveCount(0);
   expect(next).toEqual([]);
 });
+
+test('the strip shows one slot with stacked names for a two-place station', async ({ page }) => {
+  await arrive(page, 'E2E Strip Station', ADMIN, '2026-12-26T19:00:00.000Z', [], { extraVenueAtFirstStation: true });
+  const slot = page.getByTestId('strip-station-0');
+  await expect(page.locator('[data-testid^="strip-station-"]')).toHaveCount(2);
+  await expect(slot.locator('[data-testid^="strip-stop-"]')).toHaveCount(2);
+  await expect(slot.locator('.dot')).toHaveCount(2);
+  await expect(page.getByTestId('strip-stop-0')).toHaveAttribute('aria-current', 'step');
+  await expect(page.getByTestId('strip-stop-1')).toHaveText('The Second Round');
+  await page.getByTestId('strip-stop-1').click();
+  await expect(page.getByTestId('sheet-name')).toHaveText('The Second Round');
+});

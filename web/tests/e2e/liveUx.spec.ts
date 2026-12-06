@@ -32,9 +32,9 @@ test('the route strip shows where the crew is; a stop, tapped or shared, opens i
   // not a walking line, and a beer for a bar.
   await expect(page.getByTestId('strip-stop-0')).toHaveAttribute('aria-current', 'step');
   await expect(page.getByTestId('strip-stop-1')).not.toHaveAttribute('aria-current', 'step');
-  await expect(page.getByTestId('strip-stop-1')).toHaveAttribute('data-arrive', 'train');
-  await expect(page.getByTestId('strip-stop-0')).toHaveAttribute('data-leave', 'train');
-  await expect(page.getByTestId('strip-stop-1').locator('.dot')).toHaveText('🍺');
+  await expect(page.getByTestId('strip-station-1')).toHaveAttribute('data-arrive', 'train');
+  await expect(page.getByTestId('strip-station-0')).toHaveAttribute('data-leave', 'train');
+  await expect(page.getByTestId('strip-station-1').locator('.dot')).toHaveText('🍺');
   await page.getByTestId('route-strip').locator('[aria-current="step"]').click();
   await expect(page).toHaveURL(new RegExp(`/live\\?stop=${ids.firstStopId}$`));
   await expect(page.getByTestId('sheet-name')).toHaveText('The Whistle Stop');
