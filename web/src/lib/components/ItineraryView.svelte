@@ -7,7 +7,7 @@
   import { routeFinish } from '$lib/routeStats';
   import type { DwellChoice, Itinerary, Leg, Line, Station, Stop, StopLike } from '$lib/types';
   import { editStation, stationGroups } from '$lib/dwell';
-  import { movedDeparture, visitDepartures, type Visit } from '$lib/departures';
+  import { departsKey, movedDeparture, visitDepartures, zeroedKey, type Visit } from '$lib/departures';
   import { stopPhoto } from '$lib/photo';
   import type { PlanActions, StationIntent, StationResult } from '$lib/planActions';
   import Flash from './Flash.svelte';
@@ -86,41 +86,61 @@
 
   // What a station edit did on its own, in a flash over the stops: places left with no time, an
   // edit refused, or a train the edit had to give up. Keyed, so the same words again start over.
-  let flash = $state<{ text: string; n: number } | null>(null);
+  // Each edit gets a number: a later word about the same edit joins its flash, any other replaces it.
+  let flash = $state<{ text: string; n: number; edit: number } | null>(null);
   let flashes = 0;
-  const say = (text: string, add = false) => { flash = { text: add && flash ? `${flash.text} ${text}` : text, n: ++flashes }; };
+  let edits = 0;
+  const say = (text: string, edit: number) => {
+    flash = { text: flash?.edit === edit ? `${flash.text} ${text}` : text, n: ++flashes, edit };
+  };
   const listNames = (list: string[]) => new Intl.ListFormat('en', { type: 'conjunction' }).format(list);
-  function report(result: StationResult) {
-    if (!result.ok) say(result.message);
-    else if (result.zeroed.length) say(result.zeroed.length === 1 ? zeroedOne(result.zeroed[0]) : zeroedMany(listNames(result.zeroed)));
+  function report(result: StationResult, edit: number) {
+    if (!result.ok) {
+      say(result.message, edit);
+      // A refusal wrote nothing and the flash says why; a write that failed is the page's error too.
+      if (!result.refused) onerror?.(result.message);
+    } else if (result.zeroed.length) say(result.zeroed.length === 1 ? zeroedOne(result.zeroed[0]) : zeroedMany(listNames(result.zeroed)), edit);
   }
 
   // Every station edit but a pick keeps the station's train. When the walks no longer fit before it
   // the planner takes the next one: the departures before the edit are kept, and once the legs
   // reload (the draft's recompute, the editor's preview), a visit that left on another train without
   // being picked is named. `ok` from an action does not mean the edit happened; only the legs tell.
-  const WATCH_MS = 15_000;
-  let watch: { before: Visit[]; picked: Set<string>; until: number } | null = null;
-  function watchDepartures(picked?: string) {
+  // The watch lasts a minute after the last edit. Within it, a train moved by someone else's change
+  // (another session's edit to this route) would be named as this edit's doing: an accepted cost,
+  // since `movedDeparture` only compares visits that still line up and legs out that still match.
+  const WATCH_MS = 60_000;
+  let watch: { before: Visit[]; picked: Set<string>; until: number; edit: number } | null = null;
+  function watchDepartures(edit: number, picked?: string) {
     const now = Date.now();
-    if (!watch || now > watch.until) watch = { before: visitDepartures(sorted, legs), picked: new Set(), until: 0 };
+    if (!watch || now > watch.until) watch = { before: visitDepartures(sorted, legs), picked: new Set(), until: 0, edit };
     if (picked) watch.picked.add(picked);
     watch.until = now + WATCH_MS;
+    watch.edit = edit;
   }
-  // An add leaves for the venue picker and comes back to a new screen: the departures go with it.
-  const departsKey = $derived(`departs:/plan/${itinerary.id}`);
+  // An add leaves for the venue picker and comes back to a new screen: the departures go with it,
+  // and the add page leaves the places it zeroed beside them. The add page drops the departures if
+  // it is left without adding.
   const DEPARTS_MAX_AGE_MS = 10 * 60_000;
   function rememberDepartures() {
-    watchDepartures();
-    try { sessionStorage.setItem(departsKey, JSON.stringify({ before: watch!.before, picked: [...watch!.picked], at: Date.now() })); } catch { /* private mode */ }
+    watchDepartures(++edits);
+    try { sessionStorage.setItem(departsKey(itinerary.id), JSON.stringify({ before: watch!.before, picked: [...watch!.picked], at: Date.now() })); } catch { /* private mode */ }
   }
   function recallDepartures() {
+    const edit = ++edits;
     try {
-      const raw = sessionStorage.getItem(departsKey);
-      if (!raw) return;
-      sessionStorage.removeItem(departsKey);
-      const kept = JSON.parse(raw) as { before: Visit[]; picked: string[]; at: number };
-      if (Array.isArray(kept.before) && Date.now() - kept.at < DEPARTS_MAX_AGE_MS) watch = { before: kept.before, picked: new Set(kept.picked), until: Date.now() + WATCH_MS };
+      const raw = sessionStorage.getItem(departsKey(itinerary.id));
+      if (raw) {
+        sessionStorage.removeItem(departsKey(itinerary.id));
+        const kept = JSON.parse(raw) as { before: Visit[]; picked: string[]; at: number };
+        if (Array.isArray(kept.before) && Date.now() - kept.at < DEPARTS_MAX_AGE_MS) watch = { before: kept.before, picked: new Set(kept.picked), until: Date.now() + WATCH_MS, edit };
+      }
+      const zeroed = sessionStorage.getItem(zeroedKey(itinerary.id));
+      if (zeroed) {
+        sessionStorage.removeItem(zeroedKey(itinerary.id));
+        const names = JSON.parse(zeroed) as string[];
+        if (Array.isArray(names) && names.length) report({ ok: true, zeroed: names }, edit);
+      }
     } catch { /* private mode, or not ours */ }
   }
   let recalled = false;
@@ -131,24 +151,41 @@
       if (!watch) return;
       if (Date.now() > watch.until) { watch = null; return; }
       const moved = movedDeparture(watch.before, after, watch.picked);
-      if (moved) { watch = null; say(departureMoved(moved.name, fmtTime(moved.departAt)), true); }
+      if (moved) { const edit = watch.edit; watch = null; say(departureMoved(moved.name, fmtTime(moved.departAt)), edit); }
     });
   });
 
+  /** What an edit made outside this view did (the event-day editor's staged add): flashed like the rest. */
+  export function announce(result: StationResult) {
+    report(result, watch?.edit ?? ++edits);
+  }
+
   async function station(intent: StationIntent): Promise<StationResult> {
-    watchDepartures(intent.kind === 'pick' ? intent.lastStopId : undefined);
+    const edit = ++edits;
+    watchDepartures(edit, intent.kind === 'pick' ? intent.lastStopId : undefined);
     const result = await actions.applyStation(intent);
-    report(result);
+    report(result, edit);
     return result;
   }
-  /** A typed time: what the box shows next is the fitted minutes, worked out as the action will. */
+  /** The rows an intent would leave, fitted as the action will: null when it would do nothing. */
+  const fitted = (intent: StationIntent) => {
+    const fit = editStation(sorted, intent, { startStation: !!itinerary.start_station });
+    return fit?.ok ? fit : null;
+  };
+  /** A typed time: what the box shows next is the fitted minutes. */
   async function typeMinutes(stop: StopLike, m: number): Promise<number> {
     const intent: StationIntent = { kind: 'minutes', stopId: stop.id, minutes: m };
     const was = stop.dwell_min;
-    const fit = editStation(sorted, intent, { startStation: !!itinerary.start_station });
+    const fit = fitted(intent);
     const result = await station(intent);
-    if (!result.ok || !fit?.ok) return was;
+    if (!result.ok || !fit) return was;
     return fit.rows.find((r) => r.id === stop.id)?.dwell_min ?? was;
+  }
+  /** A departure pick; false when it was refused or would change nothing, so the select goes back. */
+  async function pickTotal(stop: StopLike, total: number): Promise<boolean> {
+    const intent: StationIntent = { kind: 'pick', lastStopId: stop.id, total };
+    const fit = fitted(intent);
+    return (await station(intent)).ok && !!fit;
   }
 
   // The planner line, top to bottom. null while loading; [] when the schedule could not be
@@ -258,8 +295,8 @@
     {position} minutes={stop.dwell_min} onminutes={(m) => typeMinutes(stop, m)}
     choices={inner ? [] : choices[stop.id] ?? []} innerMinutes={innerMinutes(group)}
     selected={inner ? 0 : selectedTotal(i, group)} layover={inner ? null : layover(i, group)}
-    ongroup={async (total) => (await station({ kind: 'pick', lastStopId: stop.id, total })).ok}
-    onmove={(dir) => { watchDepartures(); void actions.move(stop.id, dir); }} onremove={() => { watchDepartures(); void actions.remove(stop.id); }} />
+    ongroup={(total) => pickTotal(stop, total)}
+    onmove={(dir) => void station({ kind: 'move', stopId: stop.id, dir })} onremove={() => void station({ kind: 'remove', stopId: stop.id })} />
   {#if i === sorted.length - 1 && closing}
     <div class="closing" data-testid="closing-leg">
       <p class="meta">{copy.runHome} {homeName}</p>

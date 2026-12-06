@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { PB, clearRoutes, expectRaisedClose, login, openSheetFromScrolledPage, seedDraftRoute, seedLockedCrawl, openHome, superuserToken } from './helpers';
-import { copy, departureMoved, labels, zeroedOne } from '../../src/lib/labels';
+import { copy, departureMoved, labels, overCap, zeroedOne } from '../../src/lib/labels';
 import { todayInTz } from '../../src/lib/time';
 
 // Titles are unique: a Playwright retry must not collide with its own first attempt's draft.
@@ -290,6 +290,62 @@ test('an add that makes the kept train unreachable flashes the new departure', a
   await expect(page.getByTestId('stop-row-1')).toContainText('Far Tavern');
   await expect(page.getByTestId('flash')).toContainText(departureMoved('Far Tavern', '1:55 PM'));
   await expect(page.getByTestId('dwell-1').locator('option:checked')).toContainText('1:55 PM');
+});
+
+test('an add that leaves a place with no time names it', async ({ page }) => {
+  // Far Tavern is a 7-minute walk from La Grange: 10 minutes at Grange Tap cannot pay for walking
+  // there and back, so the station's stay is 0 and Grange Tap is cut to nothing.
+  await page.route('**/api/places/nearby**', (route) => route.fulfill({ json: {
+    station: { id: 'LAGRANGE', name: 'LAGRANGE', lat: 0, lon: 0 }, fetchedAt: '2026-09-19T00:00:00.000Z',
+    venues: [{ source: 'google', id: 'far1', name: 'Far Tavern', kind: 'bar', lat: 41.8189444, lon: -87.8694444, distanceM: 500 }]
+  } }));
+  await login(page, 'E2E Skipper', ADMIN);
+  const { itineraryId } = await seedDraftRoute({ ownerName: 'E2E Skipper', eventDate: '2026-12-26', startTime: '12:00', stops: [
+    { name: 'Grange Tap', station_id: 'LAGRANGE', station_name: 'La Grange Road', direction: 'out', dwell_min: 10 },
+    { name: 'Naperville Wine Bar', station_id: 'NAPERVILLE', station_name: 'Naperville', direction: 'back' }
+  ] });
+  await page.goto(`/plan/${itineraryId}/edit`);
+  await expect(page.getByTestId('dwell-0').locator('option:checked')).toContainText('12:55 PM');
+  await page.getByTestId('station-dot-LAGRANGE').click();
+  await page.getByTestId('venue-far1').click();
+  await page.getByTestId('sheet-add').click();
+  await expect(page).toHaveURL(/\/edit$/);
+  await expect(page.getByTestId('flash')).toContainText(zeroedOne('Grange Tap'));
+  // The train is still within reach (earliest 12:19), so it stays.
+  await expect(page.getByTestId('dwell-1').locator('option:checked')).toContainText('12:55 PM');
+  await expect(page.getByTestId('flash')).not.toContainText('Not enough time');
+  expect(await storedMinutes(itineraryId)).toEqual([0, 0, 30]);
+});
+
+test('a remove the last place cannot hold flashes the refusal and writes nothing', async ({ page }) => {
+  const { itineraryId } = await twoAtLaGrange(page, 400, 400);
+  await page.goto(`/plan/${itineraryId}/edit`);
+  await expect(page.getByTestId('minutes-0')).toHaveValue('400');
+  page.once('dialog', (d) => d.accept());
+  await page.getByTestId('remove-0').click();
+  await expect(page.getByTestId('flash')).toContainText(overCap('Grange Cellar'));
+  // A refusal is the flash's to say, not the page's error.
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(page.getByTestId('stop-row-2')).toBeVisible();
+  expect(await storedMinutes(itineraryId)).toEqual([400, 400, 30]);
+});
+
+test('a reload while typing does not overwrite the box', async ({ page }) => {
+  const { itineraryId, stopIds } = await twoAtLaGrange(page, 50, 50);
+  await page.goto(`/plan/${itineraryId}/edit`);
+  const box = page.getByTestId('minutes-0');
+  await expect(box).toHaveValue('50');
+  await box.fill('77');
+  // Someone else's edit to the same place lands while the box still has focus.
+  const reloaded = page.waitForResponse((r) => r.url().includes('/api/collections/stops/records') && r.request().method() === 'GET');
+  const token = await superuserToken();
+  await fetch(`${PB}/api/collections/stops/records/${stopIds[0]}`, { method: 'PATCH', headers: { 'content-type': 'application/json', Authorization: token }, body: JSON.stringify({ dwell_min: 55 }) });
+  await reloaded;
+  await page.waitForTimeout(200);
+  await expect(box).toHaveValue('77');
+  await expect(box).toBeFocused();
+  await box.press('Enter');
+  await expect.poll(() => storedMinutes(itineraryId)).toEqual([77, 28, 30]);
 });
 
 test('bad input puts the stored value back', async ({ page }) => {

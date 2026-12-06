@@ -6,6 +6,10 @@ import { stationGroups } from './dwell';
 type StopRef = { id: string; order: number; station_id: string; name: string };
 type LegRef = { from_stop: string; to_stop: string; depart_at: string };
 
+/** Where the planner screen leaves its departures (and an add its zeroed places) for the screen after the venue picker. */
+export const departsKey = (itineraryId: string) => `departs:/plan/${itineraryId}`;
+export const zeroedKey = (itineraryId: string) => `zeroed:/plan/${itineraryId}`;
+
 /** One station visit: its places, its last place, and when its leg out departs (null: no leg yet). */
 export type Visit = { ids: string[]; last: { id: string; name: string }; departAt: string | null };
 

@@ -52,15 +52,32 @@
     if (!(await ongroup(v))) el.value = String(selected);
   }
 
+  // The box follows the stored minutes only while nobody is typing in it (and no typed time is on
+  // its way): a reload landing mid-typing must not overwrite what is being typed.
+  let box = $state<HTMLInputElement>();
+  let committing = false;
+  const typing = () => !!box && document.activeElement === box;
+  $effect(() => {
+    const m = String(minutes);
+    if (box && !typing() && !committing) box.value = m;
+  });
+
   // Only a whole number of minutes in 0 … 600 is a time; anything else puts the stored one back.
-  async function commitMinutes(event: Event) {
-    const el = event.currentTarget as HTMLInputElement;
+  async function commitMinutes() {
+    const el = box!;
     const raw = el.value.trim();
     const m = /^\d+$/.test(raw) ? Number(raw) : NaN;
     if (!(m <= MAX_DWELL) || m === minutes) { el.value = String(minutes); return; }
-    const shown = await onminutes(m);
-    // Typing again meanwhile wins over the answer to the earlier value.
-    if (document.activeElement !== el) el.value = String(shown);
+    committing = true;
+    try {
+      const shown = await onminutes(m);
+      // Typing again meanwhile wins over the answer to the earlier value.
+      if (!typing()) el.value = String(shown);
+    } finally { committing = false; }
+  }
+  // Leaving the box without a change catches up with a reload that landed while it had focus.
+  function leftBox() {
+    if (box && !committing) box.value = String(minutes);
   }
 </script>
 
@@ -81,7 +98,7 @@
   {#if inner && editable}
     <label class="inline">{copy.timeHere}
       <span class="box">
-        <input type="number" inputmode="numeric" min="0" max={MAX_DWELL} step="1" value={String(minutes)} onchange={commitMinutes}
+        <input bind:this={box} type="number" inputmode="numeric" min="0" max={MAX_DWELL} step="1" onchange={commitMinutes} onblur={leftBox}
           onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }} data-testid="minutes-{index}" />
         <span>{copy.minutes}</span>
       </span>

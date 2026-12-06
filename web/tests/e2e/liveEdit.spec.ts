@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { clearRoutes, deleteStopDirect, latestAnchor, login, seedLockedCrawl } from './helpers';
-import { copy } from '../../src/lib/labels';
+import { copy, zeroedOne } from '../../src/lib/labels';
 
 const ADMIN = process.env.ADMIN_PASSWORD ?? 'admin-test-password';
 const CREW = process.env.CREW_PASSWORD ?? 'crew-test-password';
@@ -120,6 +120,23 @@ test('a failed preview warns but Save stays possible; a transport failure says N
   await page.getByTestId('save-plan').click();
   await page.getByTestId('bulletin-skip').click();
   await expect(page).toHaveURL(new RegExp(`/plan/${seeded.itineraryId}$`));
+});
+
+test('a staged add that leaves a place with no time names it', async ({ page }) => {
+  // Union Loop Tap is 2.5 km out (a 32-minute walk): Union Station's hour at Berwyn Beer Hall cannot
+  // pay for walking there and back, so Berwyn Beer Hall is cut to nothing.
+  await page.route('**/api/places/nearby**', (route) => route.fulfill({ json: {
+    station: { id: 'CUS', name: 'CUS', lat: 0, lon: 0 }, fetchedAt: '2026-09-19T00:00:00.000Z',
+    venues: [{ source: 'google', id: 'loop1', name: 'Union Loop Tap', kind: 'bar', lat: 41.9013889, lon: -87.6388889, distanceM: 2500 }]
+  } }));
+  const seeded = await openEditor(page, 'E2E Staged Zero Conductor', ADMIN);
+  await page.getByTestId('station-dot-CUS').click();
+  await expect(page).toHaveURL(new RegExp(`/plan/${seeded.itineraryId}/add\\?station=CUS&side=left&staged=1$`));
+  await page.getByTestId('venue-loop1').click();
+  await page.getByTestId('sheet-add').click();
+  await expect(page).toHaveURL(new RegExp(`/plan/${seeded.itineraryId}/edit$`));
+  await expect(page.getByText('Union Loop Tap')).toBeVisible();
+  await expect(page.getByTestId('flash')).toContainText(zeroedOne('Berwyn Beer Hall'));
 });
 
 test('edits made before adding a stop survive the trip to the venue picker', async ({ page }) => {

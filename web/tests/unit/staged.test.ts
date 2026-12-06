@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as staged from '../../src/lib/live/staged';
-import { addStop, applyStationIntent, commitPayload, moveStop, newRecordId, removeStop, setTitle, stagePlan } from '../../src/lib/live/staged';
+import { addStop, addStopIntent, applyStationIntent, commitPayload, moveStop, newRecordId, removeStop, setTitle, stagePlan } from '../../src/lib/live/staged';
 import { overCap } from '../../src/lib/labels';
 import type { Stop } from '../../src/lib/types';
 
@@ -153,8 +153,18 @@ describe('station edits keep the departure', () => {
     const plan = stagePlan([at('a', 1, 400, 0), at('b', 2, 400, 0)]);
     const { plan: after, result } = applyStationIntent(plan, { kind: 'remove', stopId: 'a' }, boarding);
     expect(after).toBe(plan);
-    expect(result).toEqual({ ok: false, message: overCap('B') });
+    expect(result).toEqual({ ok: false, message: overCap('B'), refused: true });
     expect(removeStop(plan, 'a', boarding)).toBe(plan);
+  });
+
+  it('addStopIntent names the places an add leaves with no time', () => {
+    // No Board at: La Grange opens the route. A 10-minute stay and a newcomer 6 minutes away:
+    // 10 + (2·5 − 5) − (2·11 − 5) < 0, so the stay is 0 and A, which had 10, is named.
+    const plan = stagePlan([at('a', 1, 10, 5), at('z', 2, 60, 5, 'CUS')]);
+    const { plan: after, result } = addStopIntent(plan, { ...venue, station_id: 'LAGRANGE', station_name: 'La Grange Road', walk_min: 6 }, 1);
+    expect(after.stops.map((s) => [s.name, s.dwell_min])).toEqual([['A', 0], ['Prairie Path Tap', 0], ['Z', 60]]);
+    expect(result).toEqual({ ok: true, zeroed: ['A'] });
+    expect(addStop(plan, { ...venue, station_id: 'LAGRANGE', station_name: 'La Grange Road', walk_min: 6 }, 1).stops.map((s) => s.dwell_min)).toEqual([0, 0, 60]);
   });
 
   it('moveStop keeps every dwell_min', () => {

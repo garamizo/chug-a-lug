@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { pb, auth } from '$lib/pb';
@@ -9,6 +9,7 @@
   import { addToStation } from '$lib/dwell';
   import { newRecordId } from '$lib/live/staged';
   import { enqueueStation } from '$lib/planActions';
+  import { departsKey, zeroedKey } from '$lib/departures';
   import { isMuted } from '$lib/roles';
   import { liveDay } from '$lib/live/day.svelte';
   import { canEditStops } from '$lib/permissions';
@@ -41,6 +42,10 @@
   // The id of the stop being added, minted once per venue: tapping Add again after a failure whose
   // outcome is unknown reuses it, so a first attempt that did land is found instead of added twice.
   let adding: { key: string; id: string } | null = null;
+  // The planner left its departures here for the screen after this one; leaving without adding
+  // anything, they are stale.
+  let added = false;
+  onDestroy(() => { if (!added) try { sessionStorage.removeItem(departsKey(itineraryId)); } catch { /* private mode */ } });
 
   onMount(async () => {
     try {
@@ -90,6 +95,7 @@
           lat: venue.lat, lon: venue.lon, phone: venue.phone ?? '', website: venue.website ?? ''
         };
         try { sessionStorage.setItem(`chugalug.stagedAdd:${itineraryId}`, JSON.stringify(payload)); } catch { /* private mode */ }
+        added = true;
         await goto(`/plan/${itineraryId}/edit`, { replaceState: true });
         return;
       }
@@ -99,7 +105,7 @@
       const stops = () => pb.collection('stops').getFullList<Stop>({ filter: pb.filter('itinerary = {:id}', { id: itineraryId }), sort: 'order,created' });
       const st = station, it = itinerary;
       // Read, fit and send in the route's station queue, behind any remove or move still landing.
-      const refused = await enqueueStation(itineraryId, async (): Promise<string | null> => {
+      const outcome = await enqueueStation(itineraryId, async (): Promise<{ refused: string } | { zeroed: string[] }> => {
         const current = await stops();
         if (!current.some((s) => s.id === id)) {
           // Slot the stop into the crawl: going stops top to bottom, then return stops bottom to top.
@@ -114,7 +120,7 @@
             walk_min: walkMinutes(haversineM(st.lat, st.lon, venue.lat, venue.lon)), dwell_min: 0
           };
           const edit = addToStation(shifted, newcomer as Stop, at, { startStation: !!it.start_station });
-          if (!edit.ok) return overCap(edit.name);
+          if (!edit.ok) return { refused: overCap(edit.name) };
           const was = new Map(current.map((s) => [s.id, s]));
           const batch = pb.createBatch();
           for (const row of edit.rows) {
@@ -132,11 +138,15 @@
             // way, a stop with this id in the route means the add is done.
             if (!(await stops().catch(() => [] as Stop[])).some((s) => s.id === id)) throw err;
           }
+          return { zeroed: edit.zeroed };
         }
-        return null;
+        return { zeroed: [] };
       });
-      if (refused) { error = refused; busy = ''; return; }
+      if ('refused' in outcome) { error = outcome.refused; busy = ''; return; }
       adding = null;
+      added = true;
+      // The planner names the places this add left with no time once it is back on screen.
+      if (outcome.zeroed.length) try { sessionStorage.setItem(zeroedKey(itineraryId), JSON.stringify(outcome.zeroed)); } catch { /* private mode */ }
       void api('/api/places/attach', { method: 'POST', json: { stopId: id } }).catch(() => undefined);
       // Replace the open sheet's entry: Back from the editor must not reopen it and invite a second add.
       await goto(`/plan/${itineraryId}/edit`, { replaceState: true });

@@ -63,7 +63,7 @@ export function recordActions(itineraryId: string, onerror: (message: string) =>
       ]);
       const edit = editStation(stops, intent, { startStation: !!itinerary.start_station });
       if (!edit) return { ok: true, zeroed: [] };
-      if (!edit.ok) return { ok: false, message: overCap(edit.name) };
+      if (!edit.ok) return { ok: false, message: overCap(edit.name), refused: true };
       const was = new Map(stops.map((s) => [s.id, s]));
       const batch = pb.createBatch();
       let writes = 0;

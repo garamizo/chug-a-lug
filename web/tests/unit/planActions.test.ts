@@ -203,6 +203,15 @@ describe('applyStation', () => {
     expect(seen).toEqual([overCap('B')]);
   });
 
+  it('an over-cap refusal says so; a failed write does not', async () => {
+    db.rows = [row('a', 1, 400, 0), row('b', 2, 400, 0)];
+    expect(await recordActions('itinerary000001', () => {}).applyStation({ kind: 'remove', stopId: 'a' }))
+      .toEqual({ ok: false, message: overCap('B'), refused: true });
+    db.failBatches = 1;
+    expect(await recordActions('itinerary000001', () => {}).applyStation({ kind: 'minutes', stopId: 'a', minutes: 300 }))
+      .toEqual({ ok: false, message: 'Batch refused.' });
+  });
+
   it('a job queued with enqueueStation waits for the station edits before it', async () => {
     // The add page reads, fits and sends its batch in this queue: it must see the remove's rows.
     let answer!: () => void;

@@ -60,7 +60,7 @@ export function stagePlan(stops: Stop[]): StagedPlan {
 export function applyStationIntent(plan: StagedPlan, intent: StationIntent, opts: StationOpts = {}): { plan: StagedPlan; result: StationResult } {
   const edit = editStation(plan.stops, intent, { startStation: !!opts.startStation });
   if (!edit) return { plan, result: { ok: true, zeroed: [] } };
-  if (!edit.ok) return { plan, result: { ok: false, message: overCap(edit.name) } };
+  if (!edit.ok) return { plan, result: { ok: false, message: overCap(edit.name), refused: true } };
   const picked = plan.picked ?? [];
   return {
     plan: { ...withEdit(plan, edit), picked: intent.kind === 'pick' && !picked.includes(intent.lastStopId) ? [...picked, intent.lastStopId] : picked },
@@ -89,8 +89,14 @@ export function removeStop(plan: StagedPlan, stopId: string, opts: StationOpts =
 
 /** A new stop starts at 0 minutes; joining a station, it keeps that station's departure. */
 export function addStop(plan: StagedPlan, stop: Omit<StagedStop, 'id' | 'order' | 'isNew'>, index: number, opts: StationOpts = {}): StagedPlan {
+  return addStopIntent(plan, stop, index, opts).plan;
+}
+
+/** `addStop`, with what it did: the places it left with no time, or the refusal. */
+export function addStopIntent(plan: StagedPlan, stop: Omit<StagedStop, 'id' | 'order' | 'isNew'>, index: number, opts: StationOpts = {}): { plan: StagedPlan; result: StationResult } {
   const edit = addToStation(sorted(plan.stops), { ...stop, id: newRecordId(), isNew: true, order: 0 }, index, { startStation: !!opts.startStation });
-  return edit.ok ? withEdit(plan, edit) : plan;
+  if (!edit.ok) return { plan, result: { ok: false, message: overCap(edit.name), refused: true } };
+  return { plan: withEdit(plan, edit), result: { ok: true, zeroed: edit.zeroed } };
 }
 
 export function commitPayload(plan: StagedPlan, itineraryId: string) {

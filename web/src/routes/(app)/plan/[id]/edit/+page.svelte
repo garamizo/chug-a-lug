@@ -1,7 +1,7 @@
 <script lang="ts">
   // Editing the stops. A draft is written as it is edited; The Route on the day is staged and saved
   // in one go, so the crew never sees a half-finished change.
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { clientClock } from '$lib/sim/clock.svelte';
   import { goto, replaceState } from '$app/navigation';
   import { page } from '$app/state';
@@ -16,7 +16,7 @@
   import { cloneRoute } from '$lib/cloneRoute';
   import { liveDay } from '$lib/live/day.svelte';
   import { recordActions, type PlanActions, type StationIntent, type StationResult } from '$lib/planActions';
-  import { addStop, applyStationIntent, commitPayload, newRecordId, setTitle, stagePlan, type StagedPlan, type StagedStop } from '$lib/live/staged';
+  import { addStopIntent, applyStationIntent, commitPayload, newRecordId, setTitle, stagePlan, type StagedPlan, type StagedStop } from '$lib/live/staged';
   import { insertionIndex, plannerStations } from '$lib/lineMap';
   import { bulletinKind, bulletinText, planDiff, type BulletinKind, type PlanSnapshot } from '$lib/live/diff';
   import { previewPlan } from '$lib/live/preview';
@@ -34,6 +34,7 @@
   import IconButton from '$lib/components/IconButton.svelte';
 
   let { data } = $props();
+  let view = $state<{ announce: (result: StationResult) => void } | undefined>();
   let draft = $state<Draft | null>(null);
   let error = $state('');
   let saveError = $state('');
@@ -244,7 +245,8 @@
 
   /** A station edit applied to the staged plan at once; a refused one leaves the plan as it was. */
   function stageStation(intent: StationIntent): StationResult {
-    if (!plan || !draft) return { ok: true, zeroed: [] };
+    // Nothing to stage into yet (the editor renders no controls before the plan exists): not done.
+    if (!plan || !draft) return { ok: false, message: copy.genericError };
     const { plan: next, result } = applyStationIntent(plan, intent, { startStation: draft.itinerary.start_station });
     plan = next;
     return result;
@@ -305,9 +307,11 @@
     void api<{ lines: Line[] }>(`/api/metra/stations?date=${encodeURIComponent(draft.itinerary.event_date)}`)
       .then(({ lines }) => {
         const at = insertionIndex(plannerStations(lines), current.stops, stop.station_id, stop.direction === 'back' ? 'back' : 'out');
-        plan = addStop(current, stop, at, opts);
+        return addStopIntent(current, stop, at, opts);
       })
-      .catch(() => { plan = addStop(current, stop, current.stops.length, opts); });
+      .catch(() => addStopIntent(current, stop, current.stops.length, opts))
+      // The view names what the add did: places it left with no time, or a refusal.
+      .then(({ plan: next, result }) => { plan = next; void tick().then(() => view?.announce(result)); });
   });
 
   /** The Save button: drafts the Bulletin from what actually changed and opens the sheet. The
@@ -423,7 +427,7 @@
          `if (plan) ...` guard would silently discard the very first tap. -->
     <p>{copy.working}</p>
   {:else}
-    <ItineraryView
+    <ItineraryView bind:this={view}
       itinerary={live && plan?.title !== undefined ? { ...draft.itinerary, title: plan.title } : draft.itinerary}
       stops={live && plan ? plan.stops : draft.stops}
       photos={live && plan ? stopPhotos(draft.stops) : undefined}

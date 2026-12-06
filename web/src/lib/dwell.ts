@@ -80,7 +80,7 @@ export type StationIntent =
   | { kind: 'move'; stopId: string; dir: -1 | 1 };
 export type StationResult =
   | { ok: true; zeroed: string[] }
-  | { ok: false; message: string };
+  | { ok: false; message: string; refused?: true };   // refused: over the cap, nothing written
 
 export type StationRow = Place & { order: number; station_id: string; direction?: string };
 /** The whole route after a station edit, in crawl order, and the stop it deletes if any. */
