@@ -409,7 +409,8 @@ Rates are 1×, 5×, 10×, 30× and 60×. A paused rate selection changes the res
 Playback clamps at the window end. Restart preserves paused time or includes elapsed wall downtime
 for a running clock. A conflict adopts the current clock and asks for another deliberate action.
 
-Use The Route editor to move the crew, Hold, Annul or add a venue. The same preview/Save/Bulletin
+Use The Route editor to Hold (pick a later departure), Annul or add a venue; the crew's position
+follows the clock, so set the clock to move it. The same preview/Save/Bulletin
 flow is used as on the live day. A clock revision refreshes previews and prevents obsolete saves.
 Tab (photo and drink together), Undo, uploads, acknowledgements and standalone Bulletins resynchronize before writing. Offline
 writes are not queued; a failed Tab send offers Retry only while the page stays open. A previously synchronized browser can display its last running mapping while

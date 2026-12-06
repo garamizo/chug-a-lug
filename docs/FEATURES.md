@@ -23,8 +23,12 @@ Goal: by early December, one locked itinerary that everyone has seen and voted o
   by station rather than at the end. Stations no train stops at on the crawl date (Metra skips Congress
   Park, Highlands, LaVergne, Stone Ave and West Hinsdale on weekends) are greyed out with no circle to
   tap, and a leg that still touches one says which station has no trains that day instead of blaming
-  the layover. The last stop at a station picks its departure from that day's trains toward the next
-  stop; earlier stops at the same station pick a plain layover and can swap places with the small arrows.
+  the layover. A station holds one block of time: the station shows one Arrive and one Leave, the
+  places before the last at a station take typed minutes, and the last place takes the rest and picks
+  the station's departure from that day's trains toward the next stop. Adding, removing or reordering
+  places at a station keeps its train (a place that runs out of time is set to 0 and named); when the
+  walks no longer fit, the planner takes the next train and the screen says so. Places at the same
+  station swap with the small arrows.
   A draft has two screens: the view (`/plan/<id>`) with the read-only route, cheers, comments and the
   Highball, and the edit screen (`/plan/<id>/edit`) with the controls. Tapping a stop opens its details
   in a sheet over the editor; Edit details from there leaves for the full stop page, and both the sheet
@@ -77,21 +81,24 @@ Goal: nobody misses a train, nobody is lost, and the plan can change without cha
   one, falling back to the next train once the planned one has left. Service alerts sit above it as
   bubbles; each one closes with its X, remembered on that phone until Metra issues a new alert.
 - Next-train logic works from the static schedule when the live feed is missing or stale, and says so.
-- **Where the crawl is** comes from the clock over the locked itinerary. The Conductor corrects it in
-  the route editor; the same save adjusts the remaining plan. The anchor is the newest admin
-  `checkins` row, and only steers the planner on the event's own day (Chicago time). Before that, edits
-  plan from the route's start time. No per-person check-in, GPS tracking, positions collection or
-  straggler alert: ten people who can see each other do not need an app to say where they are.
+- **Where the crawl is** comes from the clock over the saved locked itinerary, and nothing else: there
+  are no check-ins. When the crew runs late or early, the Conductor changes the plan (a later
+  departure, an annulled stop) and Live follows the new plan's clock. Every edit plans from the route's
+  start time. No per-person check-in, GPS tracking, positions collection or straggler alert: ten
+  people who can see each other do not need an app to say where they are. The old `checkins`
+  collection keeps its rows, unused.
 - **Plan edits** by the Conductor on The Route are staged until one Save through `POST /api/plan/commit`:
-  move, extend, remove or add stops and set the crawl's position. Preview and save use the same planner;
-  Save requires a position and rideable legs from there onward. Legs behind the crew are history and
-  may look broken. The endpoint checks for changes to the persisted stop set before validating the
+  pick a station's departure, type a place's minutes, move, remove or add stops. Preview and save use
+  the same planner; Save requires rideable legs from the crew's position onward, where the position is
+  the saved plan's clock (never the staged plan's). Legs behind the crew are history and may look
+  broken; while the saved legs are being rewritten, every impossible leg blocks. The endpoint checks for changes to the persisted stop set before validating the
   route and returns 409, "The Route changed", on a conflict. Editor-generated stop and Bulletin ids
   let the same payload be retried after a partial save without duplicating a bar or Bulletin. This is
-  a sequence of writes, not a database transaction; a retry can add another anchor and event-log row.
+  a sequence of writes, not a database transaction; a retry can add another event-log row.
   The staged plan and its original snapshot are parked in sessionStorage only for the venue-picker
   round trip, consumed on return, ignored after an hour and cleared on a successful save.
-- **Bulletins** are drafted from the route diff for the Conductor to send, edit or skip at Save; the
+- **Bulletins** are drafted from the route diff for the Conductor to send, edit or skip at Save (one
+  Hold per station visit whose departure was picked and moved); the
   Conductor can also compose a message. The newest unacknowledged Bulletin is pinned across screens
   until that person taps "Got it". Plan edits and posted Bulletins go into the event log.
 - **Crew Board** is the same for every role (no role, rename or Mute controls; those live in the Manifest's edit window) and shows shot / cocktail / beer / non-alcoholic / food counts and who acknowledged the latest
@@ -149,7 +156,7 @@ Goal: nobody misses a train, nobody is lost, and the plan can change without cha
   drink's photo removes the drink), and it stays up (with a retry
   if the delete fails) until it fades or another tap replaces it — after which "Undo my last one here"
   still undoes your newest entry at the stop. The Tab and Freight are available only while the position
-  source is `clock` or `override`; a stop still appears before and after the crawl, but the Tab
+  source is `clock`; a stop still appears before and after the crawl, but the Tab
   stays closed (buttons disabled, no toast).
 - **Freight** uploads photos and videos from the chat box at any time (a Tab drink's photo is also Freight). Every upload is filed under the
   current route; while a stop is open it is also tagged with the stop the uploader's shared board
@@ -170,7 +177,7 @@ Sim mode has to exist before the live phase is considered done, because the real
 - **Recorded train feed**: a recorder polls Metra's positions, trip updates, and alerts every 30 s into
   timestamped protobuf snapshots. The proxy replays the snapshot nearest the sim clock.
   Record on a **Saturday in December**, since Dec 26 runs the Saturday timetable.
-- **Shared position**: rehearse the same clock-derived stop and Conductor anchor as the live day. No GPS, waypoint player or per-person tracking.
+- **Shared position**: rehearse the same clock-derived stop as the live day; to move the crew, set the clock. No GPS, waypoint player or per-person tracking.
 - **Schedule-only fallback**: use scheduled departures when no recording exists; do not invent vehicle positions.
 - **Isolation**: Live runs only on the event day (see "Off the event day" below); to try it on another
   date, set the staging stack's clock. Only the isolated developer harness (`compose.sim.yml`) has its own database
@@ -201,7 +208,7 @@ and safe diagnostics alongside the existing modes/timestamps. A fresh recording 
 returns 503 and never falls back to the live network. Server preview, commit and recompute use captured Railroad Time. Simulation commits require the
 preview’s `clockRevision`; clock controls return 409 while a commit or recompute publishes changes.
 Bulletins and event logs use event time, while storage metadata keeps wall time. Server-issued action
-orders keep anchors and Tab Undo deterministic while paused. Browsers synchronize every five wall
+orders keep Tab Undo deterministic while paused. Browsers synchronize every five wall
 seconds, use a monotonic clock between samples, and refresh replay departures/alerts every wall
 second. A revision change refreshes the route and editor preview; Save carries that preview’s revision.
 
@@ -249,9 +256,10 @@ Numbered to match the earlier review; each is reversible.
    means 30 detail calls and 150 photo calls, inside the 1,000 free calls a month for each. The key lives
    only on the home box with a monthly cap set in the Google console. Accepted caveat: Google's terms say
    Places photos may not be cached; the realistic downside for a private app is a disabled key.
-4. **The clock and one Conductor anchor locate the crawl.** M3 deliberately cut per-person check-ins,
-   location sharing and straggler alerts. Corrections belong in the staged route editor, where the
-   remaining train legs can be fixed at the same time. The Departure Board is read-only.
+4. **The clock alone locates the crawl.** M3 deliberately cut per-person check-ins, location sharing
+   and straggler alerts; station stay then removed the Conductor's check-in too. Live follows the
+   saved plan's clock, and corrections are plan edits in the staged route editor (a later departure,
+   an annulled stop), which fix the remaining train legs at the same time. The Departure Board is read-only.
 5. **Media is tagged from the shared crawl clock.** The uploader's board supplies the stop; the server
    accepts it only if it belongs to a locked route, otherwise keeps the file untagged. No GPS or EXIF
    location lookup. Admin retagging is permitted by the collection rules; the album UI belongs to M5.

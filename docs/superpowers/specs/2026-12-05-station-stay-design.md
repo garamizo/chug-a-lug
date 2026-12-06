@@ -40,7 +40,8 @@ another departure. That simplifies the orchestration and the Conductor's night.
 
 1. **Keep today's storage (chosen).** Each stop keeps `dwell_min`; the station's total stays the sum
    of its stops' `dwell_min`, which the planner already uses to pick the train. The last place's
-   `dwell_min` is the remainder. No migration.
+   `dwell_min` is the remainder. No data or schema migration (one settings migration turns on
+   PocketBase batch requests; see Data and deploy).
 2. **A separate station-stay field.** Cleaner on paper; needs a migration, and everything that sums
    `dwell_min` per station (Bulletin, route stats, the planner) changes with it.
 3. **Store the chosen train.** Closest to "a pick is a train", but the timetable shifts under a stored
@@ -278,7 +279,12 @@ before/after by their stops' ids.
 
 ## Data and deploy
 
-- No migration. Existing groups were written by the even spread; they read as typed times as-is.
+- No data or schema migration: existing groups were written by the even spread; they read as typed
+  times as-is. One **settings** migration (`pocketbase/pb_migrations/1760000000_batch.js`) enables
+  PocketBase batch requests, which every draft station edit uses (`/api/batch`).
+- Deploy order: restart PocketBase (so the migration applies) **before or together with** the web
+  deploy. A web build running against a PocketBase without the migration fails every draft station
+  edit, because `/api/batch` is refused.
 - After deploy, replan the routes on the stack that holds data (staging: the recompute endpoint on
   port 3100 with staging's `INTERNAL_SECRET`; `just recompute-all` only targets production's 3000).
   The endpoint replans routes dated today or later; past routes keep their legs as they were.

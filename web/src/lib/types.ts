@@ -42,8 +42,9 @@ export type StopLike = Pick<Stop, 'id' | 'order' | 'name' | 'kind' | 'station_id
 export type StopPhoto = RecordModel & { stop: string; file: string; source: 'google' | 'user'; attribution: string };
 
 /**
- * The Conductor's anchor: M3 writes `at_stop` only through the plan commit endpoint.
- * Crew Punch and a check-in roster are outside M3's scope.
+ * A row of the retired `checkins` collection. Nothing reads or writes it any more: Live follows the
+ * clock, and the event-day Save gate takes the crew's position from the saved plan's clock. The
+ * collection and its old rows stay (no destructive migration).
  */
 export type Checkin = RecordModel & {
   action_order?: number;

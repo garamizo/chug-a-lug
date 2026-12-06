@@ -409,7 +409,7 @@ export const copy = {
   checkFailed: 'Could not check the route. You can still try Save.',
   blockNoTrain: 'No train from',
   blockTo: 'to',
-  blockHint: 'Shorten a layover, annul a stop, or move the crew.',
+  blockHint: 'Pick another departure, or annul a stop.',
   theStart: 'the start',
   bulletinHold: 'Holding at',
   bulletinUntil: 'until the',
