@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bulletinKind, bulletinText, planDiff } from '../../src/lib/live/diff';
+import { bulletinKind, bulletinText, planDiff, type Change } from '../../src/lib/live/diff';
 
 const stop = (id: string, order: number, name: string, dwell = 60, station = 'La Grange Road') =>
   ({ id, order, name, dwell_min: dwell, station_name: station });
@@ -14,8 +14,11 @@ describe('planDiff', () => {
   });
 
   it('no position change kind exists', () => {
-    expect(planDiff(before, before).some((c) => (c.kind as string) === 'position')).toBe(false);
-    expect(bulletinText([{ kind: 'position', stopName: 'x' } as never])).not.toContain('still at');
+    // @ts-expect-error 'position' is no longer a Change kind
+    const gone: Change = { kind: 'position', stopName: 'x' };
+    expect(gone.kind).toBe('position');
+    const moved = { ...before, stops: [before.stops[1], before.stops[0], before.stops[2]].map((s, i) => ({ ...s, order: i + 1 })) };
+    expect(planDiff(before, moved).map((c) => c.kind)).toEqual(['reroute']);
   });
 
   it('reports a longer layover, with the train it is waiting for', () => {

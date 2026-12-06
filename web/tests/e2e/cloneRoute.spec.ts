@@ -79,7 +79,7 @@ test('someone else clones a route, names it on arrival, and both chats record it
 test('the Conductor renames The Route through Save', async ({ page }) => {
   await clearRoutes();
   await login(page, 'E2E Rename Conductor', ADMIN);
-  // Seeded like liveEdit.spec's first Save test: Save needs to know where the crew is.
+  // Seeded like liveEdit.spec's first Save test.
   const { itineraryId } = await seedLockedCrawl({ ownerName: 'E2E Rename Conductor', eventDate: '2026-12-26', startTime: '12:00',
     departAt: '2026-12-26T20:34:00.000Z', arriveAt: '2026-12-26T20:49:00.000Z', extraVenueAtFirstStation: true });
   await page.goto(`/plan/${itineraryId}/edit`);

@@ -138,14 +138,10 @@ test('a Conductor-saved position change refreshes the board train immediately, n
   await page.goto(`/plan/${seeded.itineraryId}/edit`);
   await expect(page.getByTestId('board-compact')).toContainText('2:34 PM');
 
-  // Move the crawl the way the app does: the editor's own controls, then Save — not a check-in
-  // written straight to PocketBase behind the app's back. Setting the position is the Conductor's
-  // real action; shortening La Grange's layover (its two bars share one, picked on the second card:
-  // the 12:30 PM train, 15 min of bars) is what makes that move land on the *clock*
-  // the board itself reads (the check-in's own timestamp is written by the server's real clock,
-  // which this frozen page clock cannot reach, so `currentStop`'s correction path never fires in
-  // this harness — the dwell change is what actually pulls the crawl's clock-picked position to
-  // the second stop, deterministically, well before the 30 s poll would have).
+  // Move the crawl the way the app does: the editor's own controls, then Save. Shortening La
+  // Grange's layover (its two bars share one, picked on the second card: the 12:30 PM train, 15 min
+  // of bars) pulls the clock-picked position to the second stop, deterministically, well before the
+  // 30 s poll would have.
   await page.getByTestId('dwell-1').selectOption('15');
   await page.getByTestId('save-plan').click();
   await page.getByTestId('bulletin-skip').click();

@@ -26,6 +26,7 @@ test('the event-day editor has no "crew is here" control', async ({ page }) => {
 });
 
 test('Save waits while the staged plan is checked', async ({ page }) => {
+  page.on('dialog', (d) => d.accept());
   const seeded = await openEditor(page, 'E2E Editor Conductor', ADMIN);
 
   // The editor says up front that this is a live route, before anything is touched.
@@ -34,7 +35,7 @@ test('Save waits while the staged plan is checked', async ({ page }) => {
   // Conductor (contrast the draft screen, which does show one).
   await expect(page.getByTestId('start-time')).toHaveCount(0);
 
-  // The route is not running yet and nothing is broken: no position to set, nothing to block Save.
+  // The route is not running yet and nothing is broken, so nothing blocks Save.
   const save = page.getByTestId('save-plan');
   await expect(save).toBeEnabled();
   await expect(page.getByTestId('save-blockers')).toBeHidden();
@@ -102,8 +103,9 @@ test('a 409 stale after someone else edits The Route survives a reload without r
 });
 
 test('a failed preview warns but Save stays possible; a transport failure says No signal beside Save, and a retry lands', async ({ page }) => {
-  const seeded = await openEditor(page, 'E2E Preview Failure Conductor', ADMIN);
+  // Installed before the editor opens, so the first preview is the one that fails.
   await page.route('**/api/plan/preview', (route) => route.abort('failed'));
+  const seeded = await openEditor(page, 'E2E Preview Failure Conductor', ADMIN);
   await expect(page.getByTestId('preview-status')).toContainText(copy.checkFailed);
   await expect(page.getByTestId('save-plan')).toBeEnabled();
 
