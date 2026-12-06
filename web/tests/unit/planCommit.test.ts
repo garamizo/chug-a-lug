@@ -24,6 +24,8 @@ const state = vi.hoisted(() => ({
   itinerary: { id: 'itinerary000001', status: 'locked', event_date: '2026-12-26', start_time: '11:00' } as Record<string, unknown>,
   /** What the database holds for this itinerary right now. */
   persisted: ['s2', 's3'] as string[],
+  /** The saved legs the crew's position comes from. By default the crew is at s2 at 12:00 local. */
+  savedLegs: [] as Record<string, unknown>[],
   writes: [] as { op: string; collection: string; id?: string; body?: Record<string, unknown> }[],
   /** `${op}:${collection}:${id}` -> the error to throw once, so a retry can be simulated. */
   fail: {} as Record<string, { status: number; message: string }>,
@@ -50,7 +52,11 @@ vi.mock('$lib/server/pb', () => ({
         if (state.found.includes(id)) return { id, itinerary: state.itinerary.id as string };
         throw Object.assign(new Error('not found'), { status: 404 });
       },
-      getFullList: async () => (collection === 'stops' ? state.stopRows ?? state.persisted.map((id) => ({ id })) : []),
+      getFullList: async () => {
+        if (collection === 'stops') return state.stopRows ?? state.persisted.map((id, i) => ({ id, order: i + 1, station_id: id === 's3' ? 'CUS' : 'LAGRANGE', dwell_min: 60, walk_min: 5 }));
+        if (collection === 'legs') return state.savedLegs;
+        return [];
+      },
       getList: async () => ({ totalItems: state.titleTaken ? 1 : 0, items: [] }),
       create: async (body: Record<string, unknown>) => {
         const key = `create:${collection}:${body.id ?? ''}`;
@@ -97,6 +103,12 @@ const rideable = {
     { id: 's3', order: 2, name: 'Berwyn Beer Hall', kind: 'bar', station_id: 'CUS', station_name: 'Union Station', dwell_min: 60, walk_min: 4 }
   ]
 };
+// Saved legs ('' -> s2, s2 -> s3, s3 -> home) arriving at the given instants for s2 and s3.
+function savedLegs([s2, s3]: [string, string]) {
+  const leg = (from_stop: string, to_stop: string, arrive_at: string) =>
+    ({ from_stop, to_stop, kind: 'train', ready_at: arrive_at, depart_at: arrive_at, arrive_at, segments: [] });
+  return [leg('', 's2', s2), leg('s2', 's3', s3), leg('s3', '', '2026-12-27T08:00:00Z')];
+}
 const newStop = { id: 'abcdefghij01234', isNew: true, order: 3, name: 'Prairie Path Tap', kind: 'bar', station_id: 'CUS', station_name: 'Union Station', dwell_min: 45, walk_min: 6 };
 
 beforeEach(() => {
@@ -105,6 +117,7 @@ beforeEach(() => {
   state.user = { id: 'u1', is_admin: true };
   state.itinerary = { id: 'itinerary000001', status: 'locked', event_date: '2026-12-26', start_time: '11:00', title: 'Old name' };
   state.persisted = ['s2', 's3'];
+  state.savedLegs = savedLegs(['2026-12-26T17:00:00Z', '2026-12-26T23:00:00Z']);
   state.found = ['s2', 's3'];
   state.foreign = [];
   state.writes = [];
@@ -149,12 +162,12 @@ describe('POST /api/plan/commit', () => {
     expect(state.writes).toEqual([]);
   });
 
-  it('saves a position correction at the last stop even when no train home works', async () => {
-    // The recovery path for a missed train home: nothing left on the route can fix the run home, so
-    // it must not block the Save that replans it.
+  it('saves with the crew at the last stop even when no train home works', async () => {
+    // Nothing left on the route can fix the run home from there, so it must not block the Save.
     state.itinerary = { ...state.itinerary, start_station: 'AURORA', start_station_name: 'Aurora' };
+    state.savedLegs = savedLegs(['2026-12-26T17:00:00Z', '2026-12-26T17:30:00Z']);
     const res = await call({
-      ...rideable, anchorStopId: 's3',
+      ...rideable,
       stops: [rideable.stops[0], { ...rideable.stops[1], dwell_min: 600 }]
     });
     expect(res.status).toBe(200);
@@ -180,6 +193,7 @@ describe('POST /api/plan/commit', () => {
   it('says why when the only train home arrives after midnight', async () => {
     // UW9 is the next train from OTC to Geneva after 23:43, and it arrives at 01:50.
     state.itinerary = { ...state.itinerary, start_station: 'GENEVA', start_station_name: 'Geneva' };
+    state.savedLegs = savedLegs(['2026-12-26T20:00:00Z', '2026-12-26T21:00:00Z']); // not started yet
     const res = await call({
       ...rideable, anchorStopId: 's2',
       stops: [
@@ -204,10 +218,40 @@ describe('POST /api/plan/commit', () => {
     expect(recomputeItinerary).not.toHaveBeenCalled();
   });
 
-  it('still treats legs before the selected position as history on the event day', async () => {
+  it('still treats legs before the saved position as history on the event day', async () => {
     state.itinerary = { ...state.itinerary, start_time: '14:40' };
+    state.savedLegs = savedLegs(['2026-12-26T17:00:00Z', '2026-12-26T17:30:00Z']); // the crew is at s3
     const res = await call({ ...rideable, anchorStopId: 's3' });
     expect(res.status).toBe(200);
+  });
+
+  it('editing a future locked route while another route runs today gates as off-day', async () => {
+    // The clock says 2026-12-26 (another route's day); this route is 2026-12-27, so nothing is history
+    // even though its saved legs would put the crew at the last stop.
+    state.itinerary = { ...state.itinerary, event_date: '2026-12-27', start_time: '14:40' };
+    state.savedLegs = savedLegs(['2026-12-26T17:00:00Z', '2026-12-26T17:30:00Z']);
+    const res = await call({ ...rideable, anchorStopId: 's3' });
+    expect(res.status).toBe(409);
+    expect((await res.json()).blockers[0].code).toBe('impossible_leg');
+    expect(state.writes).toEqual([]);
+  });
+
+  it('commit gates on the persisted plan\'s clock position, not the request', async () => {
+    // Starting 14:40, no train leaves La Grange for Union Station any more, so a leg from LAGRANGE to CUS is impossible.
+    state.itinerary = { ...state.itinerary, start_time: '14:40' };
+    state.persisted = ['s1', 's2', 's3'];
+    state.found = ['s1', 's2', 's3'];
+    const leg = (from_stop: string, to_stop: string, arrive_at: string) =>
+      ({ from_stop, to_stop, kind: 'train', ready_at: arrive_at, depart_at: arrive_at, arrive_at, segments: [] });
+    state.savedLegs = [leg('', 's1', '2026-12-26T17:00:00Z'), leg('s1', 's2', '2026-12-26T17:30:00Z'), leg('s2', 's3', '2026-12-26T23:00:00Z')]; // the crew is at s2
+    const stop = (id: string, order: number, station_id: string) =>
+      ({ id, order, name: id, kind: 'bar', station_id, station_name: station_id, dwell_min: 60, walk_min: 5 });
+    const fromS1 = [stop('s1', 1, 'LAGRANGE'), stop('s2', 2, 'CUS'), stop('s3', 3, 'CUS')]; // impossible leg s1 -> s2
+    const fromS2 = [stop('s1', 1, 'LAGRANGE'), stop('s2', 2, 'LAGRANGE'), stop('s3', 3, 'CUS')]; // impossible leg s2 -> s3
+    expect((await call({ ...rideable, anchorStopId: '', stops: fromS1 })).status).toBe(200);
+    const res = await call({ ...rideable, anchorStopId: '', stops: fromS2 });
+    expect(res.status).toBe(409);
+    expect((await res.json()).blockers[0].code).toBe('impossible_leg');
   });
 
   it('refuses when the route holds a stop the editor never saw', async () => {
@@ -341,13 +385,14 @@ describe('POST /api/plan/commit', () => {
     expect(state.writes.some((w) => w.collection === 'broadcasts')).toBe(false);
   });
 
-  it('reports the anchor-filtered count, not the raw total, when the recompute finds a leg it could not ride', async () => {
-    // Deliberately different: a leg behind the crew (counted in the total) must not be what the
-    // response's `impossible` reports, or the Conductor is told to fix a train that already left.
+  it('reports only the impossible legs ahead of the saved position, not the raw total', async () => {
+    // Starting 14:40 the one train leg is impossible, but the saved plan has the crew past it.
+    state.itinerary = { ...state.itinerary, start_time: '14:40' };
+    state.savedLegs = savedLegs(['2026-12-26T17:00:00Z', '2026-12-26T17:30:00Z']);
     vi.mocked(recomputeItinerary).mockResolvedValue({ legs: 2, impossible: 2, impossibleFromAnchor: 1 });
     const res = await call(rideable);
     expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ ok: true, impossible: 1 });
+    expect(await res.json()).toMatchObject({ ok: true, impossible: 0 });
   });
 
   it('writes the checkins row at the same instant the response reports as the anchor', async () => {

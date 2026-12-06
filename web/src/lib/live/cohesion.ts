@@ -1,56 +1,69 @@
 // What stops the Conductor saving. The rule is narrow on purpose: legs before the crawl's position
 // are history and can look as broken as they like — the day already happened that way.
 import { copy } from '$lib/labels';
-import { todayInTz } from '$lib/time';
+import { currentStop } from '$lib/live/current';
+import type { Leg, Stop } from '$lib/types';
 
 export type CohesionStop = { id: string; order: number; name: string };
 export type CohesionLeg = { fromStopId: string; toStopId: string; kind: 'train' | 'walk' | 'impossible'; reason?: string };
-export type Blocker = { code: 'no_position' | 'anchor_missing' | 'impossible_leg'; message: string };
+export type Blocker = { code: 'impossible_leg'; message: string };
+
+/** Where the crew is on the event day, or null off it (no leg is history then). `stopId` is a
+ *  candidate-plan stop id when `source` is 'clock'. */
+export type Position = { stopId: string | null; source: 'before' | 'clock' | 'after' } | null;
 
 /**
- * Impossible legs at or after the anchor's stop — the ones a Conductor still riding the route can
- * actually act on. A leg before the anchor is history and can look as broken as it likes.
- *
- * Exported so the server's recompute can report the same count the editor gates Save on: without
- * a shared rule here, a save can land clean by this function's definition of "broken" and come
- * back reporting it landed broken by a looser one (every impossible leg, history included) —
- * which is exactly a leg the Conductor cannot fix, on a message that says to.
- *
- * The run home (`toStopId` '') does not count once the crew is at the last stop: nothing left on
- * the route can change it, and the Conductor's position correction there is how a missed train home
- * gets replanned. The planner still shows the closing leg's reason.
+ * Where the saved plan's clock puts the crew, mapped onto the candidate stops. The saved plan is
+ * what the crew is actually riding; the candidate is only a proposal, so it never sets the position.
+ * A saved stop the candidate removed maps to the next surviving stop in saved order (or the last
+ * candidate stop when nothing after it survives).
  */
-export function impossibleFromAnchor(input: { stops: CohesionStop[]; legs: CohesionLeg[]; anchorStopId: string | null }): CohesionLeg[] {
-  if (!input.anchorStopId) return [];
+export function savedPosition(saved: { stops: Stop[]; legs: Leg[]; startAt: Date }, candidateIds: string[], now: Date, eventDay: boolean): Position {
+  if (!eventDay) return null;
+  const here = currentStop(saved.stops, saved.legs, now, { startAt: saved.startAt });
+  if (here.source === 'before' || !here.stop) return { stopId: null, source: 'before' };
+  if (here.source === 'after') return { stopId: null, source: 'after' };
+  const keep = new Set(candidateIds);
+  const ordered = [...saved.stops].sort((a, b) => a.order - b.order);
+  const from = ordered.findIndex((s) => s.id === here.stop!.id);
+  const survivor = ordered.slice(from).find((s) => keep.has(s.id))?.id ?? candidateIds.at(-1) ?? null;
+  return { stopId: survivor, source: 'clock' };
+}
+
+/**
+ * Impossible legs the Conductor can still act on: every one before the crawl or off the event day,
+ * none after it, and on the event day those from the position's stop on. A leg behind the crew is
+ * history and can look as broken as it likes. Shared by the editor's Save gate, the commit
+ * endpoint and recompute so a save cannot land "broken" by a looser definition than the gate's.
+ *
+ * The run home (`toStopId` '') does not count while the crew is at any stop of the last station:
+ * nothing left on the route can change it.
+ */
+export function impossibleAhead(input: { stops: CohesionStop[]; legs: CohesionLeg[]; position: Position; lastStationIds: string[] }): CohesionLeg[] {
+  const bad = input.legs.filter((leg) => leg.kind === 'impossible');
+  const { position } = input;
+  if (!position || position.source === 'before') return bad;
+  if (position.source === 'after') return [];
   const ordered = [...input.stops].sort((a, b) => a.order - b.order);
   const index = new Map(ordered.map((s, i) => [s.id, i]));
-  const anchorAt = index.get(input.anchorStopId);
-  if (anchorAt === undefined) return [];
-  const atLastStop = anchorAt === ordered.length - 1;
-  return input.legs.filter((leg) => leg.kind === 'impossible' && (index.get(leg.fromStopId) ?? -1) >= anchorAt
-    && !(atLastStop && leg.toStopId === '' && leg.fromStopId !== ''));
+  const at = position.stopId === null ? undefined : index.get(position.stopId);
+  if (at === undefined) return bad;
+  const atLastStation = input.lastStationIds.includes(position.stopId!);
+  return bad.filter((leg) => (index.get(leg.fromStopId) ?? -1) >= at
+    && !(atLastStation && leg.toStopId === '' && leg.fromStopId !== ''));
 }
 
 export function cohesionBlockers(input: {
-  stops: CohesionStop[]; legs: CohesionLeg[]; anchorStopId: string | null;
-  eventDate: string; now?: Date;
+  stops: CohesionStop[]; legs: CohesionLeg[]; position: Position; lastStationIds: string[];
   /** The station the run home ends at; names a leg whose `toStopId` is ''. */
   homeName?: string;
 }): Blocker[] {
-  if (!input.anchorStopId) return [{ code: 'no_position', message: copy.blockNoPosition }];
   const ordered = [...input.stops].sort((a, b) => a.order - b.order);
-  const index = new Map(ordered.map((s, i) => [s.id, i]));
-  if (index.get(input.anchorStopId) === undefined) return [{ code: 'anchor_missing', message: copy.blockAnchorMissing }];
   // The opening leg's `fromStopId` is '': the ride starts before any stop on the route.
   const name = (id: string) => (id ? ordered.find((s) => s.id === id)?.name ?? id : copy.theStart);
   // The closing leg's `toStopId` is '': the ride ends at the Board at station, past the last stop.
   const toName = (id: string) => (id ? name(id) : input.homeName || copy.theStart);
-
-  // A selected position is still required off-day, but no leg is history until the event day.
-  const impossible = input.eventDate === todayInTz(input.now)
-    ? impossibleFromAnchor(input)
-    : input.legs.filter((leg) => leg.kind === 'impossible');
-  return impossible.map((leg) => ({
+  return impossibleAhead(input).map((leg) => ({
     code: 'impossible_leg' as const,
     // Trains home do run after midnight; saying "no train" would contradict the planner's reason.
     message: leg.reason === 'after_midnight'

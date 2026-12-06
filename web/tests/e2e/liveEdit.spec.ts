@@ -18,7 +18,7 @@ async function openEditor(page: import('@playwright/test').Page, name: string, p
   return seeded;
 }
 
-test('Save waits until the Conductor says where the crew is, and while the staged plan is checked', async ({ page }) => {
+test('Save waits while the staged plan is checked', async ({ page }) => {
   const seeded = await openEditor(page, 'E2E Editor Conductor', ADMIN);
 
   // The editor says up front that this is a live route, before anything is touched.
@@ -27,11 +27,8 @@ test('Save waits until the Conductor says where the crew is, and while the stage
   // Conductor (contrast the draft screen, which does show one).
   await expect(page.getByTestId('start-time')).toHaveCount(0);
 
+  // The route is not running yet and nothing is broken: no position to set, nothing to block Save.
   const save = page.getByTestId('save-plan');
-  await expect(save).toBeDisabled();
-  await expect(page.getByTestId('save-blockers')).toContainText('Set where the crew is');
-
-  await page.getByTestId('set-here-0').click();
   await expect(save).toBeEnabled();
   await expect(page.getByTestId('save-blockers')).toBeHidden();
 

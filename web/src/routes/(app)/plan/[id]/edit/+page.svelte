@@ -20,7 +20,10 @@
   import { insertionIndex, plannerStations } from '$lib/lineMap';
   import { bulletinKind, bulletinText, planDiff, type BulletinKind, type PlanSnapshot } from '$lib/live/diff';
   import { previewPlan } from '$lib/live/preview';
-  import { cohesionBlockers } from '$lib/live/cohesion';
+  import { cohesionBlockers, savedPosition } from '$lib/live/cohesion';
+  import { isEventDay } from '$lib/live/planClock';
+  import { stationGroups } from '$lib/dwell';
+  import { localToUtc, parseHm } from '$lib/time';
   import { stopPhotos } from '$lib/photo';
   import ItineraryView from '$lib/components/ItineraryView.svelte';
   import BulletinSheet from '$lib/components/BulletinSheet.svelte';
@@ -233,12 +236,17 @@
     return () => clearTimeout(timer);
   });
 
+  // Behind the crew comes from this route's own saved stops and legs on the shared clock, never from
+  // `liveDay`, which follows the current route and may be another itinerary.
   const blockers = $derived(plan && draft
     ? cohesionBlockers({
-        eventDate: draft.itinerary.event_date, now: liveDay.realNow,
         stops: plan.stops.map((s) => ({ id: s.id, order: s.order, name: s.name })),
         legs: previewLegs.map((l) => ({ fromStopId: l.from_stop, toStopId: l.to_stop, kind: l.kind, reason: l.reason })),
-        anchorStopId: plan.anchorStopId,
+        position: savedPosition(
+          { stops: draft.stops, legs: draft.legs, startAt: localToUtc(draft.itinerary.event_date, parseHm(draft.itinerary.start_time)) },
+          plan.stops.map((s) => s.id), liveDay.realNow, isEventDay(draft.itinerary.event_date, liveDay.realNow)
+        ),
+        lastStationIds: (stationGroups(plan.stops).at(-1) ?? []).map((s) => s.id),
         homeName: draft.itinerary.start_station_name || draft.itinerary.start_station
       })
     : []);

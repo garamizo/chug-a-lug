@@ -25,6 +25,8 @@ const state = vi.hoisted(() => ({
   startStation: '' as string,
   stops: [] as unknown[],
   checkins: [] as unknown[],
+  /** The legs saved before this recompute: they say where the crew is. */
+  oldLegs: [] as unknown[],
   created: [] as { collection: string; body: Record<string, unknown> }[]
 }));
 
@@ -36,7 +38,7 @@ vi.mock('$lib/server/pb', () => ({
         if (state.itineraryError) throw Object.assign(new Error(state.itineraryError.message), { status: state.itineraryError.status });
         return { id: 'x', event_date: '2026-12-26', start_time: '11:00', status: 'locked', start_station: state.startStation };
       },
-      getFullList: async () => (name === 'stops' ? state.stops : []),
+      getFullList: async () => (name === 'stops' ? state.stops : name === 'legs' ? state.oldLegs : []),
       getList: async () => ({ items: name === 'checkins' ? state.checkins : [] }),
       delete: async () => undefined,
       create: async (body: Record<string, unknown>) => { state.created.push({ collection: name, body }); return { id: `${name}1` }; }
@@ -57,6 +59,7 @@ beforeEach(() => {
   state.startStation = '';
   state.stops = [];
   state.checkins = [];
+  state.oldLegs = [];
   state.created = [];
   vi.mocked(metra.getSchedule).mockClear();
 });
@@ -132,6 +135,12 @@ describe('recomputeItinerary with an anchor', () => {
       { id: 's3', order: 3, station_id: 'CUS', dwell_min: 60, walk_min: 4 }
     ];
     state.checkins = [{ stop: 's2', at: '2026-12-26T20:40:00.000Z', expand: { user: { is_admin: true } } }];
+    // The saved legs' clock (now is 09:00 local) has the crew at s2, so s1 -> s2 is history.
+    state.oldLegs = [
+      { from_stop: '', to_stop: 's1', kind: 'walk', arrive_at: '2026-12-26T13:00:00.000Z', depart_at: '2026-12-26T13:00:00.000Z' },
+      { from_stop: 's1', to_stop: 's2', kind: 'train', arrive_at: '2026-12-26T14:00:00.000Z', depart_at: '2026-12-26T13:30:00.000Z' },
+      { from_stop: 's2', to_stop: 's3', kind: 'train', arrive_at: '2026-12-26T22:00:00.000Z', depart_at: '2026-12-26T21:00:00.000Z' }
+    ];
     state.created = [];
     vi.mocked(metra.getSchedule).mockResolvedValue(fixtureSchedule());
 

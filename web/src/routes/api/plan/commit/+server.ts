@@ -5,13 +5,15 @@ import type { RequestHandler } from './$types';
 import { adminPb, requireUser, userPb } from '$lib/server/pb';
 import { activeAnchor, computeLegs, readStops } from '$lib/server/plan';
 import { recomputeItinerary } from '$lib/server/recompute';
-import { cohesionBlockers } from '$lib/live/cohesion';
+import { cohesionBlockers, impossibleAhead, savedPosition } from '$lib/live/cohesion';
 import { checkTitle } from '$lib/server/routeTitle';
 import { titleError } from '$lib/routeTitle';
 import { copy } from '$lib/labels';
-import { parseHm } from '$lib/time';
+import { localToUtc, parseHm } from '$lib/time';
+import { stationGroups } from '$lib/dwell';
+import { isEventDay } from '$lib/live/planClock';
 import type { BulletinKind } from '$lib/live/diff';
-import type { Itinerary } from '$lib/types';
+import type { Itinerary, Leg, Stop } from '$lib/types';
 
 // `isNew` is load-bearing, not a hint: a genuinely new stop sent without it is treated as an
 // existing one the database doesn't have, and reconcile refuses it as stale rather than creating
@@ -116,9 +118,10 @@ export const POST: RequestHandler = async ({ request }) => {
     //    which collapses into one entry in the `accounted` Set: catch that here rather than deleting
     //    a stop and then updating the now-missing record, a 404 the Conductor cannot recover from by
     //    retrying.
-    const persisted = new Set((await pb.collection('stops').getFullList({
-      filter: pb.filter('itinerary = {:id}', { id }), fields: 'id'
-    })).map((s) => s.id));
+    const filter = pb.filter('itinerary = {:id}', { id });
+    const savedStops = await pb.collection('stops').getFullList<Stop>({ filter, sort: 'order,created' });
+    const savedLegs = await pb.collection('legs').getFullList<Leg>({ filter });
+    const persisted = new Set(savedStops.map((s) => s.id));
     const stopIds = stops.map((s) => s.id);
     const kept = stops.filter((s) => !s.isNew).map((s) => s.id);
     const accounted = new Set([...stopIds, ...removed]);
@@ -133,9 +136,11 @@ export const POST: RequestHandler = async ({ request }) => {
 
     // 2. Validate. `activeAnchor` only lets the position steer the plan on the event's own day —
     //    opening The Route early to fix a closed bar must not anchor the train search to a timestamp
-    //    that isn't even the same service day (see `activeAnchor`'s own comment). The Conductor still
-    //    has to have picked a position to save at all, day or not, so `cohesionBlockers` below keeps
-    //    reading the raw `anchorStopId`, not the gated one.
+    //    that isn't even the same service day (see `activeAnchor`'s own comment).
+    //
+    //    "Behind the crew" comes from the *saved* plan's clock (`savedStops`/`savedLegs`, read above
+    //    before any write), never from the candidate: the crew is riding what is saved. The one
+    //    position gates the 409 and the `impossible` count the response reports.
     const at = context.eventNow;
     const anchor = activeAnchor(itinerary.event_date, anchorStopId ? { stopId: anchorStopId, at } : null, new Date(at));
     const legs = await computeLegs({
@@ -144,10 +149,15 @@ export const POST: RequestHandler = async ({ request }) => {
       anchor, startStation: itinerary.start_station || null,
       stops: planStops, context
     });
+    const position = savedPosition(
+      { stops: savedStops, legs: savedLegs, startAt: localToUtc(itinerary.event_date, parseHm(itinerary.start_time)) },
+      stops.map((s) => s.id), new Date(at), isEventDay(itinerary.event_date, new Date(at))
+    );
+    const lastStationIds = (stationGroups(stops).at(-1) ?? []).map((s) => s.id);
+    const candidateStops = stops.map((s) => ({ id: s.id, order: s.order, name: s.name }));
+    const candidateLegs = legs.map((l) => ({ fromStopId: l.fromStopId, toStopId: l.toStopId, kind: l.kind, reason: l.reason }));
     const blockers = cohesionBlockers({
-      eventDate: itinerary.event_date, now: new Date(at),
-      stops: stops.map((s) => ({ id: s.id, order: s.order, name: s.name })),
-      legs, anchorStopId: anchorStopId || null,
+      stops: candidateStops, legs: candidateLegs, position, lastStationIds,
       homeName: itinerary.start_station_name || itinerary.start_station
     });
     // `message` is what `api()` on the client surfaces as the caught error's text; without it the
@@ -232,9 +242,9 @@ export const POST: RequestHandler = async ({ request }) => {
         payload: { stops: stops.length, added: stops.filter((s) => s.isNew).length, removed: toRemove.length, anchor: anchorStopId, broadcast, impossible: recomputed.impossible }
       });
 
-      // The client's `impossible` is anchor-filtered, not the raw total: a leg behind the crew is
+      // The client's `impossible` counts only legs ahead of the saved position, not the raw total: a leg behind the crew is
       // history and the Conductor cannot fix it, so counting it here would tell them to on every save.
-      return json({ ok: true, anchorAt: at, legs: recomputed.legs, impossible: recomputed.impossibleFromAnchor, broadcast });
+      return json({ ok: true, anchorAt: at, legs: recomputed.legs, impossible: impossibleAhead({ stops: candidateStops, legs: candidateLegs, position, lastStationIds }).length, broadcast });
     });
   } catch (err) {
     if (err instanceof ClockServiceError) return json({ message: err.message, clock: err.current }, { status: err.status });

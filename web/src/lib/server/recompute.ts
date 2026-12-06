@@ -3,10 +3,12 @@
 import { simulationClock } from './sim/clock';
 import type { ClockContext } from './sim/service';
 import { adminPb } from './pb';
-import { parseHm } from '$lib/time';
+import { localToUtc, parseHm } from '$lib/time';
+import { stationGroups } from '$lib/dwell';
+import { isEventDay } from '$lib/live/planClock';
 import { activeAnchor, computeLegs, findAnchor } from './plan';
-import { impossibleFromAnchor } from '$lib/live/cohesion';
-import type { Itinerary, Stop } from '$lib/types';
+import { impossibleAhead, savedPosition } from '$lib/live/cohesion';
+import type { Itinerary, Leg, Stop } from '$lib/types';
 
 const queues = new Map<string, Promise<unknown>>();
 
@@ -58,7 +60,7 @@ async function doRecompute(itineraryId: string, context: ClockContext) {
     stops: stops.map((s) => ({ id: s.id, order: s.order, station_id: s.station_id, dwell_min: s.dwell_min ?? 60, walk_min: s.walk_min ?? 5 }))
   });
   const now = new Date().toISOString();
-  const old = await pb.collection('legs').getFullList({ filter: pb.filter('itinerary = {:id}', { id: itineraryId }), fields: 'id' });
+  const old = await pb.collection('legs').getFullList<Leg>({ filter: pb.filter('itinerary = {:id}', { id: itineraryId }) });
   for (const leg of old) await pb.collection('legs').delete(leg.id);
   for (const leg of computed) {
     await pb.collection('legs').create({
@@ -68,18 +70,19 @@ async function doRecompute(itineraryId: string, context: ClockContext) {
     });
   }
   const impossible = computed.filter((l) => l.kind === 'impossible').length;
-  // A leg before the anchor is history and can look as broken as it likes (`$lib/live/cohesion`'s
-  // own rule, shared here): a Conductor cannot fix a train that already left, and telling them to
-  // — on every subsequent save, forever — is worse than not mentioning it. `impossible` above stays
-  // the true total for logging; only the anchor-filtered count is what a save reports as "broken".
-  // A draft has no anchor at all — nothing is "history" yet, so every impossible leg still counts.
-  const filtered = anchor
-    ? impossibleFromAnchor({
-        stops: stops.map((s) => ({ id: s.id, order: s.order, name: s.name })),
-        legs: computed.map((l) => ({ fromStopId: l.fromStopId, toStopId: l.toStopId, kind: l.kind })),
-        anchorStopId: anchor.stopId
-      }).length
-    : impossible;
+  // A leg behind the crew is history and can look as broken as it likes (`$lib/live/cohesion`'s own
+  // rule, shared with the Save gate): a Conductor cannot fix a train that already left. The crew's
+  // position is the replaced legs' clock over the stops just planned; a draft or an off-day route
+  // has none, so every impossible leg counts. `impossible` stays the true total for logging.
+  const position = it.status === 'locked'
+    ? savedPosition({ stops, legs: old, startAt: localToUtc(it.event_date, parseHm(it.start_time)) },
+        stops.map((s) => s.id), new Date(context.eventNow), isEventDay(it.event_date, new Date(context.eventNow)))
+    : null;
+  const filtered = impossibleAhead({
+    stops: stops.map((s) => ({ id: s.id, order: s.order, name: s.name })),
+    legs: computed.map((l) => ({ fromStopId: l.fromStopId, toStopId: l.toStopId, kind: l.kind })),
+    position, lastStationIds: (stationGroups(stops).at(-1) ?? []).map((s) => s.id)
+  }).length;
   await pb.collection('event_log').create({ itinerary: itineraryId, kind: 'recompute', payload: { legs: computed.length, impossible, anchored: !!anchor }, at: context.eventNow });
   return { legs: computed.length, impossible, impossibleFromAnchor: filtered };
 }
