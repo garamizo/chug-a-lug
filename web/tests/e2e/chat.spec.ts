@@ -16,9 +16,13 @@ test('live actions open the Tab and camera choices and share activity with the c
     await other.clock.install({ time: new Date('2026-12-26T19:00:00Z') });
     await login(other, 'Chat Crew', process.env.CREW_PASSWORD ?? 'crew-test-password');
     // Bulletins are the Conductor's: the crew does not see the button at all.
+    await page.goto('/notifications');
+    await expect(page.getByTestId('action-bulletin')).toBeEnabled();
     await other.goto('/notifications');
     await expect(other.getByTestId('bulletin-list')).toBeAttached();
     await expect(other.getByTestId('action-bulletin')).toHaveCount(0);
+    await page.goto('/live');
+    await expect(page.getByTestId('route-strip')).toBeVisible();
     await other.goto('/live');
     await expect(other.getByTestId('crew-chat')).toBeVisible();
     await openTab(page);

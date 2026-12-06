@@ -97,14 +97,15 @@ Goal: nobody misses a train, nobody is lost, and the plan can change without cha
 - **Crew Board** is the same for every role (no role, rename or Mute controls; those live in the Manifest's edit window) and shows shot / cocktail / beer / non-alcoholic / food counts and who acknowledged the latest
   Bulletin. Ranking uses shot + cocktail + beer, then non-alcoholic drinks, then food. It does not track individual locations.
 - **Live** reads top to bottom: the route strip (punched stops, 🚂 where the crew is, tap any stop), the
-  Departure Board, the current stop (tap for its sheet: hours, walking directions, call, photos), the
-  Conductor's Bulletin button (the crew does not see it) and the crew chat, newest first under its chat
+  Departure Board, the current stop (tap for its sheet: hours, walking directions, call, photos) and
+  the crew chat, newest first under its chat
   box, which also sends photos and videos at any time. On the event day a tab bar (Live · The Route ·
   Crew Board · Tab) replaces the back links; the menu stays in the header. The menu lists Notifications,
   one phase slot (Route Planner before the day, Live on the day, Closing Time once the train home
   arrives and on every day after), Your ticket and Guide, then the Conductor's items in red (Shakedown
-  Run on simulation stacks, Manifest) and Log out. The Route, the Crew Board and Post a Bulletin are
-  reached from the tab bar and Live's 📣 button, not the menu. Opening the app lands on
+  Run on simulation stacks, Manifest) and Log out. The Route and the Crew Board are reached from the
+  tab bar, not the menu. Notifications lists Metra's service alerts and the day's Bulletins; the
+  Conductor writes a Bulletin there with its 📣 button (the crew does not see it). Opening the app lands on
   Live, but the logo still reaches Home. Off the event day Live, The Route and the Crew Board show the
   tab bar too; the planner does not. The Route is read-only
   for the crew: only the Conductor sees its edit button. Stop sheets and the photo viewer close with the back

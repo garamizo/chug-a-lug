@@ -25,13 +25,13 @@
 
 <svelte:window onkeydown={(e) => { if (ondismiss && e.key === 'Escape') ondismiss(); }} />
 {#if ondismiss}<button type="button" class="scrim" aria-label={copy.close} onclick={ondismiss} data-testid="bulletin-scrim"></button>{/if}
-<section class="sheet" data-testid="bulletin-sheet">
+<div class="sheet" role="dialog" aria-modal="true" aria-label={copy.tellTheCrew} data-testid="bulletin-sheet">
   <h2>{copy.tellTheCrew}</h2>
   <p>{copy.bulletinHint}</p>
   <textarea bind:value={body} rows="3" maxlength="500" data-testid="bulletin-body"></textarea>
   <button type="button" onclick={() => onsend(body.trim())} disabled={!body.trim()} data-testid="bulletin-send">{copy.sendBulletin}</button>
   <button type="button" class="secondary" onclick={onskip} data-testid="bulletin-skip">{copy.skipBulletin}</button>
-</section>
+</div>
 
 <style>
   .scrim { position: fixed; inset: 0; z-index: 20; border: 0; border-radius: 0; margin: 0; padding: 0; width: auto; min-height: 0;

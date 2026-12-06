@@ -190,7 +190,9 @@ test('Conductor pages', async ({ page }) => {
         await p.getByTestId('venue-node-2').click();
       }, ready: (p) => p.getByTestId('venue-sheet') },
     { name: 'crew access', open: async (p) => { await p.unroute('**/api/places/nearby**'); await p.goto('/crew/access'); }, ready: (p) => p.getByTestId('manifest-person') },
-    { name: 'manifest edit window', open: async (p) => { await p.goto('/crew/access'); await p.getByTestId('edit-person').first().click(); }, ready: (p) => p.getByTestId('person-window') }
+    { name: 'manifest edit window', open: async (p) => { await p.goto('/crew/access'); await p.getByTestId('edit-person').first().click(); }, ready: (p) => p.getByTestId('person-window') },
+    { name: 'notifications, Conductor', open: (p) => p.goto('/notifications'), ready: (p) => p.getByTestId('action-bulletin') },
+    { name: 'notifications, Bulletin composer', open: (p) => p.getByTestId('action-bulletin').click(), ready: (p) => p.getByTestId('bulletin-sheet') }
   ]);
 });
 
