@@ -86,13 +86,13 @@ dev (the PocketBase hook calls the SvelteKit server with that secret and URL aft
 ## Live day (M3)
 
 - Four new collections: `broadcasts` (Conductor Bulletins), `broadcast_acks` (one acknowledgement per
-  person per Bulletin), `drink_entries` (the Tab), and `media` (Freight). M3 reuses `checkins` for the
-  newest admin anchor and `event_log` for plan edits and Bulletins. There is no positions collection,
-  per-crew check-in or straggler alert.
-- Correct the crawl's position in The Route's editor and Save. The anchor changes both the shared
-  board's position and where planning the remaining legs starts, only on the event's Chicago date.
-  Off-day edits use the route's scheduled start time. The Tab and Freight open only for a `clock` or
-  `override` position; merely having a current stop is not enough before or after the crawl.
+  person per Bulletin), `drink_entries` (the Tab), and `media` (Freight), plus `event_log` for plan
+  edits and Bulletins. There are no check-ins: the old `checkins` collection keeps its rows, and nothing
+  reads or writes it. There is no positions collection or straggler alert.
+- The crawl's position is the clock over the saved plan. When the crew runs late or early, change the
+  plan in The Route's editor (stop minutes, a different train) and Save; every leg is planned from the
+  route's start time. The Tab and Freight open only for a `clock` position; merely having a current stop
+  is not enough before or after the crawl. Closing Time (and the server's seal) follows the same clock.
 - A Tab drink is written together with its photo. The migration `1759300000_photo_tab.js` applies on a
   PocketBase restart (`docker compose restart pocketbase`; `pb_migrations/` is a bind mount, no rebuild for it);
   `just up` ships the web change. Drinks logged without a photo before the change keep counting.
@@ -120,12 +120,12 @@ dev (the PocketBase hook calls the SvelteKit server with that secret and URL aft
   server is safe: `created` is still there. Existing Cheers are backfilled from `created`, which was the event
   time outside a rehearsal.
 - Save calls `POST /api/plan/commit`. It reconciles the persisted stop ids before validating rideability
-  from the anchor onward; impossible legs behind the crew do not block Save. A 409 "The Route changed"
+  from the crew's position by the saved plan's clock onward; impossible legs behind the crew do not block Save. A 409 "The Route changed"
   means reload and make the change again. Reconciliation checks stop membership, not a version of
   every field: it is not a general concurrent-edit lock.
 - Saves span several PocketBase requests. Retrying the same payload after a partial failure reuses
   editor-minted stop and Bulletin ids, skips already-completed deletes and cannot duplicate those
-  records. It can add another `checkins` anchor and `event_log` entry; the newest anchor wins. Do not
+  records. It can add another `event_log` entry. Do not
   describe this as an atomic transaction. Unsaved edits are parked only for the venue-picker trip,
   expire after one hour, and are cleared on success; this is not durable draft recovery.
 - Freight files live in PocketBase's `~/.chug-a-lug/pb_data` storage alongside venue photos and are included

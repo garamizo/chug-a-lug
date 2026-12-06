@@ -152,13 +152,6 @@ describe('currentStop', () => {
       expect(crawlEnd(stops, ls, startAt)).toEqual({ at: new Date(lastHome) });
       expect(run('2026-12-27T05:34:00.000Z', undefined, ls).source).toBe('clock');
       expect(run(lastHome, undefined, ls).source).toBe('after');
-      // Checked in at the last stop, closing leg replanned from it (ready = check-in + the 60-minute dwell).
-      const o = { stopId: 'C', at: '2026-12-26T21:20:00.000Z' };
-      expect(run('2026-12-27T05:34:00.000Z', o, ls).source).toBe('override');
-      expect(run(lastHome, o, ls).source).toBe('after');
-      // Stale legs (not replanned from this check-in) say nothing about the end.
-      const stale = { stopId: 'C', at: '2026-12-26T22:30:00.000Z' };
-      expect(run('2026-12-27T09:00:00.000Z', stale, ls).source).toBe('override');
     });
     it('an impossible run home ending at the station: the last stop is still reached first', () => {
       // Nothing home after the last train left: the night ends when the crew reaches the station (ready + walk).

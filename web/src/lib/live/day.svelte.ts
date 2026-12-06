@@ -114,7 +114,7 @@ export class LiveDay {
   closedAt = $derived.by((): string | null => {
     const it = this.itinerary;
     if (!this.isEventDay || !it) return null;
-    return closingPassed({ eventDate: it.event_date, startTime: it.start_time, stops: this.stops, legs: this.legs, anchor: this.effectiveAnchor, now: this.now });
+    return closingPassed({ eventDate: it.event_date, startTime: it.start_time, stops: this.stops, legs: this.legs, now: this.now });
   });
   /**
    * Tonight's Golden Spikes, worked out once for chat and the celebration (the Crew Board replays its own

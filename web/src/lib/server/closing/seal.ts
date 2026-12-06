@@ -11,7 +11,6 @@ import { spikes } from '$lib/live/spikes';
 import { ROSTER_FIELDS, riderFilter, ridersOnly } from '$lib/roles';
 import { dayBounds, localToUtc, parseHm } from '$lib/time';
 import type { ChatMessage, ClosingSnapshot, DrinkEntry, Itinerary, Leg, Media, Reaction, Stop, UserRecord } from '$lib/types';
-import { findAnchor } from '../plan';
 import { withItineraryQueue } from '../recompute';
 import { simulationClock } from '../sim/clock';
 import type { ClockContext } from '../sim/service';
@@ -65,13 +64,12 @@ async function precheck(pb: PocketBase, itineraryId: string, context: ClockConte
   const existing = await findSnapshot(pb, it.id, it.event_date, context.enabled ? context.runId : '');
   if (existing) return { status: 'sealed', snapshot: existing };
   const byRoute = pb.filter('itinerary = {:id}', { id: it.id });
-  const [stops, legs, anchor] = await Promise.all([
+  const [stops, legs] = await Promise.all([
     pb.collection('stops').getFullList<Stop>({ filter: byRoute, sort: 'order,created' }),
-    pb.collection('legs').getFullList<Leg>({ filter: byRoute }),
-    findAnchor(pb, it.id)
+    pb.collection('legs').getFullList<Leg>({ filter: byRoute })
   ]);
   if (!legs.length) return null;
-  const closedAt = closingPassed({ eventDate: it.event_date, startTime: it.start_time, stops, legs, anchor, now: new Date(context.eventNow) });
+  const closedAt = closingPassed({ eventDate: it.event_date, startTime: it.start_time, stops, legs, now: new Date(context.eventNow) });
   return closedAt ? null : { status: 'not_yet' };
 }
 
@@ -90,13 +88,12 @@ async function seal(pb: PocketBase, itineraryId: string, context: ClockContext):
   if (existing) return { status: 'sealed', snapshot: existing };
 
   const byRoute = pb.filter('itinerary = {:id}', { id: it.id });
-  const [stops, legs, anchor] = await Promise.all([
+  const [stops, legs] = await Promise.all([
     pb.collection('stops').getFullList<Stop>({ filter: byRoute, sort: 'order,created', expand: 'place' }),
-    pb.collection('legs').getFullList<Leg>({ filter: byRoute }),
-    findAnchor(pb, it.id)
+    pb.collection('legs').getFullList<Leg>({ filter: byRoute })
   ]);
   // Stops without a run home (legs being written, or a legacy route) close never: not yet.
-  const closedAt = closingPassed({ eventDate: it.event_date, startTime: it.start_time, stops, legs, anchor, now: new Date(eventNow) });
+  const closedAt = closingPassed({ eventDate: it.event_date, startTime: it.start_time, stops, legs, now: new Date(eventNow) });
   if (!closedAt) return { status: 'not_yet' };
 
   // The night, read once, with the phone's own filters (LiveDay.loadFeed). Dates, not ISO strings:

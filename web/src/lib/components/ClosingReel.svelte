@@ -50,8 +50,7 @@
   const phonePassed = $derived.by(() => {
     const it = liveDay.itinerary;
     if (!it || !liveDay.clockKnown) return null;
-    return closingPassed({ eventDate: it.event_date, startTime: it.start_time, stops: liveDay.stops, legs: liveDay.legs,
-      anchor: liveDay.effectiveAnchor, now: liveDay.now });
+    return closingPassed({ eventDate: it.event_date, startTime: it.start_time, stops: liveDay.stops, legs: liveDay.legs, now: liveDay.now });
   });
   /** Playback gate: a sealed night's frozen `closed_at` against the event clock; else the phone's rule. */
   const passed = $derived(liveDay.clockKnown

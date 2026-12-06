@@ -17,7 +17,7 @@ const legs = [
   leg('A', 'B', '2026-12-26T19:00:00.000Z', '2026-12-26T19:20:00.000Z'),
   leg('B', '', '2026-12-26T23:00:00.000Z', '2026-12-26T23:30:00.000Z')
 ];
-const o = { eventDate: '2026-12-26', startTime: '12:00', stops, legs, anchor: null };
+const o = { eventDate: '2026-12-26', startTime: '12:00', stops, legs };
 const at = (iso: string, extra: Record<string, unknown> = {}) => closingPassed({ ...o, ...extra, now: new Date(iso) });
 
 describe('closingPassed', () => {
@@ -25,8 +25,8 @@ describe('closingPassed', () => {
   it('is null on the event day before the crew gets home', () => expect(at('2026-12-26T22:00:00.000Z')).toBeNull());
   it('is the arrival instant on the event day once it has passed', () =>
     expect(at('2026-12-26T23:40:00.000Z')).toBe('2026-12-26T23:30:00.000Z'));
-  it('ignores a stale anchor at the last stop: not yet after', () =>
-    expect(at('2026-12-26T22:00:00.000Z', { anchor: { stopId: 'B', at: '2026-12-20T18:00:00.000Z' } })).toBeNull());
+  it('is null on the event day at the last stop by the clock, before the train home arrives', () =>
+    expect(at('2026-12-26T23:10:00.000Z')).toBeNull());
   it('is the instant the day after', () =>
     expect(at('2026-12-27T15:00:00.000Z')).toBe('2026-12-26T23:30:00.000Z'));
   it('uses the last train home of an impossible run home', () => {

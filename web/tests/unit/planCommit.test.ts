@@ -178,10 +178,12 @@ describe('POST /api/plan/commit', () => {
   it('a saved route whose run home is impossible stores when the last train home gets in', async () => {
     // The real recompute, over what this commit wrote: no train home after a two-hour layover at
     // Union, so the closing leg stays impossible. BN3 reached Aurora at 14:42, before the crew is back
-    // at Union's platform at 17:03, so the night ends there.
+    // at Union's platform at 17:03, so the night ends there. The saved plan's clock has the crew at the
+    // last stop already, so the impossible run home does not block the Save.
     const actual = await vi.importActual<typeof import('$lib/server/recompute')>('$lib/server/recompute');
     vi.mocked(recomputeItinerary).mockImplementationOnce(actual.recomputeItinerary);
     state.itinerary = { ...state.itinerary, start_station: 'AURORA', start_station_name: 'Aurora' };
+    state.savedLegs = savedLegs(['2026-12-26T17:00:00Z', '2026-12-26T17:30:00Z']);
     const stops = [rideable.stops[0], { ...rideable.stops[1], dwell_min: 120 }];
     state.stopRows = stops.map((s) => ({ ...s, itinerary: state.itinerary.id }));
     const res = await call({ ...rideable, stops });
