@@ -218,6 +218,14 @@ export async function openTab(page: Page): Promise<void> {
   await page.getByTestId('tab-sheet').waitFor();
 }
 
+/** The Conductor writes a Bulletin from Notifications, reached through the menu so the live day stays loaded. */
+export async function openBulletinComposer(page: Page): Promise<void> {
+  await page.getByTestId('menu').click();
+  await page.getByTestId('menu-notifications').click();
+  await page.getByTestId('action-bulletin').click();
+  await page.getByTestId('bulletin-sheet').waitFor();
+}
+
 /** A real 16x12 JPEG: the photo every Tab tap now has to send. */
 export const PROOF_JPEG = { name: 'proof.jpg', mimeType: 'image/jpeg', buffer: readFileSync(new URL('../fixtures/proof.jpg', import.meta.url)) };
 

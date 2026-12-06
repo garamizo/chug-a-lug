@@ -176,7 +176,7 @@ for (const storage of ['missing', 'getter throws', 'transaction throws', 'transa
 
 test('an acknowledgement with no signal keeps the Bulletin and reports the failure', async ({ page }) => {
   await arrive(page);
-  await page.goto('/live');
+  await page.goto('/notifications');
   await page.getByTestId('action-bulletin').click();
   await page.getByTestId('bulletin-body').fill('Wait at the first stop.');
   await page.getByTestId('bulletin-send').click();

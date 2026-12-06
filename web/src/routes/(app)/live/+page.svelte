@@ -141,12 +141,6 @@
     ridingHome={h?.riding ? { arriveAt: h.arriveAt, toName: h.toName } : undefined} />
   <RouteStrip items={strip} onopen={openStop} />
 {/if}
-<!-- Bulletins are the Conductor's alone, so the crew never sees the button. -->
-{#if $auth.user?.is_admin}
-  <div class="actions">
-    <button class="action speaker" data-testid="action-bulletin" disabled={!liveDay.itinerary} title={copy.tellTheCrew} onclick={() => liveDay.composing = true}><span aria-hidden="true">📣</span>{copy.bulletinAction}</button>
-  </div>
-{/if}
 {#if tabStop && liveDay.media.length}<FreightStrip media={liveDay.media} />{/if}
 
 {#if liveDay.itinerary && $auth.user}<CrewChat itineraryId={liveDay.itinerary.id} userId={$auth.user.id}
@@ -161,12 +155,6 @@
   .see-you { margin: 24px 0; text-align: center; }
   .see-you h1 { margin: 0 0 6px; overflow-wrap: anywhere; }
   .see-you p { margin: 0; color: #cfcfcf; }
-  .actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 0 0 14px; align-items: start; }
-  .action { display: flex; width: 100%; margin: 0; flex-direction: row; align-items: center; justify-content: center; gap: 8px; border-radius: 16px; padding: 8px 5px; border: 1px solid #b5873b; color: #ffe3a3; background: linear-gradient(145deg, #443319, #211b13); box-shadow: 0 3px 0 #695024; font-size: 13px; }
-  .action span { font-size: 22px; line-height: 1.2; }
-  .action:active { transform: translateY(2px); box-shadow: none; }
-  .speaker { background: linear-gradient(145deg, #403050, #241d2d); border-color: #886a9b; box-shadow: 0 3px 0 #574363; color: #efdcff; }
-  .action:disabled { opacity: .45; box-shadow: none; }
   .closing { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 12px 0; padding: 12px 12px 12px 16px;
     border: 1px solid #b5873b; border-radius: 16px; background: linear-gradient(145deg, #443319, #211b13); color: #ffe3a3; }
   .closing p { margin: 0; font-weight: 700; }

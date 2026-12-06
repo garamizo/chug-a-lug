@@ -88,7 +88,7 @@ async function pinBulletin(page: import('@playwright/test').Page, name: string) 
     departAt: '2026-12-26T20:34:00.000Z', arriveAt: '2026-12-26T20:49:00.000Z'
   });
   await page.clock.install({ time: EVENT_DAY });
-  await page.goto('/live');
+  await page.goto('/notifications');
   await page.getByTestId('action-bulletin').click();
   await page.getByTestId('bulletin-body').fill('Last call at the Whistle Stop.');
   await page.getByTestId('bulletin-send').click();

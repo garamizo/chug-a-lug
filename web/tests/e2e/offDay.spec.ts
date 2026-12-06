@@ -69,10 +69,12 @@ test('off the event day Live says see you and its chat shows only today’s acti
 
 test('off the event day a Bulletin pins on Live but not on the planner', async ({ page }) => {
   await offDay(page, 'E2E Off Day Bulletin');
-  await page.goto('/live');
+  await page.goto('/notifications');
   await page.getByTestId('action-bulletin').click();
   await page.getByTestId('bulletin-body').fill('Off day: meet at the clock.');
   await page.getByTestId('bulletin-send').click();
+  await page.getByRole('link', { name: copy.backToLive }).click();
+  await expect(page).toHaveURL(/\/live$/);
   await expect(page.getByTestId('pinned-bulletin')).toBeVisible();
   // In-app navigation keeps the loaded live day, so the Bulletin and the banner would show at once.
   await page.getByTestId('menu').click();

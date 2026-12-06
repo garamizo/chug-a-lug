@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { clearRoutes, expectRaisedClose, login, openTab, seedLockedCrawl, tapDrink } from './helpers';
+import { clearRoutes, expectRaisedClose, login, openBulletinComposer, openTab, seedLockedCrawl, tapDrink } from './helpers';
 test('live actions open the Tab and camera choices and share activity with the crew', async ({ page, browser }) => {
   await login(page, 'Chat Conductor', process.env.ADMIN_PASSWORD ?? 'admin-test-password');
   await clearRoutes();
@@ -8,15 +8,19 @@ test('live actions open the Tab and camera choices and share activity with the c
   await page.goto('/live');
   await expect(page.getByTestId('route-strip').locator('[aria-current="step"]')).toBeVisible();
   await expect(page.getByTestId('route-strip')).toBeVisible();
+  // Bulletins are written from Notifications, not Live.
+  await expect(page.getByTestId('action-bulletin')).toHaveCount(0);
   const context = await browser.newContext();
   try {
     const other = await context.newPage();
     await other.clock.install({ time: new Date('2026-12-26T19:00:00Z') });
     await login(other, 'Chat Crew', process.env.CREW_PASSWORD ?? 'crew-test-password');
-    await other.goto('/live');
     // Bulletins are the Conductor's: the crew does not see the button at all.
-    await expect(other.getByTestId('crew-chat')).toBeVisible();
+    await other.goto('/notifications');
+    await expect(other.getByTestId('bulletin-list')).toBeAttached();
     await expect(other.getByTestId('action-bulletin')).toHaveCount(0);
+    await other.goto('/live');
+    await expect(other.getByTestId('crew-chat')).toBeVisible();
     await openTab(page);
     await tapDrink(page, 'beer');
     await expect(other.getByTestId('crew-chat')).toContainText('Chat Conductor');
@@ -32,7 +36,7 @@ test('live actions open the Tab and camera choices and share activity with the c
     await expect(page.getByTestId('camera-button')).toBeVisible();
     await expect(page.getByTestId('chat-send')).toHaveCount(0);
     await expect(page.getByTestId('freight-camera')).toHaveAttribute('capture', 'environment');
-    await page.getByTestId('action-bulletin').click();
+    await openBulletinComposer(page);
     await page.getByTestId('bulletin-body').fill('Meet by the platform.');
     await page.getByTestId('bulletin-send').click();
     await expect(other.getByTestId('crew-chat')).toContainText('Meet by the platform.');

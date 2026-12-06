@@ -20,8 +20,8 @@ test('before Closing Time the reel says when it starts, links back to Live, and 
     departAt: '2026-12-26T20:34:00Z', arriveAt: '2026-12-26T20:49:00Z' });
   await page.clock.install({ time: EVENT_DAY });
 
-  // A Bulletin to pin, posted from Live, and the event day's chrome on another screen.
-  await page.goto('/live');
+  // A Bulletin to pin, posted from Notifications, and the event day's chrome on another screen.
+  await page.goto('/notifications');
   await page.getByTestId('action-bulletin').click();
   await page.getByTestId('bulletin-body').fill('Meet at the clock.');
   await page.getByTestId('bulletin-send').click();

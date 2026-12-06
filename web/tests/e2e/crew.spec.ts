@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { clearRoutes, login, openTab, PB, PROOF_JPEG, seedLockedCrawl, sessionFor, setRole, tapDrink } from './helpers';
+import { clearRoutes, login, openBulletinComposer, openTab, PB, PROOF_JPEG, seedLockedCrawl, sessionFor, setRole, tapDrink } from './helpers';
 
 const CREW = process.env.CREW_PASSWORD ?? 'crew-test-password';
 const ADMIN = process.env.ADMIN_PASSWORD ?? 'admin-test-password';
@@ -45,8 +45,7 @@ test('the open Crew Board follows new users, drinks, undo and acknowledgements',
     await crew.getByTestId('tab-undo').click();
     await expect(row.locator('.tab > span[title="Beer"]')).toContainText('0');
     await crew.getByTestId('tab-close').click();
-    await page.getByTestId('tab-live').click();
-    await page.getByTestId('action-bulletin').click();
+    await openBulletinComposer(page);
     await page.getByTestId('bulletin-body').fill('Crew Board acknowledgement test.');
     await page.getByTestId('bulletin-send').click();
     await page.getByTestId('tab-crew').click();

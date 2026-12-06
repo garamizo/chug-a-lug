@@ -7,6 +7,7 @@
   import { fetchAlerts } from '$lib/live/feed';
   import { markSeen, readSeen } from '$lib/live/seen';
   import { liveDay } from '$lib/live/day.svelte';
+  import { auth } from '$lib/pb';
   import type { Alert } from '$lib/types';
   import IconLink from '$lib/components/IconLink.svelte';
 
@@ -48,6 +49,10 @@
 {/each}
 
 <h2>{copy.bulletins}</h2>
+<!-- Bulletins are the Conductor's alone, so the crew never sees the button. The composer lives in the app layout. -->
+{#if $auth.user?.is_admin}
+  <button class="speaker" data-testid="action-bulletin" disabled={!liveDay.itinerary} title={copy.tellTheCrew} onclick={() => liveDay.composing = true}><span aria-hidden="true">📣</span>{copy.bulletinAction}</button>
+{/if}
 {#if liveDay.bulletins.length === 0}<p>{copy.bulletinsLater}</p>{/if}
 <div data-testid="bulletin-list">
   {#each liveDay.bulletins as bulletin (bulletin.id)}
@@ -65,5 +70,10 @@
   .row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; }
   .title { flex-grow: 1; font-size: 15.5px; font-weight: 700; }
   .when { flex: none; font-size: 12px; color: #9a9a9a; }
+  .speaker { display: flex; width: 100%; margin: 0 0 8px; align-items: center; justify-content: center; gap: 8px; border-radius: 16px; padding: 8px 5px;
+    border: 1px solid #886a9b; color: #efdcff; background: linear-gradient(145deg, #403050, #241d2d); box-shadow: 0 3px 0 #574363; font-size: 13px; }
+  .speaker span { font-size: 22px; line-height: 1.2; }
+  .speaker:active { transform: translateY(2px); box-shadow: none; }
+  .speaker:disabled { opacity: .45; box-shadow: none; }
   .body { margin: 4px 0 0; font-size: 14px; line-height: 1.45; color: #b4b4b4; }
 </style>

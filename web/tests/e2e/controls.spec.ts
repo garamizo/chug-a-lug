@@ -56,8 +56,9 @@ test('the Bulletin composer closes on a tap outside, Escape, or going to another
     await expect(page.getByTestId('bulletin-sheet')).toBeVisible();
   };
   await page.goto('/');
-  await page.getByTestId('nav-live').click();
-  await expect(page).toHaveURL(/\/live$/);
+  await page.getByTestId('menu').click();
+  await page.getByTestId('menu-notifications').click();
+  await expect(page).toHaveURL(/\/notifications$/);
   await open();
   await page.getByTestId('bulletin-scrim').click({ position: { x: 10, y: 10 } });
   await expect(page.getByTestId('bulletin-sheet')).toBeHidden();
@@ -67,6 +68,6 @@ test('the Bulletin composer closes on a tap outside, Escape, or going to another
   await open();
   // Back is a client-side navigation here, the same as leaving through any other control.
   await page.evaluate(() => history.back());
-  await expect(page).not.toHaveURL(/\/live$/);
+  await expect(page).not.toHaveURL(/\/notifications$/);
   await expect(page.getByTestId('bulletin-sheet')).toBeHidden();
 });
