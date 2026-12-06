@@ -24,7 +24,8 @@ test('opening a section closes the one that was open', async ({ page }) => {
   await page.goto('/docs');
   await page.getByTestId('guide-summary-join').click();
   await expect(page.getByTestId('guide-section-join')).toHaveAttribute('open', '');
-  await page.getByTestId('guide-summary-live').click();
+  // An open walkthrough holds the screen, so another topic opens from a link (or after closing this one).
+  await page.evaluate(() => { location.hash = 'live'; });
   await expect(page.getByTestId('guide-section-live')).toHaveAttribute('open', '');
   await expect(page.getByTestId('guide-section-join')).not.toHaveAttribute('open', /.*/);
 });
@@ -32,7 +33,7 @@ test('older phones without exclusive details still get one section at a time', a
   await page.goto('/docs');
   await page.evaluate(() => { for (const d of document.querySelectorAll('details')) d.removeAttribute('name'); });
   await page.getByTestId('guide-summary-join').click();
-  await page.getByTestId('guide-summary-live').click();
+  await page.evaluate(() => { location.hash = 'live'; });
   await expect(page.getByTestId('guide-section-live')).toHaveAttribute('open', '');
   await expect(page.getByTestId('guide-section-join')).not.toHaveAttribute('open', /.*/);
 });
@@ -270,6 +271,32 @@ test('the ring stays whole on a target at the picture edge', async ({ page }) =>
   expect(r.y + r.height).toBeLessThanOrEqual(f.y + f.height + 0.5);
 });
 
+for (const size of [{ width: 375, height: 548 }, { width: 390, height: 844 }, { width: 1280, height: 800 }]) {
+  test(`an open walkthrough fills the screen and holds it until closed at ${size.width}×${size.height}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await page.goto('/docs');
+    const sec = await openSection(page, 'join');
+    await settle(page);
+    const top = await page.evaluate(() => document.querySelector('header.top')!.getBoundingClientRect().bottom);
+    const box = async () => (await sec.boundingBox())!;
+    expect(Math.abs((await box()).y - (top + 12)), 'top').toBeLessThanOrEqual(2);
+    expect(Math.abs((await box()).y + (await box()).height - (size.height - 12)), 'bottom').toBeLessThanOrEqual(2);
+    for (const id of ['walk-back', 'walk-next']) await expect(sec.getByTestId(id)).toBeInViewport({ ratio: 1 });
+    // While open the page holds the topic in place …
+    await page.mouse.move(size.width / 2, size.height / 2);
+    await page.mouse.wheel(0, 300);
+    await expect.poll(async () => Math.abs(Math.round((await box()).y - (top + 12)))).toBeLessThanOrEqual(1);
+    // … closed, it lets go (whether there is anything to scroll depends on the screen).
+    await sec.getByTestId('guide-summary-join').click();
+    await expect(sec).not.toHaveAttribute('open', '');
+    await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).scrollSnapType)).toBe('none');
+    if (size.height < 600) {
+      const before = await page.evaluate(() => scrollY);
+      await page.mouse.wheel(0, 300);
+      await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(before);
+    }
+  });
+}
 test('the guide served before any script says noindex', async ({ request }) => {
   expect(await (await request.get('/docs')).text()).toContain('<meta name="robots" content="noindex, nofollow"');
 });

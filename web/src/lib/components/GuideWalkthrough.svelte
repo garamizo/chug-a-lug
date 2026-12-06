@@ -2,7 +2,7 @@
   // One section's steps, one at a time: a screenshot with a ring round the target and a numbered
   // balloon pointing at it, or a card for a step outside the app. Back / Next / Done, swipe, arrow keys.
   // Spec: docs/superpowers/specs/2026-12-05-guide-simplify-design.md, "Walkthrough".
-  import { onMount, tick } from 'svelte';
+  import { tick } from 'svelte';
   import { guideUi, type GuideSection } from '$lib/guide';
   import { parseRich } from '$lib/guideText';
   import { panOffset, placeBalloon, type Rect } from '$lib/guideBalloon';
@@ -21,31 +21,22 @@
   const shot = $derived(current?.shot ? shots[current.shot] : undefined);
   const plain = (t: string) => parseRich(t).map((p) => p.text).join('');
 
-  // Measured: the stage's width, the window's height, the top bar, and the balloon's own size.
+  // Measured: the stage (the open topic fills one screen; the stage is what Back and Next leave of it)
+  // and the balloon's own size.
   let stageWidth = $state(0);
+  let room = $state(0);
   const frameWidth = $derived(Math.max(0, stageWidth - 2)); // inside the frame's 1px border
-  let innerHeight = $state(0);
-  let topBar = $state(64);
   let balloonSize = $state({ width: 0, height: 0 });
-  // Section header, controls and margins under the sticky top bar (spec: the frame and controls fit one screen).
-  const CHROME = 56 + 72 + 24;
   const GAP = 10;
 
   const scale = $derived(shot && frameWidth ? frameWidth / shot.width : 0);
   const imageHeight = $derived(shot ? shot.height * scale : 0);
-  const room = $derived(innerHeight - topBar - CHROME);
   const target = $derived.by((): Rect | undefined => {
     const r = shot && current?.target ? shot.targets[current.target] : undefined;
     return r && { x: r.x * scale, y: r.y * scale, width: r.width * scale, height: r.height * scale };
   });
-  // The frame's height for a picture `h` tall: all of it, or the room under the header (never under 240).
-  const fit = (imgHeight: number, h: number) => Math.min(imgHeight, Math.max(240, h));
-  // Every step of a section gets the same stage, the tallest of them, so Back and Next never move.
-  const CARD = 200;
-  const stageHeight = $derived(frameWidth ? Math.max(...steps.map((s) => {
-    const sh = s.shot ? shots[s.shot] : undefined;
-    return sh ? fit(sh.height * frameWidth / sh.width, room) + 2 : CARD;
-  })) : 0);
+  // The picture's height inside a frame given `h` of the stage: all of it, or what fits (the frame's border is 2px).
+  const fit = (imgHeight: number, h: number) => Math.min(imgHeight, Math.max(0, h - 2));
   // The ring sits 4px outside its target, but never past the picture's edge (the frame would cut it off).
   const ring = $derived.by(() => {
     if (!target) return undefined;
@@ -95,16 +86,7 @@
     else if (e.key === 'ArrowLeft' && step > 0) { back(); e.preventDefault(); }
   }
 
-  onMount(() => {
-    const main = document.querySelector('main');
-    const read = () => { topBar = parseFloat(main ? getComputedStyle(main).getPropertyValue('--top-bar') : '') || 64; };
-    read();
-    addEventListener('resize', read);
-    return () => removeEventListener('resize', read);
-  });
 </script>
-
-<svelte:window bind:innerHeight />
 
 {#snippet rich(s: string)}{#each parseRich(s) as part, i (i)}{#if part.kind === 'bold'}<strong>{part.text}</strong>{:else if part.kind === 'button'}<span class="btn">{part.text}</span>{:else}{part.text}{/if}{/each}{/snippet}
 
@@ -114,7 +96,7 @@
     <p class="sr" aria-live="polite">{guideUi.stepOf(step + 1, steps.length)}: {plain(current.text)}</p>
     <!-- Swiping is a touch shortcut; Back and Next are the accessible controls. -->
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="stage" bind:clientWidth={stageWidth} style:min-height={stageHeight ? `${stageHeight}px` : null} {onpointerdown} {onpointerup} onpointercancel={() => (start = null)}>
+    <div class="stage" bind:clientWidth={stageWidth} bind:clientHeight={room} {onpointerdown} {onpointerup} onpointercancel={() => (start = null)}>
       {#if shot && current.shot}
         <div class="frame" data-testid="walk-frame" style:height="{layout.frameHeight + 2}px">
           <div class="shot" style:aspect-ratio="{shot.width} / {shot.height}" style:transform="translateY({-layout.pan}px)">
@@ -149,9 +131,10 @@
 <ol class="print" data-testid="walk-print">{#each steps as s, i (i)}<li>{@render rich(s.text)}</li>{/each}</ol>
 
 <style>
-  .walk { margin: 0 0 8px; }
+  .walk { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .stage { position: relative; display: flex; flex-direction: column; max-width: 360px; margin: 0 auto; touch-action: pan-y; user-select: none; }
+  .stage { position: relative; flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column;
+    width: 100%; max-width: 360px; align-self: center; touch-action: pan-y; user-select: none; }
   .frame { position: relative; overflow: hidden; border-radius: 12px; border: 1px solid #333; background: #111; }
   .shot { position: relative; width: 100%; transition: transform 0.2s ease; }
   .shot img { display: block; width: 100%; height: 100%; }
@@ -169,12 +152,13 @@
   .n { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px;
     border-radius: 50%; background: var(--gold); color: #111; font-weight: 800; font-size: 16px; }
   .text { padding-top: 1px; }
-  .card { flex: 1; min-height: 200px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+  .card { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
     padding: 20px; border-radius: 12px; border: 1px solid #333; background: #141414; text-align: center; }
   .card .icon { font-size: 56px; line-height: 1; }
   .card p { margin: 0; color: #fff !important; font-size: 18px; }
   .card .n { margin-right: 6px; vertical-align: middle; }
-  .controls { display: flex; align-items: center; justify-content: space-between; gap: 12px; max-width: 360px; margin: 10px auto 0; }
+  .controls { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    width: 100%; max-width: 360px; align-self: center; margin-top: 10px; }
   .controls button { flex: 1 1 0; min-width: 0; height: 48px; padding: 0 10px; font-size: 17px; font-weight: 700; border-radius: 12px; }
   .count { flex: none; white-space: nowrap; color: #aaa; font-size: 15px; }
   strong { color: #fff; }

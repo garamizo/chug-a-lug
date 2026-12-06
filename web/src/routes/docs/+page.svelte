@@ -13,6 +13,8 @@
   let steps = $state<Record<string, number>>(Object.fromEntries(guide.map((s) => [s.id, 0])));
   // Which sections are open, as the browser last reported (a walkthrough renders only while open).
   let opened = $state<Record<string, boolean>>({});
+  // Each header's height: an open walkthrough topic is one screen tall, header included.
+  let headers = $state<Record<string, number>>({});
   function onsummaryclick(id: string, e: MouseEvent) {
     if ((e.currentTarget as HTMLElement).closest('details')?.open) return;
     steps[id] = 0;
@@ -82,8 +84,8 @@
   <p class="lead">{guideUi.lead}</p>
 
   {#each guide as s (s.id)}
-    <details name="guide" id={s.id} class="section" data-testid="guide-section-{s.id}" {ontoggle}>
-      <summary data-testid="guide-summary-{s.id}" onclick={(e) => onsummaryclick(s.id, e)}>
+    <details name="guide" id={s.id} class="section" class:walkable={!!s.steps} style:--header="{headers[s.id] ?? 56}px" data-testid="guide-section-{s.id}" {ontoggle}>
+      <summary data-testid="guide-summary-{s.id}" bind:offsetHeight={headers[s.id]} onclick={(e) => onsummaryclick(s.id, e)}>
         <span class="title">{s.title}</span>
         {#if s.tag}<span class="tag {s.tag}" data-testid="guide-tag-{s.id}">{guideUi.tags[s.tag]}</span>{/if}
         <span class="chev" aria-hidden="true">›</span>
@@ -96,7 +98,6 @@
           <ol class="steps">{#each list.items as item, i (i)}<li>{@render rich(item)}</li>{/each}</ol>
         {/each}
         {#if s.bullets}<ul>{#each s.bullets as b, i (i)}<li>{@render rich(b)}</li>{/each}</ul>{/if}
-        {#if s.trouble}<p class="trouble"><strong>{guideUi.trouble}</strong> {@render rich(s.trouble)}</p>{/if}
       </div>
     </details>
   {/each}
@@ -110,6 +111,12 @@
   h3 { font-size: 18px; margin: 18px 0 4px; color: #fff; }
   details.section { border: 1px solid #2f2f2f; border-radius: 14px; background: #1a1a1a; margin: 12px 0;
     scroll-margin-top: calc(var(--top-bar, 64px) + 12px); }
+  /* An open walkthrough topic fills the screen under the top bar and holds it there; close it to scroll on.
+     svh: the height with the browser's bars showing, so it does not change as they hide. */
+  details.walkable[open] { scroll-snap-align: start; }
+  details.walkable[open] > .body { box-sizing: border-box; display: flex; flex-direction: column;
+    height: calc(100svh - var(--top-bar, 64px) - 24px - 2px - var(--header)); }
+  :global(html:has(details.walkable[open])) { scroll-snap-type: y mandatory; }
   summary { list-style: none; display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 8px 14px;
     cursor: pointer; color: #fff; font-size: 19px; font-weight: 700; line-height: 1.3; }
   summary::-webkit-details-marker { display: none; }
@@ -127,13 +134,14 @@
   strong { color: #fff; }
   .btn { display: inline-block; background: var(--gold); color: #111; font-weight: 700; border-radius: 8px;
     padding: 0 10px; line-height: 1.6; white-space: nowrap; }
-  .trouble { font-size: 15px; color: #aaa !important; margin-top: 14px; }
   @media print {
     :global(body) { background: #fff !important; color: #000 !important; }
     :global(header.top), :global(footer.credit), .chev { display: none !important; }
     .guide, .guide :global(p), h1, h3, strong, li, summary { color: #000 !important; }
     .steps li::marker { color: #000; }
     details.section { background: #fff; border-color: #ccc; break-inside: avoid; }
+    details.walkable[open] > .body { height: auto; display: block; }
+    :global(html) { scroll-snap-type: none !important; }
     .tag { border: 1px solid #999; background: #fff !important; color: #000 !important; }
   }
 </style>

@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { datesIn, parseRich } from '../../src/lib/guideText';
 import { guide, guideTitle, guideUi, wordsIn } from '../../src/lib/guide';
+import { copy } from '../../src/lib/labels';
 import targets from '../../src/lib/guideTargets.json';
 import { rectInside } from '../../scripts/guide-shots-lib.mjs';
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -34,7 +35,7 @@ it('every step is one short line', () => {
   for (const s of guide) for (const step of s.steps ?? []) expect(wordsIn(step.text), step.text).toBeLessThanOrEqual(12);
 });
 it('the whole guide is under 600 words', () => {
-  const texts = [guideTitle, guideUi.lead, ...guide.flatMap((s) => [s.title, s.lead ?? '', s.trouble ?? '', ...(s.steps ?? []).map((t) => t.text),
+  const texts = [guideTitle, guideUi.lead, ...guide.flatMap((s) => [s.title, s.lead ?? '', ...(s.steps ?? []).map((t) => t.text),
     ...(s.bullets ?? []), ...(s.lists ?? []).flatMap((l) => [l.title, ...l.items])])];
   expect(texts.reduce((n, t) => n + wordsIn(t), 0)).toBeLessThan(600);
 });
@@ -71,6 +72,14 @@ it('help promises no sending it cannot do', () => {
   const help = JSON.stringify(section('help'));
   expect(help).not.toMatch(/send when/i);
   expect(help).toMatch(/try again/i);
+});
+it('a walkthrough topic is only its steps; the tips live under help', () => {
+  // An open walkthrough fills the screen, so nothing may sit below Back and Next.
+  for (const s of guide.filter((g) => g.steps)) expect(Object.keys(s).sort(), s.id).toEqual(['id', 'steps', 'tag', 'title']);
+  const help = guide.find((s) => s.id === 'help')!.bullets!.join(' ');
+  for (const tip of ['spam', copy.sendAgain, 'Open in browser', 'train card', 'saves by itself', '30 minutes'])
+    expect(help, tip).toContain(tip);
+  expect(help).not.toContain(copy.undoDrink);
 });
 it('stepOf counts from one', () => { expect(guideUi.stepOf(3, 7)).toBe('3 of 7'); });
 it('app.html tells search engines to stay away', () => {

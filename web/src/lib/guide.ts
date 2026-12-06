@@ -12,7 +12,7 @@ export type GuideTag = 'first-time' | 'on-the-day' | 'optional';
 export type GuideStep = { text: string; shot?: string; target?: string; icon?: string };
 export type GuideSection = {
   id: string; title: string; tag?: GuideTag; steps?: GuideStep[];
-  lead?: string; bullets?: string[]; lists?: { title: string; items: string[] }[]; trouble?: string;
+  lead?: string; bullets?: string[]; lists?: { title: string; items: string[] }[];
 };
 
 const L = labels;
@@ -26,7 +26,6 @@ export const guideUi = {
   next: 'Next',
   done: 'Done',
   stepOf: (n: number, m: number) => `${n} of ${m}`,
-  trouble: 'Trouble?',
   shotAlt: {
     join: 'The Create an account screen: name, email address, password and Continue.',
     'sign-in': 'The Welcome back screen with Forgot password?',
@@ -57,8 +56,7 @@ export const guide: GuideSection[] = [
       { shot: 'join', target: 'continue', text: `Tap [[${authCopy.continue}]].` },
       { icon: '✉️', text: 'Open your email. Find the **6-digit code**.' },
       { icon: '🔢', text: `Back in the app, type the code. Tap [[${copy.confirmCode}]].` }
-    ],
-    trouble: `No code? Check spam, or tap **${copy.sendAgain}** after a minute. Link opened inside WhatsApp or Facebook? Tap **⋮** or **…** and choose **Open in browser**.`
+    ]
   },
   {
     id: 'live', title: `On the day: ${L.livePhase}`, tag: 'on-the-day',
@@ -68,8 +66,7 @@ export const guide: GuideSection[] = [
       { shot: 'live', target: 'stops', text: 'Our stops today. The gold dot is where we are.' },
       { shot: 'live', target: 'chat', text: 'Crew chat. Type, or tap the camera for a photo.' },
       { shot: 'live', target: 'bar', text: `**${L.lockedItinerary}** shows the whole day. **${L.userRoster}** shows everyone.` }
-    ],
-    trouble: 'Lost? The train card says which station and what time. Or ask in the chat.'
+    ]
   },
   {
     id: 'tab', title: 'Log a drink', tag: 'on-the-day',
@@ -78,8 +75,7 @@ export const guide: GuideSection[] = [
       { shot: 'tab', target: 'buttons', text: "Tap what you're having." },
       { icon: '📷', text: 'Snap a photo. It counts once it sends.' },
       { icon: '📣', text: `A Conductor's **${L.broadcast}** stays on top until you tap [[${copy.gotIt}]].` }
-    ],
-    trouble: `Tapped the wrong one? Tap **${copy.undoDrink}** on the message that pops up.`
+    ]
   },
   {
     id: 'plan', title: 'Plan a route', tag: 'optional',
@@ -92,8 +88,7 @@ export const guide: GuideSection[] = [
       { shot: 'venue', target: 'add', text: `Tap [[${copy.addThisStop}]].` },
       { shot: 'departure', target: 'departure', text: 'Pick the train we leave on.' },
       { icon: '🗳️', text: `When asked, vote **${copy.go}** or **${copy.nogo}** on the final route.` }
-    ],
-    trouble: 'It saves by itself. A warning means no train fits: pick another train.'
+    ]
   },
   {
     id: 'phone', title: 'Add the app to your phone', tag: 'optional',
@@ -120,16 +115,19 @@ export const guide: GuideSection[] = [
       { shot: 'forgot', target: 'send', text: `Tap [[${copy.emailMeLink}]].` },
       { icon: '✉️', text: 'Open the email and tap the link within 30 minutes.' },
       { icon: '🔑', text: `Type a new password. Tap [[${copy.setPassword}]].` }
-    ],
-    trouble: 'No email? Check spam. Link expired? Start again.'
+    ]
   },
   {
     id: 'help', title: "Something's not working?",
     bullets: [
       `**Signed out?** Go to **chugalug.app**, type your email and password, tap **${copy.signIn}**.`,
+      `**No code?** Check spam, or tap **${copy.sendAgain}** after a minute.`,
+      "**Join link opened inside WhatsApp or Facebook?** Tap **⋮** or **…** and choose **Open in browser**. Still nothing? Ask the Conductor for a new one.",
+      '**Lost?** The train card says which station and what time. Or ask in the chat.',
       "**No signal?** You still see the last plan. Messages, photos and drinks don't send: try again when you have signal.",
       '**"Timetable only"?** Times come from the Metra schedule. That\'s fine.',
-      "**Join link doesn't work?** Ask the Conductor for a new one.",
+      '**No reset email?** Check spam. The link works for 30 minutes; after that, start again.',
+      '**Planning a route?** It saves by itself. A warning means no train fits: pick another train.',
       '**Page stuck or empty?** Close the app completely and open it again.',
       '**Still stuck?** Ask the Conductor.'
     ]

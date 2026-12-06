@@ -104,6 +104,11 @@ export async function layoutViolations(page: Page, skip: LayoutRule[] = []): Pro
     const scrollers = [document.scrollingElement!, ...document.querySelectorAll('*')].filter((el) =>
       el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth);
     const saved = scrollers.map((el) => [el, el.scrollLeft, el.scrollTop] as const);
+    // A page held on one part by a mandatory snap (an open guide topic) pulls scrollIntoView back: a
+    // control outside that part is out of reach until it is let go, not covered. The state with the
+    // page let go checks it.
+    const held = getComputedStyle(document.documentElement).scrollSnapType.includes('mandatory');
+    const holders = held ? [...document.querySelectorAll('*')].filter((e) => getComputedStyle(e).scrollSnapAlign !== 'none') : [];
     for (const el of controls) {
       if (getComputedStyle(el).pointerEvents === 'none') continue;
       el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
@@ -115,6 +120,7 @@ export async function layoutViolations(page: Page, skip: LayoutRule[] = []): Pro
       // control clipped on the focused side is still reported.
       const side = el.closest('.cell.left, .cell.right'), focused = el.closest<HTMLElement>('[data-focused]')?.dataset.focused;
       if (side && focused && !side.classList.contains(focused)) continue;
+      if (held && !holders.some((h) => h.contains(el))) continue;
       const hit = document.elementFromPoint(x, y);
       const ok = !!hit && (hit === el || el.contains(hit) || (hit instanceof HTMLLabelElement && hit.control === el));
       if (!ok) out.push(['covered', `${describe(el)} is under ${hit ? describe(hit) : 'nothing'}`]);
