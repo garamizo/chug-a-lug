@@ -347,14 +347,21 @@ function planGroup(
   }
   if (out) nextArrival = out.arriveMin;
 
-  // Venues kk..last share the venue time evenly (floor, the remainder on the last); inner hops walk as today.
+  // Inner venues kk..n-2 stay their own dwell_min. When they do not fit before the chosen train, the
+  // excess comes off the latest inner venues first, down to 0, in the leg times only.
   const legs: ComputedLeg[] = [];
   const V = leave - startAt - W(kk) - walkL;
-  const n = g.length - kk;
-  const share = Math.floor(V / n);
+  const stay: number[] = [];
+  for (let j = kk; j + 1 < g.length; j++) stay.push(g[j].dwell_min);
+  let excess = stay.reduce((n, m) => n + m, 0) - V;
+  for (let i = stay.length - 1; i >= 0 && excess > 0; i--) {
+    const cut = Math.min(stay[i], excess);
+    stay[i] -= cut;
+    excess -= cut;
+  }
   let t = startAt;
   for (let j = kk; j + 1 < g.length; j++) {
-    const readyMin = t + share;
+    const readyMin = t + stay[j - kk];
     const plan = planLeg(s, g[j].station_id, g[j + 1].station_id, readyMin + g[j].walk_min, opts.date);
     const arriveMin = plan.arriveMin + g[j + 1].walk_min;
     legs.push({ fromStopId: g[j].id, toStopId: g[j + 1].id, kind: plan.kind, readyMin, departMin: plan.departMin, arriveMin, segments: plan.segments });

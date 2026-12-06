@@ -92,10 +92,10 @@ describe('recomputeLegs', () => {
       { id: 'b', order: 2, station_id: 'WHEATON', dwell_min: 90, walk_min: 8 }
     ]);
     // a: target 660+60+5 = 725 snaps to UW1 at 670 (55 away) over UW3 at 790 (65). b+c (Wheaton):
-    // arrive 698, target 698+120+11+3 = 832 snaps to UW3 at 810; V = 810-698-11-3 = 98, 49 each.
+    // arrive 698, target 698+120+11+3 = 832 snaps to UW3 at 810; V = 810-698-11-3 = 98, b keeps its own 90.
     expect(legs.map((l) => [l.fromStopId, l.toStopId, l.kind, l.readyMin, l.departMin, l.arriveMin])).toEqual([
       ['a', 'b', 'train', 665, 670, 698],
-      ['b', 'c', 'walk', 747, 755, 758],
+      ['b', 'c', 'walk', 788, 796, 799],
       ['c', 'd', 'train', 807, 810, 834]
     ]);
     expect(legs[0].segments[0]).toMatchObject({ kind: 'train', tripId: 'UW1' });
@@ -427,21 +427,51 @@ describe('recomputeLegs: one layover per station', () => {
   it('the station total is the sum of its stops', () => {
     const legs = recomputeLegs(s, { date: D, startMin: 600 }, pair);
     expect(legs.map((l) => [l.fromStopId, l.toStopId, l.kind, l.readyMin, l.departMin, l.arriveMin])).toEqual([
-      ['a1', 'a2', 'walk', 635, 635, 635], // V = 70, 35 each
+      ['a1', 'a2', 'walk', 630, 630, 630], // a1 keeps its own 30; a2 takes the rest
       ['a2', 'b', 'train', 670, 670, 690]
     ]);
     expect(legs[0].choices).toBeUndefined();
   });
-  it('splits the venue time evenly, the remainder on the last venue', () => {
+  it('inner venues keep their own minutes, the last venue takes the rest', () => {
     // W = (2+3) + (3+5) = 13, walk_l 5: target 678 snaps to 670, V = 670 - 600 - 13 - 5 = 52 over
-    // three venues: 17, 17, 18.
+    // three venues: the inner two keep 10 each and the last takes 32.
     const legs = recomputeLegs(s, { date: D, startMin: 600 }, [
       { id: 'a1', order: 1, station_id: 'ELMHURST', dwell_min: 10, walk_min: 2 },
       { id: 'a2', order: 2, station_id: 'ELMHURST', dwell_min: 10, walk_min: 3 },
       { id: 'a3', order: 3, station_id: 'ELMHURST', dwell_min: 40, walk_min: 5 },
       { id: 'b', order: 4, station_id: 'WHEATON', dwell_min: 60, walk_min: 0 }
     ]);
-    expect(legs.map((l) => [l.readyMin, l.departMin, l.arriveMin])).toEqual([[617, 619, 622], [639, 642, 647], [665, 670, 690]]);
+    expect(legs.map((l) => [l.readyMin, l.departMin, l.arriveMin])).toEqual([[610, 612, 615], [625, 628, 633], [665, 670, 690]]);
+  });
+  it('inner legs leave each venue after its own dwell_min', () => {
+    const legs = recomputeLegs(s, { date: D, startMin: 600 }, [
+      { id: 'a', order: 1, station_id: 'ELMHURST', dwell_min: 30, walk_min: 5 },
+      { id: 'b', order: 2, station_id: 'ELMHURST', dwell_min: 50, walk_min: 5 },
+      { id: 'c', order: 3, station_id: 'WHEATON', dwell_min: 60, walk_min: 0 }
+    ]);
+    expect(legs[0]).toMatchObject({ fromStopId: 'a', toStopId: 'b', readyMin: 600 + 30 }); // arrival at a is 600
+  });
+  it('inner venues are compressed from the latest backwards when the train leaves earlier than typed', () => {
+    // S = 610, T = 90, target 700 snaps to the 670 train, 30 early: V = 60 for 80 typed inner minutes, so b gives up 20.
+    const stops: StopInput[] = [
+      { id: 'a', order: 1, station_id: 'ELMHURST', dwell_min: 40, walk_min: 0 },
+      { id: 'b', order: 2, station_id: 'ELMHURST', dwell_min: 40, walk_min: 0 },
+      { id: 'c', order: 3, station_id: 'ELMHURST', dwell_min: 10, walk_min: 0 },
+      { id: 'd', order: 4, station_id: 'WHEATON', dwell_min: 60, walk_min: 0 }
+    ];
+    const legs = recomputeLegs(s, { date: D, startMin: 610 }, stops);
+    expect(legs.map((l) => l.readyMin)).toEqual([650, 670, 670]); // a keeps 40; b, the latest inner venue, gives up the 20 minutes; c has none left
+    expect(legs[2]).toMatchObject({ fromStopId: 'c', departMin: 670 });
+    for (let i = 1; i < legs.length; i++) expect(legs[i].readyMin).toBeGreaterThanOrEqual(legs[i - 1].readyMin);
+    expect(stops.map((v) => v.dwell_min)).toEqual([40, 40, 10, 60]); // typed minutes are never rewritten
+  });
+  it('a zero-minute venue with a zero walk gives the next venue the same arrival', () => {
+    const legs = recomputeLegs(s, { date: D, startMin: 600 }, [
+      { id: 'a', order: 1, station_id: 'ELMHURST', dwell_min: 0, walk_min: 0 },
+      { id: 'b', order: 2, station_id: 'ELMHURST', dwell_min: 30, walk_min: 0 },
+      { id: 'c', order: 3, station_id: 'WHEATON', dwell_min: 60, walk_min: 0 }
+    ]);
+    expect(legs[0]).toMatchObject({ fromStopId: 'a', toStopId: 'b', arriveMin: 600 });
   });
   it('groups by consecutive station regardless of direction', () => {
     const out = [
