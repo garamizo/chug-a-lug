@@ -1,10 +1,12 @@
 <script lang="ts">
   // One stop card on the line map: number, name, times and the train leg that leaves this stop.
-  // Stops at one station share one layover: only the station's last card has the select (which
-  // train out, from the planner's choices) or, read-only, the layover line. Order is fixed by the
-  // line; only stops at the same station can be swapped, with the small arrows in the corner.
+  // Stops at one station share one stay: the station's first card shows when the crew arrives, its
+  // last card when it leaves and which train out (the select, from the planner's choices) or,
+  // read-only, the layover line. The places before the last get a minutes box ("Time here"): the
+  // last place takes whatever the station's stay leaves. Order is fixed by the line; only stops at
+  // the same station can be swapped, with the small arrows in the corner.
   import { copy } from '$lib/labels';
-  import { dwellOptions, type DwellOption } from '$lib/dwell';
+  import { dwellOptions, MAX_DWELL, type DwellOption } from '$lib/dwell';
   import { fmtDur, fmtTime } from '$lib/time';
   import type { DwellChoice, Leg, StopLike } from '$lib/types';
   import type { Side } from '$lib/lineMap';
@@ -12,17 +14,23 @@
   import IconButton from './IconButton.svelte';
 
   let { stop, photo = null, index, arriveAt, leaveAt, editable, last, href, side = 'left', leg, legReason, names, canUp = false, canDown = false,
-    inner, choices, groupSize, selected, layover, ongroup, onmove, onremove, onopen }: {
+    position, minutes, onminutes, choices, innerMinutes, selected, layover, ongroup, onmove, onremove, onopen }: {
     stop: StopLike; photo?: string | null; index: number; arriveAt: Date | null; leaveAt: Date | null; editable: boolean; last: boolean;
     href: string; side?: Side; leg: Leg | undefined; legReason?: string; names: Record<string, string>;
     /** Whether the previous / next stop is at the same station (the only moves allowed). */
     canUp?: boolean; canDown?: boolean;
-    /** Not the station's last stop: no select and no layover line. */
-    inner: boolean;
+    /** Where the card sits in its station's run: Arrive shows on `only|first`, Leave on `only|last`. */
+    position: 'only' | 'first' | 'middle' | 'last';
+    /** An inner place's own minutes (its stored `dwell_min`), for the box or the read-only line. */
+    minutes: number;
+    /** A whole number of minutes typed at an inner place; resolves to what the box should then show. */
+    onminutes: (m: number) => Promise<number>;
     /** The planner's trains out of the station (empty without a preview, walk-only, or feed down). */
-    choices: DwellChoice[]; groupSize: number;
-    /** The station total the select shows; picking another calls `ongroup` with it. */
-    selected: number; ongroup: (total: number) => void | Promise<void>;
+    choices: DwellChoice[];
+    /** The minutes typed at the station's inner places: the select offers no total the last place cannot hold. */
+    innerMinutes: number;
+    /** The station total the select shows; picking another calls `ongroup` with it (false: refused). */
+    selected: number; ongroup: (total: number) => Promise<boolean>;
     /** The station's layover from the legs, for the read-only line; null when it cannot be told. */
     layover: number | null;
     onmove?: (dir: -1 | 1) => void; onremove: () => void;
@@ -30,14 +38,29 @@
     onopen?: (id: string) => void;
   } = $props();
 
+  const inner = $derived(position === 'first' || position === 'middle');
   const kind = $derived(copy[`kind_${stop.kind ?? 'other'}`]);
-  const options = $derived(dwellOptions(choices, groupSize, selected));
+  const options = $derived(dwellOptions(choices, innerMinutes, selected));
   const optionLabel = (o: DwellOption) =>
     o.depart ? `${fmtTime(o.depart)} · ${fmtDur(o.value)} ${copy.layoverLower}` : o.current && choices.length ? `${fmtDur(o.value)} ${copy.layoverLower} (${copy.current})` : fmtDur(o.value);
 
   async function pick(event: Event) {
-    const v = Number((event.target as HTMLSelectElement).value);
-    if (Number.isFinite(v) && v !== selected) await ongroup(v);
+    const el = event.target as HTMLSelectElement;
+    const v = Number(el.value);
+    if (!Number.isFinite(v) || v === selected) return;
+    // A refused pick puts the station's own total back; an accepted one shows once the plan reloads.
+    if (!(await ongroup(v))) el.value = String(selected);
+  }
+
+  // Only a whole number of minutes in 0 … 600 is a time; anything else puts the stored one back.
+  async function commitMinutes(event: Event) {
+    const el = event.currentTarget as HTMLInputElement;
+    const raw = el.value.trim();
+    const m = /^\d+$/.test(raw) ? Number(raw) : NaN;
+    if (!(m <= MAX_DWELL) || m === minutes) { el.value = String(minutes); return; }
+    const shown = await onminutes(m);
+    // Typing again meanwhile wins over the answer to the earlier value.
+    if (document.activeElement !== el) el.value = String(shown);
   }
 </script>
 
@@ -52,16 +75,26 @@
   <a {href} class="head" data-testid="stop-link-{index}" onclick={(e) => { if (onopen) { e.preventDefault(); onopen(stop.id); } }}><span class="num">{index + 1}</span>{#if photo}<img class="photo" src={photo} alt="" width="48" height="48" loading="lazy" data-testid="stop-photo-{index}" />{/if}<strong>{stop.name}</strong></a>
   <p class="meta">{kind} · {names[stop.station_id] ?? stop.station_name ?? stop.station_id} · {stop.walk_min} {copy.walkMinutes}</p>
   <p class="times">
-    {#if arriveAt}<span>{copy.arrive} <strong>{fmtTime(arriveAt)}</strong></span>{/if}
-    {#if leaveAt}<span>{copy.leave} <strong>{fmtTime(leaveAt)}</strong></span>{/if}
+    {#if arriveAt && (position === 'only' || position === 'first')}<span>{copy.arrive} <strong>{fmtTime(arriveAt)}</strong></span>{/if}
+    {#if leaveAt && (position === 'only' || position === 'last')}<span>{copy.leave} <strong>{fmtTime(leaveAt)}</strong></span>{/if}
   </p>
-  {#if !inner && editable}
+  {#if inner && editable}
+    <label class="inline">{copy.timeHere}
+      <span class="box">
+        <input type="number" inputmode="numeric" min="0" max={MAX_DWELL} step="1" value={String(minutes)} onchange={commitMinutes}
+          onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }} data-testid="minutes-{index}" />
+        <span>{copy.minutes}</span>
+      </span>
+    </label>
+  {:else if inner}
+    <p class="meta" data-testid="stay-{index}">{fmtDur(minutes)}</p>
+  {:else if editable}
     <label class="inline">{choices.length ? copy.departure : copy.layover}
       <select value={String(selected)} onchange={pick} data-testid="dwell-{index}">
         {#each options as o (o.value)}<option value={String(o.value)}>{optionLabel(o)}</option>{/each}
       </select>
     </label>
-  {:else if !inner && layover !== null}
+  {:else if layover !== null}
     <p class="meta">{fmtDur(layover)} {copy.layoverLower}</p>
   {/if}
   {#if !last}<LegRow {leg} {index} {names} reason={legReason} />{/if}
@@ -79,6 +112,8 @@
   .meta { color: #aaa; font-size: 13px; margin: 6px 0 0; line-height: 1.4; }
   .times { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 6px 0 0; font-size: 14px; color: #ccc; line-height: 1.4; }
   .inline { display: flex; flex-direction: column; gap: 4px; margin: 8px 0 0; font-size: 13px; color: #aaa; }
+  .box { display: flex; align-items: center; gap: 8px; color: #ccc; font-size: 15px; }
+  .box input { font: inherit; font-size: 15px; padding: 10px; width: 96px; min-height: 44px; border-radius: 10px; border: 1px solid #555; background: #202020; color: #fff; }
   .inline select { font: inherit; font-size: 15px; padding: 10px; width: 100%; min-height: 44px; border-radius: 10px; border: 1px solid #555; background: #202020; color: #fff; }
   /* A narrow card (one side of the line on a phone) puts its buttons on their own row above the
      name, so the name is not squeezed beside them. */

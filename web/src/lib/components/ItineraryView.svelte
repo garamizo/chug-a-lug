@@ -1,14 +1,16 @@
 <script lang="ts">
-  import { onMount, tick, type Snippet } from 'svelte';
+  import { onMount, tick, untrack, type Snippet } from 'svelte';
   import { api } from '$lib/api';
-  import { copy } from '$lib/labels';
+  import { copy, departureMoved, zeroedMany, zeroedOne } from '$lib/labels';
   import { fmtDate, fmtTime, fmtWeekday, localToUtc, parseHm } from '$lib/time';
   import { PLANNER_ROUTE, placeStops, plannerStations, type Side } from '$lib/lineMap';
   import { routeFinish } from '$lib/routeStats';
   import type { DwellChoice, Itinerary, Leg, Line, Station, Stop, StopLike } from '$lib/types';
-  import { groupWriter, stationGroups } from '$lib/dwell';
+  import { editStation, stationGroups } from '$lib/dwell';
+  import { movedDeparture, visitDepartures, type Visit } from '$lib/departures';
   import { stopPhoto } from '$lib/photo';
-  import type { PlanActions } from '$lib/planActions';
+  import type { PlanActions, StationIntent, StationResult } from '$lib/planActions';
+  import Flash from './Flash.svelte';
   import LineMap from './LineMap.svelte';
   import StopRow from './StopRow.svelte';
   import LegRow from './LegRow.svelte';
@@ -49,7 +51,7 @@
     const leg = legAfter(i - 1);
     return leg ? new Date(leg.arrive_at) : null;
   };
-  // The planner's leave time (the run home's for the last stop) beats the stored dwell: it shares the station's layover evenly.
+  // The planner's leave time (the run home's for the last stop) beats the stored dwell.
   const leaveAt = (i: number): Date | null => {
     const leg = legOut(i);
     if (leg) return new Date(leg.ready_at);
@@ -57,8 +59,9 @@
     return a ? new Date(a.getTime() + sorted[i].dwell_min * 60_000) : null;
   };
 
-  // One layover per station: each stop's run of consecutive stops at its station. The last card
-  // shows the group's arrival (its first venue's) and picks the group's total.
+  // One layover per station: each stop's run of consecutive stops at its station. The first card
+  // shows the station's arrival, the last its leave and the group's total; the ones before the last
+  // carry their own minutes.
   const groupOf = $derived(new Map(stationGroups(sorted).flatMap((g) => g.map((s) => [s.id, g] as const))));
   const legOut = (i: number) => (i === sorted.length - 1 ? closing : legAfter(i));
   const groupTotal = (g: StopLike[]) => g.reduce((m, s) => m + s.dwell_min, 0);
@@ -77,7 +80,76 @@
     const walks = g.slice(1).reduce((m, s, k) => m + g[k].walk_min + s.walk_min, 0);
     return Math.max(0, Math.round((new Date(out.ready_at).getTime() - start.getTime()) / 60_000) - walks);
   };
-  const setGroup = groupWriter((id, dwellMin) => actions.setDwell(id, dwellMin));
+  const positionIn = (g: StopLike[], id: string): 'only' | 'first' | 'middle' | 'last' =>
+    g.length === 1 ? 'only' : g[0].id === id ? 'first' : g[g.length - 1].id === id ? 'last' : 'middle';
+  const innerMinutes = (g: StopLike[]) => g.slice(0, -1).reduce((m, s) => m + s.dwell_min, 0);
+
+  // What a station edit did on its own, in a flash over the stops: places left with no time, an
+  // edit refused, or a train the edit had to give up. Keyed, so the same words again start over.
+  let flash = $state<{ text: string; n: number } | null>(null);
+  let flashes = 0;
+  const say = (text: string, add = false) => { flash = { text: add && flash ? `${flash.text} ${text}` : text, n: ++flashes }; };
+  const listNames = (list: string[]) => new Intl.ListFormat('en', { type: 'conjunction' }).format(list);
+  function report(result: StationResult) {
+    if (!result.ok) say(result.message);
+    else if (result.zeroed.length) say(result.zeroed.length === 1 ? zeroedOne(result.zeroed[0]) : zeroedMany(listNames(result.zeroed)));
+  }
+
+  // Every station edit but a pick keeps the station's train. When the walks no longer fit before it
+  // the planner takes the next one: the departures before the edit are kept, and once the legs
+  // reload (the draft's recompute, the editor's preview), a visit that left on another train without
+  // being picked is named. `ok` from an action does not mean the edit happened; only the legs tell.
+  const WATCH_MS = 15_000;
+  let watch: { before: Visit[]; picked: Set<string>; until: number } | null = null;
+  function watchDepartures(picked?: string) {
+    const now = Date.now();
+    if (!watch || now > watch.until) watch = { before: visitDepartures(sorted, legs), picked: new Set(), until: 0 };
+    if (picked) watch.picked.add(picked);
+    watch.until = now + WATCH_MS;
+  }
+  // An add leaves for the venue picker and comes back to a new screen: the departures go with it.
+  const departsKey = $derived(`departs:/plan/${itinerary.id}`);
+  const DEPARTS_MAX_AGE_MS = 10 * 60_000;
+  function rememberDepartures() {
+    watchDepartures();
+    try { sessionStorage.setItem(departsKey, JSON.stringify({ before: watch!.before, picked: [...watch!.picked], at: Date.now() })); } catch { /* private mode */ }
+  }
+  function recallDepartures() {
+    try {
+      const raw = sessionStorage.getItem(departsKey);
+      if (!raw) return;
+      sessionStorage.removeItem(departsKey);
+      const kept = JSON.parse(raw) as { before: Visit[]; picked: string[]; at: number };
+      if (Array.isArray(kept.before) && Date.now() - kept.at < DEPARTS_MAX_AGE_MS) watch = { before: kept.before, picked: new Set(kept.picked), until: Date.now() + WATCH_MS };
+    } catch { /* private mode, or not ours */ }
+  }
+  let recalled = false;
+  $effect(() => {
+    const after = visitDepartures(sorted, legs);
+    untrack(() => {
+      if (!recalled) { recalled = true; recallDepartures(); }
+      if (!watch) return;
+      if (Date.now() > watch.until) { watch = null; return; }
+      const moved = movedDeparture(watch.before, after, watch.picked);
+      if (moved) { watch = null; say(departureMoved(moved.name, fmtTime(moved.departAt)), true); }
+    });
+  });
+
+  async function station(intent: StationIntent): Promise<StationResult> {
+    watchDepartures(intent.kind === 'pick' ? intent.lastStopId : undefined);
+    const result = await actions.applyStation(intent);
+    report(result);
+    return result;
+  }
+  /** A typed time: what the box shows next is the fitted minutes, worked out as the action will. */
+  async function typeMinutes(stop: StopLike, m: number): Promise<number> {
+    const intent: StationIntent = { kind: 'minutes', stopId: stop.id, minutes: m };
+    const was = stop.dwell_min;
+    const fit = editStation(sorted, intent, { startStation: !!itinerary.start_station });
+    const result = await station(intent);
+    if (!result.ok || !fit?.ok) return was;
+    return fit.rows.find((r) => r.id === stop.id)?.dwell_min ?? was;
+  }
 
   // The planner line, top to bottom. null while loading; [] when the schedule could not be
   // fetched, in which case the stops are listed without the map.
@@ -171,26 +243,33 @@
 {#snippet card(i: number)}
   {@const stop = sorted[i]}
   {@const group = groupOf.get(stop.id) ?? [stop]}
-  {@const inner = group.at(-1)?.id !== stop.id}
+  {@const position = positionIn(group, stop.id)}
+  {@const inner = position === 'first' || position === 'middle'}
   {#if i === 0 && opening}
     <div class="opening" data-testid="opening-leg">
       <p class="meta">{copy.boardAt} {itinerary.start_station_name || itinerary.start_station} · {fmtTime(localToUtc(itinerary.event_date, parseHm(itinerary.start_time)))}</p>
       <LegRow leg={opening} index={-1} {names} />
     </div>
   {/if}
-  <StopRow {stop} photo={photos ? photos[stop.id] ?? null : stopPhoto(stop as Stop)} index={i} arriveAt={arriveAt(inner ? i : sorted.indexOf(group[0]))} leaveAt={leaveAt(i)} {editable} last={i === sorted.length - 1}
+  <StopRow {stop} photo={photos ? photos[stop.id] ?? null : stopPhoto(stop as Stop)} index={i} arriveAt={arriveAt(i)} leaveAt={leaveAt(i)} {editable} last={i === sorted.length - 1}
     side={placement.side[i]} leg={legAfter(i)} legReason={legReason(i)} {names}
     canUp={sameStation(i, i - 1)} canDown={sameStation(i, i + 1)}
     href="/plan/{itinerary.id}/stops/{stop.id}" onopen={onopenstop}
-    {inner} choices={inner ? [] : choices[stop.id] ?? []} groupSize={group.length}
-    selected={inner ? 0 : selectedTotal(i, group)} layover={inner ? null : layover(i, group)} ongroup={(total) => setGroup(group, total)}
-    onmove={(dir) => actions.move(stop.id, dir)} onremove={() => actions.remove(stop.id)} />
+    {position} minutes={stop.dwell_min} onminutes={(m) => typeMinutes(stop, m)}
+    choices={inner ? [] : choices[stop.id] ?? []} innerMinutes={innerMinutes(group)}
+    selected={inner ? 0 : selectedTotal(i, group)} layover={inner ? null : layover(i, group)}
+    ongroup={async (total) => (await station({ kind: 'pick', lastStopId: stop.id, total })).ok}
+    onmove={(dir) => { watchDepartures(); void actions.move(stop.id, dir); }} onremove={() => { watchDepartures(); void actions.remove(stop.id); }} />
   {#if i === sorted.length - 1 && closing}
     <div class="closing" data-testid="closing-leg">
       <p class="meta">{copy.runHome} {homeName}</p>
       <LegRow leg={closing} index={sorted.length - 1} {names} reason={closingReason} />
     </div>
   {/if}
+{/snippet}
+
+{#snippet flashBox()}
+  {#if flash}{#key flash.n}<Flash message={flash.text} ondismiss={() => (flash = null)} />{/key}{/if}
 {/snippet}
 
 {#snippet label(station: Station, i: number, side: Side)}
@@ -219,7 +298,7 @@
     <div><strong>{sorted.length}</strong><small>{copy.statStops}</small></div>
     <div>
       {#if canManage && actions.setStartTime}
-        <input type="time" aria-label={itinerary.start_station ? copy.startTimeBoard : copy.startTime} bind:value={startTime} onchange={() => { if (/^([01]\d|2[0-3]):[0-5]\d$/.test(startTime) && startTime !== itinerary.start_time) void actions.setStartTime?.(startTime); }} data-testid="start-time" />
+        <input type="time" aria-label={itinerary.start_station ? copy.startTimeBoard : copy.startTime} bind:value={startTime} onchange={() => { if (/^([01]\d|2[0-3]):[0-5]\d$/.test(startTime) && startTime !== itinerary.start_time) { watch = null; void actions.setStartTime?.(startTime); } }} data-testid="start-time" />
       {:else}<strong>{itinerary.start_time}</strong>{/if}
       <small>{copy.statStart}</small>
     </div>
@@ -228,7 +307,7 @@
   {#if canManage && actions.setStartStation}
     <label class="board">{copy.boardAt}
       <select value={itinerary.start_station ?? ''} data-testid="board-at"
-        onchange={(e) => { const id = (e.target as HTMLSelectElement).value; const st = (stations ?? []).find((s) => s.id === id); if (st) void actions.setStartStation?.({ id: st.id, name: st.name }); }}>
+        onchange={(e) => { const id = (e.target as HTMLSelectElement).value; const st = (stations ?? []).find((s) => s.id === id); if (st) { watch = null; void actions.setStartStation?.({ id: st.id, name: st.name }); } }}>
         {#each stations ?? [] as st (st.id)}<option value={st.id} disabled={st.served === false}>{stationLabel(st)}</option>{/each}
       </select>
     </label>
@@ -244,13 +323,16 @@
   <p>{copy.working}</p>
 {:else if stations.length}
   <div class="route">
-    <div class="tabs" role="tablist">
-      {#each SIDES as [side, name] (side)}
-        <button type="button" role="tab" class="tab" aria-selected={focused === side} onclick={() => map?.focusSide(side)} data-testid="side-{side}">{name}</button>
-      {/each}
+    <div class="sticky">
+      <div class="tabs" role="tablist">
+        {#each SIDES as [side, name] (side)}
+          <button type="button" role="tab" class="tab" aria-selected={focused === side} onclick={() => map?.focusSide(side)} data-testid="side-{side}">{name}</button>
+        {/each}
+      </div>
+      {@render flashBox()}
     </div>
     <LineMap bind:this={map} {stations} color={lineColor} panes onside={(s) => (focused = s)}
-      onpick={editable ? (s) => { rememberScroll(); actions.add(s.id, focused); } : undefined}
+      onpick={editable ? (s) => { rememberScroll(); rememberDepartures(); actions.add(s.id, focused); } : undefined}
       pickLabel={(s) => `${copy.addAt} ${stationLabel(s)}`}>
       {#snippet left(station, i)}
         <div class="rowhead left">{@render label(station, i, 'left')}</div>
@@ -267,6 +349,7 @@
     <div class="list">{#each placement.offLine as k (sorted[k].id)}{@render card(k)}{/each}</div>
   {/if}
 {:else}
+  {@render flashBox()}
   <div class="list">{#each placement.offLine as k (sorted[k].id)}{@render card(k)}{/each}</div>
 {/if}
 {#if editable && stations !== null && !stations.length}<a class="button" href="/plan/{itinerary.id}/add" data-testid="add-stop">{copy.addStop}</a>{/if}
@@ -295,8 +378,10 @@
   h2 { font-size: 18px; margin-top: 28px; }
   h3 { font-size: 15px; color: #aaa; margin: 20px 0 8px; }
   /* The tabs stay under the top bar (and the event day's banner) while the line scrolls beneath them (so you always know which
-     way you are looking), and leave with the line: .route is their sticky range. */
-  .tabs { display: flex; gap: 6px; margin: 0; padding: 6px 0 10px; position: sticky; top: var(--sticky-top, var(--top-bar, 0px)); z-index: 5; background: #111; }
+     way you are looking), and leave with the line: .route is their sticky range. The flash rides under them, in view of
+     the card that was just edited. */
+  .sticky { position: sticky; top: var(--sticky-top, var(--top-bar, 0px)); z-index: 5; background: #111; }
+  .tabs { display: flex; gap: 6px; margin: 0; padding: 6px 0 10px; }
   .tab { flex: 1; margin: 0; padding: 8px; min-height: 44px; font-size: 14px; font-weight: 600; background: transparent; color: #aaa; border: 1px solid #444; border-radius: 10px; }
   .tab[aria-selected='true'] { background: #2a2a2a; color: #fff; border-color: #777; }
   /* The station name sits at circle height beside the line; cards start below it on both sides.

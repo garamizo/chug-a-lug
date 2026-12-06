@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { addStop, applyStationIntent, commitPayload, moveStop, newRecordId, removeStop, setDwell, setTitle, stagePlan } from '../../src/lib/live/staged';
+import * as staged from '../../src/lib/live/staged';
+import { addStop, applyStationIntent, commitPayload, moveStop, newRecordId, removeStop, setTitle, stagePlan } from '../../src/lib/live/staged';
 import { overCap } from '../../src/lib/labels';
 import type { Stop } from '../../src/lib/types';
 
@@ -28,15 +29,22 @@ describe('stagePlan', () => {
   });
   it('does not alias the records it was given', () => {
     const stops = [record('a', 1, 'The Hop Haus')];
-    const plan = setDwell(stagePlan(stops), 'a', 120);
+    const plan = applyStationIntent(stagePlan(stops), { kind: 'pick', lastStopId: 'a', total: 120 }).plan;
     expect(plan.stops[0].dwell_min).toBe(120);
     expect(stops[0].dwell_min).toBe(60);
   });
 });
 
 describe('editing', () => {
-  it('sets a layover', () => {
-    expect(setDwell(base(), 'b', 90).stops[1].dwell_min).toBe(90);
+  it('types minutes at an inner place: the station keeps its total on the last', () => {
+    const { plan, result } = applyStationIntent(base(), { kind: 'minutes', stopId: 'a', minutes: 90 });
+    expect(plan.stops.map((s) => s.dwell_min)).toEqual([90, 30, 60]);
+    expect(result).toEqual({ ok: true, zeroed: [] });
+    expect(plan.picked).toEqual([]);
+  });
+
+  it('has no per-row layover write', () => {
+    expect(staged).not.toHaveProperty('setDwell');
   });
 
   it('swaps two stops at the same station and renumbers', () => {
@@ -82,7 +90,7 @@ describe('editing', () => {
   it('keeps a new stop’s id stable across later edits, so a retried save cannot duplicate it', () => {
     const added = addStop(base(), venue, 3);
     const id = added.stops[3].id;
-    const edited = setDwell(moveStop(added, id, -1), id, 30);
+    const edited = applyStationIntent(moveStop(added, id, -1), { kind: 'minutes', stopId: id, minutes: 30 }).plan;
     expect(edited.stops.find((s) => s.name === 'Prairie Path Tap')!.id).toBe(id);
   });
 

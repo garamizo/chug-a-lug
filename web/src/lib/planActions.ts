@@ -16,7 +16,6 @@ export type PlanActions = {
   setStartTime?: (hm: string) => void | Promise<void>;
   /** Absent on the live editor, like `setStartTime`. The station the crew boards at; null clears it. */
   setStartStation?: (station: { id: string; name: string }) => void | Promise<void>;
-  setDwell: (stopId: string, dwellMin: number) => void | Promise<void>;
   /** One station edit, fitted against the latest plan and applied all or nothing. */
   applyStation: (intent: StationIntent) => Promise<StationResult>;
   move: (stopId: string, dir: -1 | 1) => void | Promise<void>;
@@ -35,6 +34,20 @@ export type PlanActions = {
 // one reads the stops only once the edit before it has landed, so two quick edits never fit against
 // stale minutes and undo each other.
 const stationQueues = new Map<string, Promise<unknown>>();
+
+/**
+ * Runs `job` once every station edit queued before it on this route has landed, and holds the next
+ * ones until it settles. The add page reads, fits and sends its batch through it, so an add never
+ * fits against rows a pending remove or move is about to change. A failed job rejects for its caller
+ * only; the queue goes on.
+ */
+export function enqueueStation<T>(itineraryId: string, job: () => Promise<T>): Promise<T> {
+  const next = (stationQueues.get(itineraryId) ?? Promise.resolve()).catch(() => undefined).then(job);
+  const settled = next.catch(() => undefined);
+  stationQueues.set(itineraryId, settled);
+  void settled.then(() => { if (stationQueues.get(itineraryId) === settled) stationQueues.delete(itineraryId); });
+  return next;
+}
 
 /** The draft behaviour: every change is a write, and the recompute hook follows it. */
 export function recordActions(itineraryId: string, onerror: (message: string) => void): PlanActions {
@@ -70,11 +83,8 @@ export function recordActions(itineraryId: string, onerror: (message: string) =>
   }
 
   function applyStation(intent: StationIntent): Promise<StationResult> {
-    const next = (stationQueues.get(itineraryId) ?? Promise.resolve()).then(() => writeStation(intent));
-    stationQueues.set(itineraryId, next);
-    void next.then(() => { if (stationQueues.get(itineraryId) === next) stationQueues.delete(itineraryId); });
     // Counted as one send from the read to the batch: a full load in between would see half an edit.
-    return track(next);
+    return track(enqueueStation(itineraryId, () => writeStation(intent)));
   }
   const report = (result: StationResult) => { if (!result.ok) onerror(result.message); };
 
@@ -84,9 +94,6 @@ export function recordActions(itineraryId: string, onerror: (message: string) =>
     },
     async setStartStation(station) {
       try { await pb.collection('itineraries').update(itineraryId, { start_station: station.id, start_station_name: station.name }); } catch (err) { fail(err); }
-    },
-    async setDwell(stopId, dwellMin) {
-      try { await pb.collection('stops').update(stopId, { dwell_min: dwellMin }); } catch (err) { fail(err); }
     },
     applyStation,
     move: async (stopId, dir) => report(await applyStation({ kind: 'move', stopId, dir })),

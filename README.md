@@ -142,6 +142,7 @@ users see. Bars and restaurants keep their plain names.
 | Start station | **Board at** | Plain | Draft header select; the station the crew boards at, at Start; the Start field then reads "At the boarding station by". Stop 1's arrival counts the ride in. Defaults to Aurora and is never empty. |
 | Run home | **Run home to** | Plain | The planner's closing leg: the last train from the final stop back to Board at, which must arrive before midnight. Finish is its arrival. |
 | Dwell time at a stop | **Layover** | Rail | |
+| Minutes at a place before a station's last | **Time here** | Plain | The minutes box on every planner card at a station but its last ("45 min" read-only); the last place takes the rest of the station's stay, set by its Departure |
 | Train leg | **Run** | Rail, "the 8:40 run" | |
 | Walk between station and stop | **Walk** | Plain | |
 | Venue card | **Stop card** | Plain | |

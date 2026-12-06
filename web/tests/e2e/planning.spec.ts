@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { PB, clearRoutes, expectRaisedClose, login, openSheetFromScrolledPage, seedDraftRoute, seedLockedCrawl, openHome, superuserToken } from './helpers';
-import { copy, labels } from '../../src/lib/labels';
+import { copy, departureMoved, labels, zeroedOne } from '../../src/lib/labels';
 import { todayInTz } from '../../src/lib/time';
 
 // Titles are unique: a Playwright retry must not collide with its own first attempt's draft.
@@ -205,11 +205,158 @@ test('only the last card at a station picks the train', async ({ page }) => {
   // The station's 60 min plus its walks snaps to BN1 at 12:55 PM (40 min of bars); BN3 at 1:55 PM is the other train.
   await expect(dwell.locator('option')).toHaveText(['12:55 PM · 40 min layover', '1:55 PM · 1 h 40 min layover']);
   await expect(dwell).toHaveValue('40');
-  await expect(page.getByTestId('stop-row-1')).toContainText('Arrive 12:00 PM');
+  await expect(page.getByTestId('stop-row-0')).toContainText('Arrive 12:00 PM');
   await expect(page.getByTestId('stop-row-2')).toContainText('Arrive 1:25 PM');
   await dwell.selectOption({ index: 1 });
   await expect(page.getByTestId('stop-row-2')).toContainText('Arrive 2:25 PM');
   await expect(dwell).toHaveValue('100');
+});
+
+// Two bars at La Grange, then Naperville on the way back; no Board at. Minutes and walks per bar.
+async function twoAtLaGrange(page: import('@playwright/test').Page, first: number, second: number, startTime = '12:00') {
+  await login(page, 'E2E Skipper', ADMIN);
+  const seeded = await seedDraftRoute({ ownerName: 'E2E Skipper', eventDate: '2026-12-26', startTime, stops: [
+    { name: 'Grange Tap', station_id: 'LAGRANGE', station_name: 'La Grange Road', direction: 'out', dwell_min: first },
+    { name: 'Grange Cellar', station_id: 'LAGRANGE', station_name: 'La Grange Road', direction: 'out', dwell_min: second },
+    { name: 'Naperville Wine Bar', station_id: 'NAPERVILLE', station_name: 'Naperville', direction: 'back' }
+  ] });
+  return seeded;
+}
+
+async function storedMinutes(itineraryId: string): Promise<number[]> {
+  const token = await superuserToken();
+  const res = await fetch(`${PB}/api/collections/stops/records?sort=order&filter=${encodeURIComponent(`itinerary="${itineraryId}"`)}`, { headers: { Authorization: token } });
+  return ((await res.json()).items as { dwell_min: number }[]).map((s) => s.dwell_min);
+}
+
+test('a station shows Arrive on its first place and Leave on its last', async ({ page }) => {
+  const { itineraryId } = await twoAtLaGrange(page, 30, 30);
+  await page.goto(`/plan/${itineraryId}/edit`);
+  const times = (i: number) => page.getByTestId(`stop-row-${i}`).locator('.times');
+  await expect(times(0)).toContainText('Arrive 12:00 PM');
+  await expect(times(0)).not.toContainText(copy.leave);
+  await expect(times(1)).toContainText(/Leave \d/);
+  await expect(times(1)).not.toContainText(copy.arrive);
+  // Naperville is a station of its own: one place, both times.
+  await expect(times(2)).toContainText('Arrive 1:25 PM');
+  await expect(times(2)).toContainText(/Leave \d/);
+});
+
+test('inner places have a minutes box, the last has the departure', async ({ page }) => {
+  const { itineraryId } = await twoAtLaGrange(page, 45, 30);
+  await page.goto(`/plan/${itineraryId}/edit`);
+  await expect(page.getByTestId('minutes-0')).toBeVisible();
+  await expect(page.getByTestId('minutes-0')).toHaveValue('45');
+  await expect(page.getByTestId('stop-row-0')).toContainText(copy.timeHere);
+  await expect(page.getByTestId('dwell-0')).toHaveCount(0);
+  await expect(page.getByTestId('dwell-1')).toBeVisible();
+  await expect(page.getByTestId('minutes-1')).toHaveCount(0);
+});
+
+test('typing past the station\'s stay zeroes the last place and flashes', async ({ page }) => {
+  const { itineraryId } = await twoAtLaGrange(page, 50, 50);
+  await page.goto(`/plan/${itineraryId}/edit`);
+  await page.getByTestId('minutes-0').fill('150');
+  await page.getByTestId('minutes-0').press('Enter');
+  await expect(page.getByTestId('flash')).toContainText(zeroedOne('Grange Cellar'));
+  await expect(page.getByTestId('flash')).toHaveAttribute('role', 'status');
+  // The station keeps its 100 minutes: the first bar takes all of them, the last none.
+  await expect.poll(() => storedMinutes(itineraryId)).toEqual([100, 0, 30]);
+  await expect(page.getByTestId('minutes-0')).toHaveValue('100');
+  // Dismissed by hand, it goes.
+  await page.getByTestId('flash').getByRole('button').click();
+  await expect(page.getByTestId('flash')).toHaveCount(0);
+});
+
+test('an add that makes the kept train unreachable flashes the new departure', async ({ page }) => {
+  // Far Tavern is a 7-minute walk from La Grange (500 m north).
+  await page.route('**/api/places/nearby**', (route) => route.fulfill({ json: {
+    station: { id: 'LAGRANGE', name: 'LAGRANGE', lat: 0, lon: 0 }, fetchedAt: '2026-09-19T00:00:00.000Z',
+    venues: [{ source: 'google', id: 'far1', name: 'Far Tavern', kind: 'bar', lat: 41.8189444, lon: -87.8694444, distanceM: 500 }]
+  } }));
+  await login(page, 'E2E Skipper', ADMIN);
+  // Start 12:40 at La Grange, 30 minutes at Grange Tap: the 12:55 PM train is nearest the 1:15 PM target.
+  const { itineraryId } = await seedDraftRoute({ ownerName: 'E2E Skipper', eventDate: '2026-12-26', startTime: '12:40', stops: [
+    { name: 'Grange Tap', station_id: 'LAGRANGE', station_name: 'La Grange Road', direction: 'out' },
+    { name: 'Naperville Wine Bar', station_id: 'NAPERVILLE', station_name: 'Naperville', direction: 'back' }
+  ] });
+  await page.goto(`/plan/${itineraryId}/edit`);
+  await expect(page.getByTestId('dwell-0').locator('option:checked')).toContainText('12:55 PM');
+  // Walking to Far Tavern and back to the platform cannot make 12:55 (earliest 12:59): the next train goes.
+  await page.getByTestId('station-dot-LAGRANGE').click();
+  await page.getByTestId('venue-far1').click();
+  await page.getByTestId('sheet-add').click();
+  await expect(page).toHaveURL(/\/edit$/);
+  await expect(page.getByTestId('stop-row-1')).toContainText('Far Tavern');
+  await expect(page.getByTestId('flash')).toContainText(departureMoved('Far Tavern', '1:55 PM'));
+  await expect(page.getByTestId('dwell-1').locator('option:checked')).toContainText('1:55 PM');
+});
+
+test('bad input puts the stored value back', async ({ page }) => {
+  const { itineraryId } = await twoAtLaGrange(page, 50, 50);
+  await page.goto(`/plan/${itineraryId}/edit`);
+  const box = page.getByTestId('minutes-0');
+  await expect(box).toHaveValue('50');
+  const writes: string[] = [];
+  page.on('request', (r) => {
+    if ((r.method() === 'PATCH' && r.url().includes('/api/collections/stops/')) || (r.method() === 'POST' && r.url().includes('/api/batch'))) writes.push(`${r.method()} ${r.url()}`);
+  });
+  for (const bad of ['', '4.5', '-3', '601']) {
+    await box.fill(bad);
+    await box.press('Enter');
+    await expect(box).toHaveValue('50');
+  }
+  // Letters never reach a number box's value: it reads as empty, and empty is put back too.
+  await box.fill('');
+  await box.pressSequentially('abc');
+  await box.press('Enter');
+  await expect(box).toHaveValue('50');
+  await box.blur();
+  await page.waitForTimeout(300);
+  expect(writes).toEqual([]);
+  await expect(page.getByTestId('flash')).toHaveCount(0);
+  expect(await storedMinutes(itineraryId)).toEqual([50, 50, 30]);
+});
+
+test('typing a time keeps the departure', async ({ page }) => {
+  // 30 + 30 stored, but the planner snaps La Grange to the 12:55 PM train: 40 minutes of bars.
+  const { itineraryId } = await twoAtLaGrange(page, 30, 30);
+  await page.goto(`/plan/${itineraryId}/edit`);
+  const checked = page.getByTestId('dwell-1').locator('option:checked');
+  await expect(checked).toHaveText('12:55 PM · 40 min layover');
+  await page.getByTestId('minutes-0').fill('20');
+  await page.getByTestId('minutes-0').press('Enter');
+  // The stored 60 stays the station's: the last bar takes the other 40.
+  await expect.poll(() => storedMinutes(itineraryId)).toEqual([20, 40, 30]);
+  await expect(page.getByTestId('minutes-0')).toHaveValue('20');
+  await expect(checked).toHaveText('12:55 PM · 40 min layover');
+  await expect(page.getByTestId('stop-row-2')).toContainText('Arrive 1:25 PM');
+  await expect(page.getByTestId('flash')).toHaveCount(0);
+});
+
+test('a revisited station is two visits', async ({ page }) => {
+  await login(page, 'E2E Skipper', ADMIN);
+  const { itineraryId } = await seedDraftRoute({ ownerName: 'E2E Skipper', eventDate: '2026-12-26', startTime: '12:00', stops: [
+    { name: 'Naper Out', station_id: 'NAPERVILLE', station_name: 'Naperville', direction: 'out' },
+    { name: 'Grange Tap', station_id: 'LAGRANGE', station_name: 'La Grange Road', direction: 'out' },
+    { name: 'Naper Back', station_id: 'NAPERVILLE', station_name: 'Naperville', direction: 'back' }
+  ] });
+  await page.goto(`/plan/${itineraryId}/edit`);
+  for (const i of [0, 2]) {
+    const times = page.getByTestId(`stop-row-${i}`).locator('.times');
+    await expect(times).toContainText(/Arrive \d/);
+    await expect(times).toContainText(/Leave \d/);
+    await expect(page.getByTestId(`dwell-${i}`)).toBeVisible();
+    await expect(page.getByTestId(`minutes-${i}`)).toHaveCount(0);
+  }
+});
+
+test('read-only, an inner place shows its minutes', async ({ page }) => {
+  const { itineraryId } = await twoAtLaGrange(page, 45, 30);
+  await page.goto(`/plan/${itineraryId}`);
+  await expect(page.getByTestId('stay-0')).toHaveText('45 min');
+  await expect(page.getByTestId('minutes-0')).toHaveCount(0);
+  await expect(page.getByTestId('stay-1')).toHaveCount(0);
 });
 
 test('the last card leaves when the run home is ready, not after its own stored layover', async ({ page }) => {

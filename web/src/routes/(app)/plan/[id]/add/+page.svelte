@@ -8,6 +8,7 @@
   import { failText } from '$lib/routeTitle';
   import { addToStation } from '$lib/dwell';
   import { newRecordId } from '$lib/live/staged';
+  import { enqueueStation } from '$lib/planActions';
   import { isMuted } from '$lib/roles';
   import { liveDay } from '$lib/live/day.svelte';
   import { canEditStops } from '$lib/permissions';
@@ -96,39 +97,45 @@
       if (adding?.key !== key) adding = { key, id: newRecordId() };
       const id = adding.id;
       const stops = () => pb.collection('stops').getFullList<Stop>({ filter: pb.filter('itinerary = {:id}', { id: itineraryId }), sort: 'order,created' });
-      const current = await stops();
-      if (!current.some((s) => s.id === id)) {
-        // Slot the stop into the crawl: going stops top to bottom, then return stops bottom to top.
-        // Later stops shift down one so every order stays unique. Joining a station, the newcomer
-        // starts at 0 and that station keeps its train; all of it is one batch, written or not.
-        const at = insertionIndex(stations, current, station.id, direction);
-        const shifted = current.map((s, i) => (i >= at && s.order !== i + 2 ? { ...s, order: i + 2 } : s));
-        const newcomer = {
-          id, itinerary: itineraryId, order: at + 1, direction, name: venue.name, kind: venue.kind, station_id: station.id, station_name: station.name,
-          place: venue.placeRef ?? '', place_id: venue.source === 'google' ? venue.id : '', osm_id: venue.source === 'osm' ? venue.id : '',
-          address: venue.address ?? '', lat: venue.lat, lon: venue.lon, hours: venue.hours ?? null, phone: venue.phone ?? '', website: venue.website ?? '',
-          walk_min: walkMinutes(haversineM(station.lat, station.lon, venue.lat, venue.lon)), dwell_min: 0
-        };
-        const edit = addToStation(shifted, newcomer as Stop, at, { startStation: !!itinerary.start_station });
-        if (!edit.ok) { error = overCap(edit.name); busy = ''; return; }
-        const was = new Map(current.map((s) => [s.id, s]));
-        const batch = pb.createBatch();
-        for (const row of edit.rows) {
-          if (row.id === id) continue;
-          const old = was.get(row.id)!;
-          const data: { order?: number; dwell_min?: number } = {};
-          if (row.order !== old.order) data.order = row.order;
-          if (row.dwell_min !== old.dwell_min) data.dwell_min = row.dwell_min;
-          if (Object.keys(data).length) batch.collection('stops').update(row.id, data);
+      const st = station, it = itinerary;
+      // Read, fit and send in the route's station queue, behind any remove or move still landing.
+      const refused = await enqueueStation(itineraryId, async (): Promise<string | null> => {
+        const current = await stops();
+        if (!current.some((s) => s.id === id)) {
+          // Slot the stop into the crawl: going stops top to bottom, then return stops bottom to top.
+          // Later stops shift down one so every order stays unique. Joining a station, the newcomer
+          // starts at 0 and that station keeps its train; all of it is one batch, written or not.
+          const at = insertionIndex(stations, current, st.id, direction);
+          const shifted = current.map((s, i) => (i >= at && s.order !== i + 2 ? { ...s, order: i + 2 } : s));
+          const newcomer = {
+            id, itinerary: itineraryId, order: at + 1, direction, name: venue.name, kind: venue.kind, station_id: st.id, station_name: st.name,
+            place: venue.placeRef ?? '', place_id: venue.source === 'google' ? venue.id : '', osm_id: venue.source === 'osm' ? venue.id : '',
+            address: venue.address ?? '', lat: venue.lat, lon: venue.lon, hours: venue.hours ?? null, phone: venue.phone ?? '', website: venue.website ?? '',
+            walk_min: walkMinutes(haversineM(st.lat, st.lon, venue.lat, venue.lon)), dwell_min: 0
+          };
+          const edit = addToStation(shifted, newcomer as Stop, at, { startStation: !!it.start_station });
+          if (!edit.ok) return overCap(edit.name);
+          const was = new Map(current.map((s) => [s.id, s]));
+          const batch = pb.createBatch();
+          for (const row of edit.rows) {
+            if (row.id === id) continue;
+            const old = was.get(row.id)!;
+            const data: { order?: number; dwell_min?: number } = {};
+            if (row.order !== old.order) data.order = row.order;
+            if (row.dwell_min !== old.dwell_min) data.dwell_min = row.dwell_min;
+            if (Object.keys(data).length) batch.collection('stops').update(row.id, data);
+          }
+          batch.collection('stops').create({ ...newcomer, dwell_min: edit.rows.find((r) => r.id === id)!.dwell_min });
+          try { await batch.send(); }
+          catch (err) {
+            // The answer was lost, or this id already exists from an attempt whose answer was: either
+            // way, a stop with this id in the route means the add is done.
+            if (!(await stops().catch(() => [] as Stop[])).some((s) => s.id === id)) throw err;
+          }
         }
-        batch.collection('stops').create({ ...newcomer, dwell_min: edit.rows.find((r) => r.id === id)!.dwell_min });
-        try { await batch.send(); }
-        catch (err) {
-          // The answer was lost, or this id already exists from an attempt whose answer was: either
-          // way, a stop with this id in the route means the add is done.
-          if (!(await stops().catch(() => [] as Stop[])).some((s) => s.id === id)) throw err;
-        }
-      }
+        return null;
+      });
+      if (refused) { error = refused; busy = ''; return; }
       adding = null;
       void api('/api/places/attach', { method: 'POST', json: { stopId: id } }).catch(() => undefined);
       // Replace the open sheet's entry: Back from the editor must not reopen it and invite a second add.

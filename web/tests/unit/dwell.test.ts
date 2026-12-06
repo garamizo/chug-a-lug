@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { changedRows, dwellOptions, fitStation, GENERIC_DWELL, groupWriter, keepTarget, spreadTotal, stationGroups, type Place } from '../../src/lib/dwell';
+import * as dwell from '../../src/lib/dwell';
+import { changedRows, dwellOptions, fitStation, GENERIC_DWELL, keepTarget, stationGroups, type Place } from '../../src/lib/dwell';
 import { recomputeLegs } from '../../src/lib/metra/plan';
 import { fixtureSchedule } from '../fixtures/loadFixture';
 import { fmtDur } from '../../src/lib/time';
@@ -22,18 +23,10 @@ describe('stationGroups', () => {
   });
 });
 
-describe('spreadTotal', () => {
-  it('splits a total evenly, remainder on the last, and returns only the stops that change', () => {
-    expect(spreadTotal([{ id: 'a', dwell_min: 60 }, { id: 'b', dwell_min: 60 }], 30)).toEqual([{ id: 'a', dwell_min: 15 }, { id: 'b', dwell_min: 15 }]);
-    expect(spreadTotal([{ id: 'a', dwell_min: 15 }, { id: 'b', dwell_min: 15 }], 30)).toEqual([]);
-    expect(spreadTotal([{ id: 'a', dwell_min: 0 }, { id: 'b', dwell_min: 0 }, { id: 'c', dwell_min: 0 }], 100))
-      .toEqual([{ id: 'a', dwell_min: 33 }, { id: 'b', dwell_min: 33 }, { id: 'c', dwell_min: 34 }]);
-    expect(spreadTotal([{ id: 'a', dwell_min: 33 }, { id: 'b', dwell_min: 20 }], 66)).toEqual([{ id: 'b', dwell_min: 33 }]);
-  });
-  it('refuses a total no stop share can hold', () => {
-    expect(() => spreadTotal([{ id: 'a', dwell_min: 60 }, { id: 'b', dwell_min: 60 }], 1300)).toThrow(RangeError);
-    expect(() => spreadTotal([{ id: 'a', dwell_min: 60 }], -1)).toThrow(RangeError);
-    expect(spreadTotal([{ id: 'a', dwell_min: 60 }, { id: 'b', dwell_min: 60 }], 1200)).toHaveLength(2);
+describe('the even spread is gone', () => {
+  it('exports neither spreadTotal nor groupWriter', () => {
+    expect(dwell).not.toHaveProperty('spreadTotal');
+    expect(dwell).not.toHaveProperty('groupWriter');
   });
 });
 
@@ -42,42 +35,28 @@ describe('dwellOptions', () => {
   const three = [choice(53, '18:55'), choice(113, '19:55'), choice(173, '20:55')];
 
   it('offers one option per planner choice and marks the current one', () => {
-    const out = dwellOptions(three, 1, 113);
+    const out = dwellOptions(three, 0, 113);
     expect(out.map((o) => o.value)).toEqual([53, 113, 173]);
     expect(out.filter((o) => o.current)).toEqual([expect.objectContaining({ value: 113 })]);
     expect(out[0].depart?.toISOString()).toBe('2026-12-26T18:55:00.000Z');
   });
   it('appends a current total that matches no train', () => {
-    const out = dwellOptions(three, 1, 60);
+    const out = dwellOptions(three, 0, 60);
     expect(out.map((o) => o.value)).toEqual([53, 60, 113, 173]);
     expect(out.find((o) => o.value === 60)).toEqual({ value: 60, current: true });
   });
   it('falls back to half-hour steps plus the current total without choices', () => {
-    expect(dwellOptions([], 1, 60).map((o) => o.value)).toEqual(GENERIC_DWELL);
-    expect(dwellOptions([], 2, 75).map((o) => o.value)).toEqual([0, 30, 60, 75, 90, 120, 150, 180, 240]);
-    expect(dwellOptions([], 2, 75).every((o) => !o.depart)).toBe(true);
+    expect(dwellOptions([], 0, 60).map((o) => o.value)).toEqual(GENERIC_DWELL);
+    expect(dwellOptions([], 30, 75).map((o) => o.value)).toEqual([0, 30, 60, 75, 90, 120, 150, 180, 240]);
+    expect(dwellOptions([], 30, 75).every((o) => !o.depart)).toBe(true);
   });
-  it('drops choices whose total the stops cannot hold', () => {
-    expect(dwellOptions([choice(590, '18:55'), choice(650, '19:55')], 1, 590).map((o) => o.value)).toEqual([590]);
-    expect(dwellOptions([choice(590, '18:55'), choice(650, '19:55')], 2, 590).map((o) => o.value)).toEqual([590, 650]);
-  });
-});
-
-describe('groupWriter', () => {
-  it('a second quick pick spreads over what the first one wrote, not the stale stops', async () => {
-    const db: Record<string, number> = { a: 60, b: 60 };
-    const write = groupWriter((id, m) => new Promise<void>((r) => setTimeout(() => { db[id] = m; r(); }, 5)));
-    const stale = [{ id: 'a', dwell_min: 60 }, { id: 'b', dwell_min: 60 }];
-    await Promise.all([write(stale, 180), write(stale, 120)]);
-    expect(db).toEqual({ a: 60, b: 60 });
-  });
-  it('keeps going after a failed write', async () => {
-    const db: Record<string, number> = {};
-    let fail = true;
-    const write = groupWriter(async (id, m) => { if (fail) { fail = false; throw new Error('boom'); } db[id] = m; });
-    await expect(write([{ id: 'a', dwell_min: 60 }], 30)).rejects.toThrow('boom');
-    await write([{ id: 'a', dwell_min: 60 }], 90);
-    expect(db).toEqual({ a: 90 });
+  it('drops choices the last place cannot hold: a total at most the inner minutes plus 600', () => {
+    // One place: the last takes the whole total.
+    expect(dwellOptions([choice(590, '18:55'), choice(650, '19:55')], 0, 590).map((o) => o.value)).toEqual([590]);
+    // 60 minutes typed at the inner places: 660 fits (the last takes 600), 661 does not.
+    expect(dwellOptions([choice(590, '18:55'), choice(660, '19:55'), choice(661, '19:56')], 60, 590).map((o) => o.value)).toEqual([590, 660]);
+    // The cap is the inner minutes, not the number of places: two places with 10 inner minutes still stop at 610.
+    expect(dwellOptions([choice(610, '18:55'), choice(650, '19:55')], 10, 610).map((o) => o.value)).toEqual([610]);
   });
 });
 

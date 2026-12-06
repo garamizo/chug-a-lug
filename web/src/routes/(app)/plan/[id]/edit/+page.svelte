@@ -16,7 +16,7 @@
   import { cloneRoute } from '$lib/cloneRoute';
   import { liveDay } from '$lib/live/day.svelte';
   import { recordActions, type PlanActions, type StationIntent, type StationResult } from '$lib/planActions';
-  import { addStop, applyStationIntent, commitPayload, newRecordId, setDwell, setTitle, stagePlan, type StagedPlan, type StagedStop } from '$lib/live/staged';
+  import { addStop, applyStationIntent, commitPayload, newRecordId, setTitle, stagePlan, type StagedPlan, type StagedStop } from '$lib/live/staged';
   import { insertionIndex, plannerStations } from '$lib/lineMap';
   import { bulletinKind, bulletinText, planDiff, type BulletinKind, type PlanSnapshot } from '$lib/live/diff';
   import { previewPlan } from '$lib/live/preview';
@@ -253,7 +253,6 @@
   const stagedActions: PlanActions = {
     // No `setStartTime`: The Route's start time is fixed once the crew is riding it, and
     // `ItineraryView` only renders that control when `actions.setStartTime` is present.
-    setDwell: (stopId, dwellMin) => { if (plan) plan = setDwell(plan, stopId, dwellMin); },
     applyStation: async (intent) => stageStation(intent),
     move: (stopId, dir) => { const r = stageStation({ kind: 'move', stopId, dir }); if (!r.ok) error = r.message; },
     remove: (stopId) => { const r = stageStation({ kind: 'remove', stopId }); if (!r.ok) error = r.message; },

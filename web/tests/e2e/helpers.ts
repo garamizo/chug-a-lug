@@ -284,10 +284,11 @@ export async function inviteLink(seats = 3): Promise<string> {
   return u.pathname + u.hash;
 }
 
-type DraftStop = { name: string; station_id: string; station_name: string; direction: 'out' | 'back'; photo?: boolean };
+type DraftStop = { name: string; station_id: string; station_name: string; direction: 'out' | 'back'; photo?: boolean; dwell_min?: number; walk_min?: number };
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 
-/** A draft owned by `ownerName` with these stops in this crawl order; `photo` gives the stop a place with a picture. */
+/** A draft owned by `ownerName` with these stops in this crawl order; `photo` gives the stop a place with a picture.
+ *  Stops default to 30 minutes and a 5-minute walk. */
 export async function seedDraftRoute(opts: { ownerName: string; eventDate: string; startTime: string; stops: DraftStop[]; startStation?: { id: string; name: string } }): Promise<{ itineraryId: string; stopIds: string[] }> {
   const token = await superuserToken();
   const users = await fetch(`${PB}/api/collections/users/records?filter=${encodeURIComponent(`name_key="${opts.ownerName.toLowerCase()}"`)}`, { headers: { Authorization: token } });
@@ -313,7 +314,7 @@ export async function seedDraftRoute(opts: { ownerName: string; eventDate: strin
     }
     const stop = await create('stops', {
       itinerary: draft.id, order: i + 1, name: s.name, kind: 'bar', station_id: s.station_id, station_name: s.station_name,
-      dwell_min: 30, walk_min: 5, direction: s.direction, ...(place ? { place } : {})
+      dwell_min: s.dwell_min ?? 30, walk_min: s.walk_min ?? 5, direction: s.direction, ...(place ? { place } : {})
     }, token);
     stopIds.push(stop.id);
   }

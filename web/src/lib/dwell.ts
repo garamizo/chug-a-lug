@@ -1,6 +1,7 @@
 // One layover per station: consecutive stops at one station share a total, and the last card at the
-// station picks it. With trains to pick from (the planner's choices), each option is the total that
-// lands the crawl on that train; otherwise plain half-hour steps. The group's current total is
+// station picks it; the inner places keep the minutes typed at them and the last takes the rest.
+// With trains to pick from (the planner's choices), each option is the total that lands the crawl
+// on that train; otherwise plain half-hour steps. The group's current total is
 // always one of the options so the select never shows something the database does not hold.
 import type { DwellChoice } from '$lib/types';
 
@@ -158,38 +159,11 @@ export function addToStation<T extends StationRow>(seq: T[], newcomer: T, index:
   return refit(next, at.group, total, null, [fresh.id]);
 }
 
-/** A group total spread evenly over its stops (floor, remainder on the last); only the changed ones. */
-export function spreadTotal(group: { id: string; dwell_min: number }[], total: number): { id: string; dwell_min: number }[] {
-  if (total < 0 || total > MAX_DWELL * group.length) throw new RangeError(`layover ${total} out of range`);
-  const share = Math.floor(total / group.length);
-  return group
-    .map((s, i) => ({ id: s.id, dwell_min: i === group.length - 1 ? total - share * (group.length - 1) : share }))
-    .filter((s, i) => s.dwell_min !== group[i].dwell_min);
-}
-
-/**
- * Group totals written one pick after another: each pick spreads over what the earlier picks wrote,
- * not over stops that have not reloaded yet (two quick picks would otherwise mix their spreads).
- */
-export function groupWriter(setDwell: (id: string, dwellMin: number) => void | Promise<void>) {
-  let chain: Promise<void> = Promise.resolve();
-  let queued = 0;
-  const wrote = new Map<string, number>();
-  return (group: { id: string; dwell_min: number }[], total: number): Promise<void> => {
-    queued++;
-    chain = chain.catch(() => {}).then(async () => {
-      for (const s of spreadTotal(group.map((s) => ({ id: s.id, dwell_min: wrote.get(s.id) ?? s.dwell_min })), total)) {
-        await setDwell(s.id, s.dwell_min);
-        wrote.set(s.id, s.dwell_min);
-      }
-    }).finally(() => { if (--queued === 0) wrote.clear(); });
-    return chain;
-  };
-}
-
-export function dwellOptions(choices: DwellChoice[], groupSize: number, current: number): DwellOption[] {
+/** The departure dropdown's options. `inner` is the minutes typed at the station's inner places: the
+ *  last place takes the rest of a total, so a total above `inner + MAX_DWELL` cannot be written. */
+export function dwellOptions(choices: DwellChoice[], inner: number, current: number): DwellOption[] {
   const out: DwellOption[] = choices.length
-    ? choices.filter((c) => c.total <= MAX_DWELL * groupSize).map((c) => ({ value: c.total, depart: new Date(c.departAt) }))
+    ? choices.filter((c) => c.total <= inner + MAX_DWELL).map((c) => ({ value: c.total, depart: new Date(c.departAt) }))
     : GENERIC_DWELL.map((value) => ({ value }));
   const hit = out.find((o) => o.value === current);
   if (hit) hit.current = true; else out.push({ value: current, current: true });

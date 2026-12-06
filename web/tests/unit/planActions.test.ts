@@ -50,7 +50,7 @@ vi.mock('$lib/pb', () => ({
 }));
 vi.mock('$app/navigation', () => ({ goto: async (url: string) => { db.goto.push(url); } }));
 
-const { recordActions } = await import('$lib/planActions');
+const { enqueueStation, recordActions } = await import('$lib/planActions');
 const { sending } = await import('$lib/sends');
 const { overCap } = await import('$lib/labels');
 
@@ -66,9 +66,8 @@ beforeEach(() => {
 });
 
 describe('recordActions', () => {
-  it('writes a layover straight to the record', async () => {
-    await recordActions('itinerary000001', () => {}).setDwell('a', 90);
-    expect(db.update[0]).toEqual(['a', { dwell_min: 90 }]);
+  it('has no per-row layover write: station edits go through applyStation', () => {
+    expect(recordActions('itinerary000001', () => {})).not.toHaveProperty('setDwell');
   });
 
   it('writes the Board at station and its name to the itinerary', async () => {
@@ -85,7 +84,7 @@ describe('recordActions', () => {
     const pb = await import('$lib/pb');
     vi.spyOn(pb.pb, 'collection').mockReturnValue({ update: async () => { throw new Error('offline'); } } as never);
     const seen: string[] = [];
-    await recordActions('itinerary000001', (m) => seen.push(m)).setDwell('a', 30);
+    await recordActions('itinerary000001', (m) => seen.push(m)).setStartTime?.('12:30');
     expect(seen).toEqual(['offline']);
     vi.restoreAllMocks();
   });
@@ -202,6 +201,27 @@ describe('applyStation', () => {
     await recordActions('itinerary000001', (m) => seen.push(m)).remove('a');
     expect(db.batches).toEqual([]);
     expect(seen).toEqual([overCap('B')]);
+  });
+
+  it('a job queued with enqueueStation waits for the station edits before it', async () => {
+    // The add page reads, fits and sends its batch in this queue: it must see the remove's rows.
+    let answer!: () => void;
+    db.gate = new Promise<void>((r) => { answer = r; });
+    const removed = recordActions('itinerary000001', () => {}).applyStation({ kind: 'remove', stopId: 'b' });
+    const seen: string[][] = [];
+    const added = enqueueStation('itinerary000001', async () => { seen.push(db.rows.map((r) => r.id)); return 'done'; });
+    answer();
+    db.gate = null;
+    expect(await added).toBe('done');
+    await removed;
+    expect(seen).toEqual([['a', 'c']]);
+  });
+
+  it('a failed job does not stop the queue', async () => {
+    const failed = enqueueStation('itinerary000001', async () => { throw new Error('boom'); });
+    const next = recordActions('itinerary000001', () => {}).applyStation({ kind: 'minutes', stopId: 'a', minutes: 50 });
+    await expect(failed).rejects.toThrow('boom');
+    expect(await next).toEqual({ ok: true, zeroed: [] });
   });
 
   it('opening station: a reorder that changes the first place moves its walk into the total', async () => {

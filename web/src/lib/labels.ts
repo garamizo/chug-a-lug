@@ -181,6 +181,9 @@ export const copy = {
   leave: 'Leave',
   layover: 'Layover',
   departure: 'Departure',
+  /** The minutes box on a station's inner places (and their read-only line). */
+  timeHere: 'Time here',
+  dismiss: 'Dismiss',
   moveUp: 'Move up',
   moveDown: 'Move down',
   layoverLower: 'layover',
@@ -597,3 +600,8 @@ export const thatWas = (date: string): string => `That was ${date}`;
 
 /** A station edit refused because one place would pass the schema's 10-hour cap (`MAX_DWELL`). */
 export const overCap = (name: string): string => `${name} can't hold more than 10 hours. Pick an earlier departure first.`;
+/** The planner's flash: places a station edit left with no time. */
+export const zeroedOne = (name: string): string => `${name} has no time left. Pick a later departure or shorten the places before it.`;
+export const zeroedMany = (names: string): string => `${names} have no time left. Pick a later departure or shorten the places before them.`;
+/** The planner's flash: an edit made the station's train unreachable, so it leaves on a later one. */
+export const departureMoved = (name: string, time: string): string => `Not enough time to walk to ${name}: the departure moved to ${time}.`;

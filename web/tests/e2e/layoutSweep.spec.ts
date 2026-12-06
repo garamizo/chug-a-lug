@@ -172,7 +172,8 @@ test('a draft with stops on both sides', async ({ page }) => {
   ] });
   await sweep(page, [
     { name: 'draft editor, going side', open: (p) => p.goto(`/plan/${itineraryId}/edit`), ready: (p) => p.getByTestId('stop-row-0') },
-    { name: 'draft editor, return side', open: async (p) => { await p.getByTestId('side-right').click(); await settledOn(p, 'right'); }, ready: (p) => p.getByTestId('stop-row-2') }
+    { name: 'draft editor, return side', open: async (p) => { await p.getByTestId('side-right').click(); await settledOn(p, 'right'); }, ready: (p) => p.getByTestId('stop-row-2') },
+    { name: 'draft editor, a station with the flash', open: async (p) => { await p.goto(`/plan/${itineraryId}/edit`); await p.getByTestId('minutes-0').fill('300'); await p.getByTestId('minutes-0').press('Enter'); }, ready: (p) => p.getByTestId('flash') }
   ]);
 });
 

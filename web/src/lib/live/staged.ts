@@ -53,10 +53,6 @@ export function stagePlan(stops: Stop[]): StagedPlan {
   };
 }
 
-export function setDwell(plan: StagedPlan, stopId: string, dwellMin: number): StagedPlan {
-  return { ...plan, stops: plan.stops.map((s) => (s.id === stopId ? { ...s, dwell_min: dwellMin } : s)) };
-}
-
 /**
  * One station edit applied to the staged plan, fitted as the draft fits its rows, so the station
  * keeps its departure. A refused edit (a place over the cap) returns the plan unchanged.

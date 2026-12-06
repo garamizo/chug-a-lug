@@ -160,6 +160,8 @@ test('a stop opens in the sheet over the editor, and closing it keeps the staged
   await expect(dwell).toHaveValue('135');
   const other = '15';
   await dwell.selectOption(other);
+  // 15 minutes cannot hold The Whistle Stop's 90: it keeps 15 and The Second Round has none left.
+  await expect(page.getByTestId('flash')).toContainText('The Second Round');
   await expect(page.getByTestId('save-plan')).toBeEnabled();
 
   await page.getByTestId('stop-link-0').click();
@@ -186,10 +188,17 @@ test('staged reorder at a station keeps the station total and re-lists trains', 
   await expect(page.getByTestId('dwell-1').locator('option:checked')).toHaveText('2:30 PM · 2 h 15 min layover');
   // Removing the last bar keeps the station's train: The Second Round takes its time and its walks,
   // and La Grange still leaves on the 2:30 PM train.
+  // La Grange is the opening station (no Board at), so The Whistle Stop's walk counts once there and
+  // once back: 135 + 2 × 5 on The Second Round, read off the plan the editor previews.
+  const replanned = page.waitForRequest((r) => r.url().includes('/api/plan/preview') && r.method() === 'POST'
+    && (r.postDataJSON() as { stops: unknown[] }).stops.length === 2);
   page.once('dialog', (d) => d.accept());
   await page.getByTestId('remove-1').click();
   await expect(page.getByTestId('stop-row-2')).toHaveCount(0);
   await expect(page.getByTestId('dwell-0').locator('option:checked')).toContainText('2:30 PM · ');
+  const staged = (await replanned).postDataJSON() as { stops: { station_id: string; dwell_min: number }[] };
+  expect(staged.stops.find((s) => s.station_id === 'LAGRANGE')!.dwell_min).toBe(145);
+  await expect(page.getByTestId('dwell-0')).toHaveValue('145');
   // All staged: nothing reached the database without Save.
   await page.reload();
   await expect(page.getByTestId('stop-row-0')).toContainText('The Whistle Stop');
