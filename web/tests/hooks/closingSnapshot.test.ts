@@ -134,6 +134,30 @@ beforeAll(async () => {
 afterEach(() => { vi.restoreAllMocks(); });
 
 describe('sealing the night', () => {
+  it('waits for the direct edit to be replanned before sealing the old run home', async () => {
+    const night = await seedNight();
+    await pb.collection('itineraries').update(night.id, { status: 'locked' });
+    await pb.collection('stops').update(night.b, { dwell_min: 120 });
+    expect(await sealNight(pb, night.id, at(JUST_AFTER))).toEqual({ status: 'not_yet' });
+    expect(await snapshotsOf(night.id)).toHaveLength(0);
+  });
+
+  it('also defers a seal if a direct edit lands while the pictures are being copied', async () => {
+    const night = await seedNight();
+    await pb.collection('itineraries').update(night.id, { status: 'locked' });
+    let edited = false;
+    interceptFiles(async () => {
+      if (!edited) {
+        edited = true;
+        await pb.collection('stops').update(night.b, { dwell_min: 120 });
+      }
+      return undefined;
+    });
+    expect(await sealNight(pb, night.id, at(JUST_AFTER))).toEqual({ status: 'not_yet' });
+    expect(edited).toBe(true);
+    expect(await snapshotsOf(night.id)).toHaveLength(0);
+  });
+
   it('waits for Closing Time, then seals the slides with copies of their pictures', async () => {
     const night = await seedNight();
     expect(await sealNight(pb, night.id, at(DURING))).toEqual({ status: 'not_yet' });

@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { tmpdir } from 'node:os';
 import { createStaticLoader } from '$lib/server/metra/static';
+import { plannerStations } from '$lib/lineMap';
 import { readFileSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { localToUtc, minutesOfDay } from '$lib/time';
 import { consumeBudget } from '$lib/server/places/budget';
@@ -88,6 +89,37 @@ it('shares one monthly text search limit across simultaneous callers', async () 
   expect(await Promise.all([spend(), spend()])).toEqual([true, false]);
   writeFileSync(dir + '/places/budget.json', JSON.stringify({ month: '2020-12', search: 10 }));
   expect(await spend()).toBe(true);
+});
+
+it.each(['missing line', 'missing stations', 'invalid times', 'invalid service date'])('keeps BNSF usable across a restart after a partial feed (%s)', async defect => {
+  const { unzipSync, zipSync, strFromU8, strToU8 } = await import('fflate');
+  const dataDir = temporary();
+  const good = readFileSync('tests/fixtures/gtfs.zip');
+  const files = unzipSync(good);
+  if (defect === 'missing line') {
+    files['trips.txt'] = strToU8(strFromU8(files['trips.txt']).split('\n').filter(row => !row.startsWith('BNSF,')).join('\n'));
+  } else if (defect === 'missing stations') {
+    files['stops.txt'] = strToU8('stop_id,stop_name,stop_lat,stop_lon\nOTC,Ogilvie,41,-87\n');
+  } else if (defect === 'invalid times') {
+    files['stop_times.txt'] = strToU8(strFromU8(files['stop_times.txt']).replace(/\d+:\d+:\d+/g, 'invalid'));
+  } else {
+    delete files['calendar.txt'];
+    files['calendar_dates.txt'] = strToU8('service_id,date,exception_type\nA2A,20260230,1\n');
+  }
+  const partial = zipSync(files);
+  let version = 'one';
+  const cfg = {
+    dataDir, refreshMs: 0, url: 'z', publishedUrl: 'v',
+    fetchImpl: async (url: unknown) => new Response(url === 'v' ? version : version === 'one' ? good : partial)
+  };
+  const loader = createStaticLoader(cfg);
+  const original = await loader.getSchedule();
+  version = 'two';
+  expect(await loader.getSchedule()).toBe(original);
+  const cold = createStaticLoader(cfg);
+  const restored = await cold.getSchedule();
+  expect(cold.status()).toMatchObject({ source: 'cache', publishedAt: 'one' });
+  expect(plannerStations(restored.lines).length).toBeGreaterThan(1);
 });
 
 it('a timetable whose trips run on no service day does not replace the good one', async () => {

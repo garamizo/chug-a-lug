@@ -411,6 +411,12 @@ describe('POST /api/plan/commit', () => {
     expect(state.writes.some((w) => w.collection === 'broadcasts')).toBe(false);
   });
 
+  it('refuses to calculate the Save gate from a pending set of legs', async () => {
+    state.itinerary.legs_pending = true;
+    expect((await call(rideable)).status).toBe(409);
+    expect(state.writes).toEqual([]);
+  });
+
   it('rejects an older route revision even when all the stop IDs still match', async () => {
     state.itinerary.plan_revision = 'changed';
     const res = await call({ ...rideable, revision: 'older', title: 'Other' });

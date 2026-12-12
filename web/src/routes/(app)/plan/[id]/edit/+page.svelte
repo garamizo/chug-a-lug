@@ -118,6 +118,7 @@
     try {
       const loaded = await (first ?? loadDraft(routeId, { fresh: true }));
       if (superseded()) return;
+      if (error === copy.loadError) error = '';
       draft = loaded;
       // On The Route the staged plan is built once: from a plan parked before the add screen if
       // there is one, otherwise from the records. Later realtime reloads must not clobber an edit

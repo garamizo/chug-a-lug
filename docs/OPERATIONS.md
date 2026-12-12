@@ -128,6 +128,12 @@ A production change to `PUBLIC_PB_URL` requires rebuilding the web image.
   stops, legs, optional Bulletin and Train Sheet entry. If the response is lost, resend the same edit.
   Its revision identifies a successful retry until the next edit. The venue picker parks edits for
   one hour. Closing the tab can lose unsaved work.
+- A direct stop or schedule edit on a locked route sets `itineraries.legs_pending` until the
+  matching recompute finishes. Migration `1760500000_legs_pending.js` leaves existing routes
+  readable. While pending, Live keeps its last complete copy, Save is blocked and Closing Time
+  waits. If the flag stays set, check the web and PocketBase logs for recompute failures.
+  Once the service and timetable are available, `just recompute-all` retries all routes dated
+  today or later in Chicago. Let the recompute clear the flag alongside the new legs.
 - Deploy the PocketBase migrations and web build together. Ask anyone with an older tab open to
   reload. Media, comment attachments, stop and venue photos require a short-lived file token.
   Existing links without one stop working after the migration. Never log or share tokenized URLs.

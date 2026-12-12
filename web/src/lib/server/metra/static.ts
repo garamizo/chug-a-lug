@@ -3,19 +3,31 @@
 import { mkdir, readFile, writeFile, rename, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildSchedule, ROUTE_IDS, servicesOn, unzipGtfs, type Schedule } from '$lib/metra/gtfs';
+import { buildSchedule, servicesOn, unzipGtfs, type Schedule } from '$lib/metra/gtfs';
+import { PLANNER_ROUTE } from '$lib/lineMap';
 
 export type StaticConfig = { url: string; publishedUrl: string; dataDir: string; fetchImpl?: typeof fetch; refreshMs?: number };
 export type StaticStatus = { publishedAt: string; loadedAt: string; source: 'file' | 'download' | 'cache' | 'none' };
 
-/** Usable: on at least one real date, after cancellations, a planner line has a trip that runs. */
+function calendarDate(ymd: string): Date | null {
+  if (!/^\d{8}$/.test(ymd)) return null;
+  const day = new Date(Date.UTC(+ymd.slice(0, 4), +ymd.slice(4, 6) - 1, +ymd.slice(6, 8)));
+  return day.toISOString().slice(0, 10).replace(/-/g, '') === ymd ? day : null;
+}
+
+/** Other lines can still have service when a partial feed has lost the entire planner line. */
 export function runsSomeDay(s: Schedule): boolean {
-  const lines = new Set<string>(ROUTE_IDS);
-  const planner = new Set(s.trips.filter((t) => t.stops.length > 1 && lines.has(t.routeId)).map((t) => t.serviceId));
+  const planner = new Set<string>();
+  for (const trip of s.trips) {
+    if (trip.routeId !== PLANNER_ROUTE) continue;
+    if (!trip.stops.every(stop => s.stations.has(stop.stopId) && Number.isFinite(stop.arr) && Number.isFinite(stop.dep))) return false;
+    if (trip.stops.some(stop => stop.stopId !== trip.stops[0].stopId)) planner.add(trip.serviceId);
+  }
   const dates = new Set<string>();
   for (const [id, svc] of s.services) {
-    if (!planner.has(id) || !/^\d{8}$/.test(svc.start) || !/^\d{8}$/.test(svc.end)) continue;
-    const day = new Date(Date.UTC(+svc.start.slice(0, 4), +svc.start.slice(4, 6) - 1, +svc.start.slice(6, 8)));
+    if (!planner.has(id)) continue;
+    const day = calendarDate(svc.start);
+    if (!day || !calendarDate(svc.end)) continue;
     // A published calendar spans months, not years; the cap only bounds a malformed one.
     for (let i = 0; i < 800; i++, day.setUTCDate(day.getUTCDate() + 1)) {
       const ymd = day.toISOString().slice(0, 10).replace(/-/g, '');
@@ -23,7 +35,10 @@ export function runsSomeDay(s: Schedule): boolean {
       dates.add(ymd);
     }
   }
-  for (const [id, byDate] of s.exceptions) if (planner.has(id)) for (const ymd of byDate.keys()) dates.add(ymd);
+  for (const [id, byDate] of s.exceptions) {
+    if (!planner.has(id)) continue;
+    for (const ymd of byDate.keys()) if (calendarDate(ymd)) dates.add(ymd);
+  }
   for (const ymd of dates) for (const id of servicesOn(s, ymd)) if (planner.has(id)) return true;
   return false;
 }

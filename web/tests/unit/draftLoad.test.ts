@@ -30,6 +30,14 @@ it('the editor re-reads when a Save lands between the revision and the stops', a
   expect(draft.stops).toEqual([{ id: 'new' }]);
 });
 
+it('a locked editor does not stage pending legs even if recompute just finished', async () => {
+  const ready = { id: 'r', status: 'locked', plan_revision: 'one', legs_pending: false };
+  calls.getOne.mockResolvedValueOnce({ ...ready, legs_pending: true }).mockResolvedValue(ready);
+  calls.getFullList.mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: 'old' }])
+    .mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: 'new' }]);
+  expect((await loadDraft('r', { fresh: true })).legs).toEqual([{ id: 'new' }]);
+});
+
 it('the draft view keeps using the offline cache', async () => {
   calls.getOne.mockResolvedValue({ id: 'r', status: 'locked', plan_revision: 'one' });
   calls.getFullList.mockResolvedValue([]);

@@ -9,6 +9,7 @@ onRecordCreateRequest((e) => {
   const isCrew = !!e.auth && !e.auth.isSuperuser()
   r.set('status', 'draft')
   r.set('plan_revision', '')
+  r.set('legs_pending', false)
   r.set('vote_open', false)
   r.set('locked_at', '')
   if (isCrew) r.set('created_by', e.auth.id)
@@ -36,7 +37,7 @@ onRecordUpdateRequest((e) => {
   const original = e.record.original()
   // Only the server's transactional publication may supply the revision and note author.
   const publication = e.auth?.isSuperuser() && typeof body.plan_base === 'string'
-  if (!publication) e.record.set('plan_revision', original.getString('plan_revision'))
+  const recompute = e.auth?.isSuperuser() && typeof body.legs_base === 'string'
   if (!isAdmin) {
     for (const f of ['status', 'vote_open', 'locked_at']) {
       if (Object.prototype.hasOwnProperty.call(body, f) && String(body[f]) !== String(original.get(f))) {
@@ -87,13 +88,21 @@ onRecordUpdateRequest((e) => {
   try {
     app.runInTransaction((tx) => {
       e.app = tx
-      if (publication) {
-        const current = tx.findRecordById('itineraries', e.record.id)
-        if (current.getString('status') !== 'locked' || current.getString('plan_revision') !== body.plan_base)
+      const current = tx.findRecordById('itineraries', e.record.id)
+      const revision = current.getString('plan_revision')
+      const pending = current.getBool('legs_pending')
+      if (!publication) e.record.set('plan_revision', revision)
+      e.record.set('legs_pending', pending)
+      if (publication || recompute) {
+        // A late recompute cannot declare a newer edit ready. Keep the Save identity stable.
+        if (current.getString('status') !== 'locked' || revision !== (publication ? body.plan_base : body.legs_base) || (publication && pending))
           throw new BadRequestError('route_stale')
-        if (!tx.findRecordById('users', body.plan_actor).getBool('is_admin')) throw new ForbiddenError()
-      } else if (original.getString('status') === 'locked' && (scheduleChanged || renamed || e.record.getString('status') !== 'locked')) {
+        if (publication && !tx.findRecordById('users', body.plan_actor).getBool('is_admin')) throw new ForbiddenError()
+        e.record.set('legs_pending', false)
+      } else if ((locking && scheduleChanged) ||
+        (original.getString('status') === 'locked' && (scheduleChanged || renamed || e.record.getString('status') !== 'locked'))) {
         e.record.set('plan_revision', $security.randomString(32))
+        e.record.set('legs_pending', e.record.getString('status') === 'locked' && (scheduleChanged || pending))
       }
       if (nameChanged && titles.taken(tx, name.key, e.record.id)) throw new BadRequestError('title_taken')
       e.next()
@@ -122,7 +131,7 @@ onRecordUpdateRequest((e) => {
     log.set('at', eventAt)
     $app.save(log)
   }
-  if (scheduleChanged) require(`${__hooks}/recompute.js`)(e.record.id)
+  if (scheduleChanged || ((renamed || locking) && e.record.getBool('legs_pending'))) require(`${__hooks}/recompute.js`)(e.record.id)
 }, 'itineraries')
 
 onRecordCreateRequest((e) => {

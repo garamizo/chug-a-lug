@@ -58,6 +58,8 @@ async function doRecompute(itineraryId: string, context: ClockContext, given?: P
   });
   const old = await pb.collection('legs').getFullList<Leg>({ filter: pb.filter('itinerary = {:id}', { id: itineraryId }) });
   const batch = pb.createBatch();
+  // Only the batch replacing this revision's legs can mark it ready for offline readers.
+  if (it.legs_pending) await batch.collection('itineraries').update(itineraryId, { legs_base: it.plan_revision ?? '' });
   for (const leg of old) await batch.collection('legs').delete(leg.id);
   await appendLegs(batch, itineraryId, computed);
   const impossible = computed.filter((l) => l.kind === 'impossible').length;
@@ -84,12 +86,13 @@ async function doRecompute(itineraryId: string, context: ClockContext, given?: P
   try {
     await batch.send();
   } catch (err) {
-    // A cascaded deletion can win after the initial read. Only a confirmed missing route
-    // makes the failed batch irrelevant. Preserve the original failure in every other case.
+    // A deletion or a newer direct edit (with its own queued recompute) can win this race.
+    // Suppress a failed batch only after confirming the work is obsolete.
     if ((err as { status?: number }).status === 400) {
-      const gone = await pb.collection('itineraries').getOne(itineraryId, { fields: 'id' })
-        .then(() => false, cause => cause?.status === 404);
-      if (gone) return { legs: 0, impossible: 0, impossibleAhead: 0 };
+      const obsolete = await pb.collection('itineraries').getOne<Itinerary>(itineraryId, { fields: 'plan_revision,status' })
+        .then(latest => it.legs_pending && (latest.status !== 'locked' || latest.plan_revision !== it.plan_revision),
+          cause => cause?.status === 404);
+      if (obsolete) return { legs: 0, impossible: 0, impossibleAhead: 0 };
     }
     throw err;
   }

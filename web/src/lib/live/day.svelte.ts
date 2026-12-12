@@ -309,14 +309,17 @@ export class LiveDay {
     // Workbox also respects no-store: a cached HTTP success must not re-date an old plan.
     const itinerary = await resolveCurrentRoute();
     if (!itinerary) return null;
+    // A direct stop edit commits before its legs. Even an intact chain can have stale times
+    // or have lost the run home to a cascade. Keep the previous mirror until publication.
+    if (itinerary.legs_pending) throw new Error('Route is being replanned');
     const filter = pb.filter('itinerary = {:id}', { id: itinerary.id });
     const [stops, legs] = await Promise.all([
       pb.collection('stops').getFullList<Stop>({ filter, sort: 'order,created,id', expand: 'place', cache: 'no-store' }),
       pb.collection('legs').getFullList<Leg>({ filter, cache: 'no-store' })
     ]);
     if (itinerary.plan_revision !== undefined) {
-      const latest = await pb.collection('itineraries').getOne<Itinerary>(itinerary.id, { fields: 'plan_revision,status', cache: 'no-store' });
-      if (latest.status !== 'locked' || latest.plan_revision !== itinerary.plan_revision) throw new Error('Route changed during read');
+      const latest = await pb.collection('itineraries').getOne<Itinerary>(itinerary.id, { fields: 'plan_revision,legs_pending,status', cache: 'no-store' });
+      if (latest.legs_pending || latest.status !== 'locked' || latest.plan_revision !== itinerary.plan_revision) throw new Error('Route changed during read');
     }
     // A legacy plan may lack its run home. Every consecutive pair still needs a leg.
     if (stops.slice(1).some((stop, i) => !legs.some(l => l.from_stop === stops[i].id && l.to_stop === stop.id))) {

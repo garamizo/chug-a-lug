@@ -11,6 +11,7 @@ export type UserRecord = RecordModel & {
 
 export type ItineraryStatus = 'draft' | 'locked' | 'archived';
 export type Itinerary = RecordModel & {
+  legs_pending?: boolean;
   plan_revision?: string; title: string; title_key?: string; status: ItineraryStatus; event_date: string; start_time: string; start_station: string; start_station_name: string; vote_open: boolean; created_by: string; locked_at: string;
   expand?: { created_by?: UserRecord };
 };

@@ -103,8 +103,11 @@ test('three sessions rehearse clock, replay, route edits, Tab, Freight and recon
     await expect(page.getByTestId('preview-status')).toHaveCount(0);
     const trains = dwell.locator('option', { hasText: ' · ' });
     await expect(trains.nth(1)).toBeAttached();
-    const snapped = await dwell.inputValue();
-    const picked = (await trains.evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value))).find((v) => v !== snapped)!;
+    // A realtime reload briefly restores the stored minutes between previews. Wait for
+    // a train to be selected and read the alternative from the same set of options.
+    await expect(dwell.locator('option:checked')).toContainText(' · ');
+    const picked = await dwell.locator('option:not(:checked)', { hasText: ' · ' }).first().getAttribute('value');
+    if (!picked) throw new Error('Missing alternative train');
     await dwell.selectOption(picked);
     await expect(dwell).toHaveValue(picked);
     // The picked train's departure ("12:55 PM · …"), to compare with the saved leg after the remove.

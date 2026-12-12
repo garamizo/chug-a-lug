@@ -76,6 +76,26 @@ test('the route strip shows where the crew is; a stop, tapped or shared, opens i
   await expect(page.getByTestId('stop-sheet')).toBeHidden();
 });
 
+test('an open viewer renews Download Original without reloading the displayed photo', async ({ page }) => {
+  await liveDay(page, 'E2E Viewer Renewal');
+  await page.getByTestId('freight-input').setInputFiles({ name: 'bar.gif', mimeType: 'image/gif', buffer: GIF });
+  const item = page.getByTestId('freight-open-0');
+  await item.click();
+  const viewer = page.getByTestId('lightbox');
+  const download = viewer.locator('a').first();
+  const image = viewer.locator('img').first();
+  await expect(download).toBeVisible();
+  await expect.poll(async () => !!(await download.getAttribute('href'))?.includes('token=')).toBe(true);
+  const original = await download.getAttribute('href');
+  const displayed = await image.getAttribute('src');
+  const token = (url: string | null) => new URL(url!).searchParams.get('token');
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  const renewed = async () => token(await item.locator('img').getAttribute('src'));
+  await expect.poll(async () => await renewed() !== token(original)).toBe(true);
+  expect(token(await download.getAttribute('href')) === await renewed()).toBe(true);
+  expect(await image.getAttribute('src') === displayed).toBe(true);
+});
+
 test('a photo opened from the sheet sits above it, and back steps out one layer at a time', async ({ page }) => {
   await liveDay(page, 'E2E Sheet Photo');
   await page.getByTestId('freight-input').setInputFiles({ name: 'bar.gif', mimeType: 'image/gif', buffer: GIF });

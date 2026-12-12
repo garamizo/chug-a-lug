@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { clearRoutes, login, seedLockedCrawl } from './helpers';
+import { clearRoutes, login, PB, seedLockedCrawl, superuserToken } from './helpers';
 import { copy } from '../../src/lib/labels';
 
 const ADMIN = process.env.ADMIN_PASSWORD ?? 'admin-test-password';
@@ -79,8 +79,30 @@ test('results already shown disappear when the query changes', async ({ page }) 
   await expect(page.getByText('First Tap')).toHaveCount(0);
 });
 
+test('the editor recovers when a pending route becomes ready over realtime', async ({ page }) => {
+  const pending = '**/api/collections/itineraries/records/*';
+  await page.route(pending, async route => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), legs_pending: true } });
+  });
+  const { itineraryId } = await openEditor(page, 'Pending Route');
+  await expect(page.getByText(copy.loadError, { exact: true })).toBeVisible();
+  await expect(page.getByTestId('dwell-1')).toHaveCount(0);
+  await page.unroute(pending);
+  const update = await fetch(`${PB}/api/collections/itineraries/records/${itineraryId}`, {
+    method: 'PATCH', headers: { Authorization: await superuserToken(), 'content-type': 'application/json' },
+    body: JSON.stringify({ start_time: '12:05' })
+  });
+  expect(update.ok).toBe(true);
+  await expect(page.getByTestId('dwell-1')).toBeVisible();
+  await expect(page.getByText(copy.loadError, { exact: true })).toHaveCount(0);
+});
+
 test('a retry with an edited Bulletin says the first wording went out', async ({ page }) => {
   const seeded = await openEditor(page, 'Edited Retry');
+  // Include a real stop write. Neither the batch nor the recompute it triggers may replace
+  // the Save revision used to recognize the retry.
+  await page.getByTestId('dwell-1').selectOption('15');
   await page.route('**/api/plan/commit', async (route) => {
     const response = await route.fetch();
     expect(response.ok()).toBe(true);

@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Itinerary, Leg, Stop } from '../../src/lib/types';
 
-const mocks = vi.hoisted(() => ({ list: vi.fn(), read: vi.fn(), save: vi.fn(), clear: vi.fn(), subscribe: vi.fn(() => () => {}) }));
+const mocks = vi.hoisted(() => ({ latest: vi.fn(), list: vi.fn(), read: vi.fn(), save: vi.fn(), clear: vi.fn(), subscribe: vi.fn(() => () => {}) }));
 vi.mock('$lib/pb', () => ({
-  pb: { collection: (name: string) => ({ getOne: async () => { throw { status: 404 }; }, getFullList: (options: unknown) => mocks.list(name, options) }), filter: (s: string) => s },
+  pb: { collection: (name: string) => ({ getOne: name === 'itineraries' ? mocks.latest : async () => { throw { status: 404 }; }, getFullList: (options: unknown) => mocks.list(name, options) }), filter: (s: string) => s },
   subscribe: mocks.subscribe
 }));
 vi.mock('$lib/offline', async (original) => ({
@@ -36,6 +36,35 @@ describe('live route mirror', () => {
     for (const [, options] of routeReads) expect(options).toMatchObject({ cache: 'no-store' });
     expect(day.fromMirror).toBe(false);
     expect(day.mirrorSavedAt).toBeNull();
+  });
+
+  it('keeps the mirror through a tail deletion, even if recompute finishes during the read', async () => {
+    const day = new LiveDay();
+    const route = { ...itinerary, start_station: 'AURORA', plan_revision: 'new', legs_pending: true };
+    const pair = [...stops, { ...stops[0], id: 'b', order: 2 }];
+    const home = { id: 'home', itinerary: 'route', from_stop: 'b', to_stop: '' };
+    let current = legs;
+    mocks.list.mockImplementation(async (name: string) => ({ itineraries: [route], stops: pair, legs: current })[name]);
+    mocks.latest.mockResolvedValue({ ...route, legs_pending: false });
+    await day.loadRoute();
+    expect(day.fromMirror).toBe(true);
+    expect(mocks.save).not.toHaveBeenCalled();
+    route.legs_pending = false;
+    current = [...legs, home as Leg];
+    await day.loadRoute();
+    expect(day.fromMirror).toBe(false);
+    expect(mocks.save.mock.calls[0][0].legs).toEqual(current);
+  });
+
+  it('still accepts a legacy route with a start station but no run home', async () => {
+    const day = new LiveDay();
+    const route = { ...itinerary, start_station: 'AURORA', plan_revision: '', legs_pending: false };
+    mocks.latest.mockResolvedValue(route);
+    mocks.list.mockImplementation(async (name: string) => ({
+      itineraries: [route], stops: [...stops, { ...stops[0], id: 'b', order: 2 }], legs
+    })[name]);
+    await day.loadRoute();
+    expect(mocks.save).toHaveBeenCalledOnce();
   });
 
   it('retains the last good mirror when a pair of stops is missing its leg', async () => {
