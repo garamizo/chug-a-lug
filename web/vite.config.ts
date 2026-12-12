@@ -3,6 +3,15 @@ import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 import { withPwa } from '@vite-pwa/sveltekit';
 import { defineConfig } from 'vitest/config';
 
+function localOnly(port: number | undefined) {
+  if (process.env.VITEST) return;
+  const { PB_URL, PUBLIC_PB_URL } = process.env;
+  if (!PB_URL || !['18089', '18093', '18097'].some(p => PB_URL === 'http://127.0.0.1:' + p)
+    || PUBLIC_PB_URL !== PB_URL || [3000, 3100, 8090, 8190].includes(port ?? 0)) {
+    throw new Error('Use npm run dev with an isolated local PocketBase.');
+  }
+}
+
 export default defineConfig({
   server: {
     // Compile route modules at dev-server start, not on the first visit: the first e2e test to open
@@ -11,15 +20,10 @@ export default defineConfig({
   },
   plugins: [
     {
+      // Both local servers (dev and preview) run the app's server code, Closing Time watcher included.
       name: 'local-pocketbase-only',
-      configureServer(server) {
-        if (process.env.VITEST) return;
-        const { PB_URL, PUBLIC_PB_URL } = process.env;
-        if (!PB_URL || !['18089', '18093', '18097'].some(port => PB_URL === 'http://127.0.0.1:' + port)
-          || PUBLIC_PB_URL !== PB_URL || [3000, 3100, 8090, 8190].includes(server.config.server.port ?? 0)) {
-          throw new Error('Use npm run dev with an isolated local PocketBase.');
-        }
-      }
+      configureServer(server) { localOnly(server.config.server.port); },
+      configurePreviewServer(server) { localOnly(server.config.preview.port); }
     },
     withPwa({ alias: { '$lib': 'src/lib' }, adapter: adapter({ out: 'build' }), preprocess: vitePreprocess() }, {
       // The layout requests activation on the next safe navigation after any sends finish.

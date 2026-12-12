@@ -27,7 +27,7 @@
       .catch(() => undefined);
     return () => { stale = true; };
   });
-  const photos = $derived(place ? (place.photos ?? []).map((f: string) => privateUrl(place!, f, { thumb: '800x0' })) : []);
+  const photos = $derived<string[]>(place?.photos ?? []);
 
   let dialog = $state<HTMLDialogElement>();
   $effect(() => {
@@ -52,7 +52,7 @@
       </header>
       {#if photos.length}
         <div class="gallery">
-          {#each photos as url, i (url)}<img src={url} alt="" loading="lazy" data-testid="venue-photo-{i}" />{/each}
+          {#each photos as file, i (file)}<img src={privateUrl(place!, file, { thumb: '800x0' })} alt="" loading="lazy" data-testid="venue-photo-{i}" />{/each}
         </div>
       {/if}
       <section>

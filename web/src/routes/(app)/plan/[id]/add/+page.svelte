@@ -73,14 +73,17 @@
     catch (err) { if (selection !== selected) return; nearby = null; error = (err as Error).message; }
   }
 
+  let searchSeq = 0;
   async function search(event: SubmitEvent) {
     event.preventDefault();
     if (!station || query.trim().length < 2) return;
-    const selected = selection;
+    // An answer belongs to the station, the search and the words that asked for it.
+    const selected = selection, ticket = ++searchSeq, q = query.trim();
+    const mine = () => selection === selected && ticket === searchSeq;
     busy = 'search'; error = '';
-    try { const rows = (await api<{ venues: Venue[] }>(`/api/places/search?q=${encodeURIComponent(query.trim())}&station=${encodeURIComponent(station.id)}`)).venues; if (selection === selected) results = rows; }
-    catch (err) { if (selection !== selected) return; results = null; error = (err as Error).message; }
-    finally { if (selection === selected) busy = ''; }
+    try { const rows = (await api<{ venues: Venue[] }>(`/api/places/search?q=${encodeURIComponent(q)}&station=${encodeURIComponent(station.id)}`)).venues; if (mine() && query.trim() === q) results = rows; }
+    catch (err) { if (!mine()) return; results = null; error = (err as Error).message; }
+    finally { if (mine()) busy = ''; }
   }
 
   async function add(venue: Venue) {

@@ -161,14 +161,14 @@ async function seal(pb: PocketBase, itineraryId: string, context: ClockContext):
 async function copyPictures(pb: PocketBase, wants: ImageWant[], media: Media[], stops: Stop[]): Promise<Map<string, File | null>> {
   const out = new Map<string, File | null>();
   if (!wants.length) return out;
-  const token = await pb.files.getToken();
   const mediaById = new Map(media.map((m) => [m.id, m]));
   const placeById = new Map(stops.flatMap((s) => (s.expand?.place ? [[s.expand.place.id, s.expand.place] as const] : [])));
   for (const want of wants) {
     if (out.has(want.key)) continue;
     const record = want.source === 'media' ? mediaById.get(want.recordId) : placeById.get(want.recordId);
     if (!record) { out.set(want.key, null); continue; }
-    const got = await download(pb.files.getURL(record, want.file, { thumb: want.thumb, token }));
+    // A fresh token per picture: one minted up front can expire partway through a slow copy.
+    const got = await download(pb.files.getURL(record, want.file, { thumb: want.thumb, token: await pb.files.getToken() }));
     const ext = got && EXT[got.type];
     // `media_<id>.jpg` / `place_<stopId>.jpg`: kept as sent (pb_hooks/closing.pb.js), so the slides can name it now.
     out.set(want.key, got && ext ? new File([got.bytes as BlobPart], `${want.key.replace(':', '_')}.${ext}`, { type: got.type }) : null);

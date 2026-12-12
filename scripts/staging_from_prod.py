@@ -57,6 +57,10 @@ def replace_staging(prod_snapshot, staging_home, compose, healthy):
     def roll_back(reason):
         # Keep both versions in place if Compose cannot release the bind mounts.
         compose(["stop"])
+        # The failed run may already have spent paid calls: its counter goes back with the old data.
+        counter = home / "places" / "budget.json"
+        if "places" in placed and counter.is_file() and (home / "places.previous").is_dir():
+            shutil.copy2(counter, home / "places.previous" / "budget.json")
         for name in SWAPPED:
             previous = home / f"{name}.previous"
             if previous.exists():  # also catches a swap that died between its two renames

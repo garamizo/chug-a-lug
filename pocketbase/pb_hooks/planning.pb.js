@@ -155,3 +155,11 @@ onRecordAfterDeleteSuccess((e) => {
   e.next()
   require(`${__hooks}/recompute.js`)(e.record.getString('itinerary'))
 }, 'stops')
+
+// A stop written outside Save on a locked route moves the route's revision (see stopRevision.js).
+onRecordCreateRequest((e) => require(`${__hooks}/stopRevision.js`).guard(e, true), 'stops')
+onRecordDeleteRequest((e) => require(`${__hooks}/stopRevision.js`).guard(e, true), 'stops')
+onRecordUpdateRequest((e) => {
+  const revision = require(`${__hooks}/stopRevision.js`)
+  revision.guard(e, revision.planChanged(e.record))
+}, 'stops')

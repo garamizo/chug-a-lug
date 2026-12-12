@@ -38,6 +38,8 @@
   let draft = $state<Draft | null>(null);
   let error = $state('');
   let adding = $state(false);
+  // A venue back from the add screen whose place on the line could not be worked out: held for a retry.
+  let failedAdd = $state<Omit<StagedStop, 'id' | 'order' | 'isNew'> | null>(null);
   let saveError = $state('');
   let plan = $state<StagedPlan | null>(null);
   // The plan as it stood when the editor opened: what the Bulletin is diffed against (Task 14), and
@@ -114,7 +116,7 @@
     // A newer read (or a different route) has taken over: this one must not touch the screen.
     const superseded = () => seq !== loadSeq || routeId !== data.id;
     try {
-      const loaded = await (first ?? loadDraft(routeId));
+      const loaded = await (first ?? loadDraft(routeId, { fresh: true }));
       if (superseded()) return;
       draft = loaded;
       // On The Route the staged plan is built once: from a plan parked before the add screen if
@@ -176,9 +178,9 @@
   });
 
   $effect(() => {
-    draft = null; adding = false; error = ''; saveError = ''; plan = null; before = null; previewLegs = []; previewChoices = {}; draftChoices = {};
+    draft = null; adding = false; failedAdd = null; error = ''; saveError = ''; plan = null; before = null; previewLegs = []; previewChoices = {}; draftChoices = {};
     renaming = null; renamedTitle = null; renameRefused = false; saveQueued = false;
-    void load(draftFrom(data.early, data.id));
+    void load(draftFrom(data.early, data.id, { fresh: true }));
     // A staged edit must not be clobbered by the realtime reload, so on The Route only the first
     // load builds the plan (see `load`); the watcher keeps the draft path live as before.
     return watchDraft(data.id, () => void load());
@@ -303,19 +305,26 @@
     if (!raw) return;
     let stop: Omit<StagedStop, 'id' | 'order' | 'isNew'>;
     try { stop = JSON.parse(raw); } catch { return; }
+    untrack(() => placeAddition(stop));
+  });
+
+  // Without the station list the stop's place on the line is unknown, so it is held (Save waits)
+  // rather than appended after the return stops.
+  function placeAddition(stop: Omit<StagedStop, 'id' | 'order' | 'isNew'>) {
+    if (!draft) return;
     const routeId = data.id;
-    adding = true;
+    adding = true; failedAdd = null;
     const opts = { startStation: draft.itinerary.start_station };
     void api<{ lines: Line[] }>(`/api/metra/stations?date=${encodeURIComponent(draft.itinerary.event_date)}`)
-      .catch(() => null)
       .then((response) => {
         if (!plan || data.id !== routeId) return;
-        const at = response ? insertionIndex(plannerStations(response.lines), plan.stops, stop.station_id, stop.direction === 'back' ? 'back' : 'out') : plan.stops.length;
+        const at = insertionIndex(plannerStations(response.lines), plan.stops, stop.station_id, stop.direction === 'back' ? 'back' : 'out');
         const { plan: next, result } = addStopIntent(plan, stop, at, opts);
         plan = next;
         void tick().then(() => view?.announce(result));
-      }).finally(() => { if (data.id === routeId) adding = false; });
-  });
+      }, () => { if (data.id === routeId) failedAdd = stop; })
+      .finally(() => { if (data.id === routeId) adding = false; });
+  }
 
   /** The Save button: drafts the Bulletin from what actually changed and opens the sheet. The
    *  commit itself waits for the sheet's answer (sent, edited, or skipped) in `commit()`. */
@@ -343,7 +352,7 @@
     // A rename refused earlier, whose error is still showing under the box, is not covered by
     // `renaming` any more (it cleared once the check settled) — see `renameRefused`'s comment.
     if (renameRefused) return;
-    if (!plan || !before || blockers.length || adding || simBlocked || saving || pending) return;
+    if (!plan || !before || blockers.length || adding || failedAdd || simBlocked || saving || pending) return;
     const changes = planDiff(before, snapshot(plan, previewLegs, plan.picked));
     // The id is minted here, once, so a retried save cannot post the same Bulletin twice.
     pending = { id: newRecordId(), text: bulletinText(changes), kind: bulletinKind(changes) };
@@ -456,7 +465,13 @@
             {#each blockers as blocker (blocker.message)}<li>{blocker.message}</li>{/each}
           </ul>
         {/if}
-        <button type="button" onclick={() => void askToTell()} disabled={!!blockers.length || adding || simBlocked || saving || !!pending || renameRefused}
+        {#if failedAdd}
+          <p class="error" role="alert" data-testid="add-failed">{copy.addStopFailed}
+            <button type="button" class="link" onclick={() => failedAdd && placeAddition(failedAdd)} data-testid="add-retry">{copy.addStopRetry}</button>
+            <button type="button" class="link" onclick={() => (failedAdd = null)} data-testid="add-drop">{copy.addStopDrop}</button>
+          </p>
+        {/if}
+        <button type="button" onclick={() => void askToTell()} disabled={!!blockers.length || adding || !!failedAdd || simBlocked || saving || !!pending || renameRefused}
           aria-disabled={renaming || previewPending ? 'true' : undefined} data-testid="save-plan">
           {saving ? copy.saving : copy.savePlan}
         </button>

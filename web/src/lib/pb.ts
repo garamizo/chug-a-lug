@@ -38,6 +38,13 @@ class CookieAuthStore extends BaseAuthStore {
   }
   save(token: string, record?: AuthRecord | null): void {
     const changed = token !== this.token;
+    // The same token is a record refresh (the SDK saves every update of the signed-in user). If
+    // another tab has since signed out or switched accounts, follow it instead of writing back.
+    if (!changed && token && typeof document !== 'undefined') {
+      const shared = new BaseAuthStore();
+      shared.loadFromCookie(document.cookie, COOKIE);
+      if (shared.token !== token) { this.reconcile(); return; }
+    }
     super.save(token, record);
     this.persist();
     if (changed) this.notify();

@@ -124,7 +124,8 @@
     <PinnedBulletin bulletin={liveDay.pinnedBulletin} onack={() => void ack(liveDay.pinnedBulletin!.id)} />
   {/if}
   {#if error}<p role="alert">{error}</p>{/if}
-  <div class="page" style:--sticky-top="calc(var(--top-bar, 0px) + {showBanner ? bannerHeight : 0}px)">{@render children()}</div>
+  <!-- Keyed by account: a switch in another tab must not leave this person's forms and uploads on screen. -->
+  <div class="page" style:--sticky-top="calc(var(--top-bar, 0px) + {showBanner ? bannerHeight : 0}px)">{#key userId}{@render children()}{/key}</div>
   <!-- The Tab opens from the tab bar, so Live, The Route and the Crew Board carry it off the event day too; the planner does not. -->
   {#if tabBar}<TabBar />{/if}
   <!-- Mounted with the session, not the bar: a drink still sending finishes wherever its person went. -->

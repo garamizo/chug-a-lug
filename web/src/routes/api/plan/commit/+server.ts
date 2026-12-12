@@ -66,22 +66,27 @@ export const POST: RequestHandler = async ({ request }) => {
   const planStops = readStops(stops, { checkVenueFields: true });
 
   if (!Array.isArray(removed) || removed.some(id => typeof id !== 'string')) throw error(400, 'Invalid removals.');
-  const revision = createHash('sha256').update(JSON.stringify([user.id, body])).digest('hex');
+  // The edit's identity: what it changes and the revision it was made against. Not the Bulletin's
+  // wording or the preview's clock revision, which a retry after a lost reply may legitimately differ in.
+  const revision = createHash('sha256').update(JSON.stringify([
+    user.id, id, body.revision ?? '', stops, removed, body.title ?? null, body.bulletin?.id ?? null
+  ])).digest('hex');
   const broadcast = body.bulletin?.body ? body.bulletin.id : null;
   const conflict = () => json({ ok: false, stale: true, message: copy.routeMovedOn }, { status: 409 });
   return withItineraryQueue(id, async () => {
     try {
-      const context = await simulationClock.readContext();
-      if (context.enabled && body.clockRevision !== context.revision) throw new ClockServiceError(409, 'simClockConflict', context);
       const pb = await adminPb();
       const itinerary = await pb.collection('itineraries').getOne<Itinerary>(id);
       if (itinerary.status !== 'locked') throw error(409, 'This itinerary is not The Route.');
 
+      // Already published: a retry after a lost reply. Checked before the clock, which may have moved since.
       const base = itinerary.plan_revision ?? '';
       if (base === revision) {
         const saved = await pb.collection('legs').getFullList({ filter: pb.filter('itinerary = {:id}', { id }) });
         return json({ ok: true, legs: saved.length, impossible: 0, broadcast });
       }
+      const context = await simulationClock.readContext();
+      if (context.enabled && body.clockRevision !== context.revision) throw new ClockServiceError(409, 'simClockConflict', context);
       if ((body.revision ?? '') !== base) return conflict();
 
       // A rename rides with Save. Checked before any write so a bad name changes nothing.

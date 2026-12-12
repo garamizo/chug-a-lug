@@ -1,5 +1,6 @@
 import { pb } from '$lib/pb';
-import { getTokenPayload, type RecordModel } from 'pocketbase';
+import { getTokenPayload } from 'pocketbase';
+import type { FileRef, LightboxItem } from '$lib/types';
 
 // One short-lived file token per signed-in layout. Never persist it or pass it across accounts.
 let token = $state('');
@@ -32,6 +33,11 @@ export function watchFiles(user: string) {
   };
 }
 
-export function privateUrl(record: RecordModel, file: string, options: { thumb?: string } = {}) {
+export function privateUrl(record: FileRef, file: string, options: { thumb?: string } = {}) {
   return token ? pb.files.getURL(record, file, { ...options, token }) : '';
+}
+
+/** A viewer entry that keeps working after the token it was opened with expires. */
+export function fileItem(record: FileRef, file: string, thumb: string, kind: LightboxItem['kind'], caption?: string): LightboxItem {
+  return { record: { id: record.id, collectionId: record.collectionId, collectionName: record.collectionName }, file, thumb, kind, caption };
 }

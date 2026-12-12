@@ -22,7 +22,25 @@ This section tracks the changes in the worktree. Deployment and live verificatio
 
 **Route replacement.** The separate replacement issue recorded in `DEBTS.md` also has a fix. When the crew’s current stop is removed, preview and Save use the first new stop between its surviving neighbors. With no replacement they use the next surviving stop, or the final stop if none survives ahead.
 
-**Rollout.** Use Node 22.18 or newer in the 22.x line. Deploy the PocketBase migrations and web build together. Reload open tabs. Old direct file links will require a fresh signed-in session. Reissue staging invitations after the first upgrade. Back up first and rehearse on disposable data. The existing 50-operation PocketBase batch limit applies to a complete Save, including old and new legs. An oversized request fails as a unit. Keep provider-side quotas across stacks because the local Google counters are separate.
+**Rollout.** Use Node 22.18 or newer in the 22.x line. Deploy the PocketBase migrations and web build together. Reload open tabs. Old direct file links will require a fresh signed-in session. Reissue staging invitations after the first upgrade. Back up first and rehearse on disposable data. A complete Save, including old and new legs, runs as one PocketBase batch. The follow-up raises the batch limit from 50 to 200 operations, so a Save fails as a unit only at roughly 65 stops. Keep provider-side quotas across stacks because the local Google counters are separate.
+
+### Follow-up review
+
+A second review of the remediation, by Claude and Codex, found gaps that the original fixes left open. Each fix below has its own test.
+
+| Finding | Follow-up change |
+| --- | --- |
+| P2 | The route editor reads past the service worker's record cache, and checks that its stops and legs belong to the revision it loaded. A stop write outside Save on a locked route now advances that revision. |
+| P1, L4 | The batch limit rises to 200 operations, so Save and recompute no longer fail near 23 stops. |
+| A1, A2 | Saving a record for the current token defers to the shared cookie, so the SDK's automatic save after a profile update cannot restore a signed-out session. Pages remount when the signed-in account changes, and a comment upload stays with the account that started it. |
+| S1 | The photo viewer stores file identities and builds each URL from the current token. Galleries are keyed by file name. File tokens last one hour. Closing Time mints a token for each picture it copies. Chat and the Tab also accept 3GPP video. |
+| L1 | A timetable is accepted only when one of the planner's routes has a trip that runs on at least one day. |
+| L2 | Train lookups bypass the service worker cache. When there is nothing left to look up, the Departure Board no longer shows that it is still working out the trains. |
+| P4, P5 | Search results must match the query that is still showing. If the station list cannot be loaded, the new stop waits for a retry and Save stays disabled. The stop is no longer appended after the return stops. |
+| Save retry | A retry recognises an already-published edit before checking the simulation clock, even if the Bulletin wording changed. |
+| O1, O3, O4 | `npm run preview` has the same local-only guard as `npm run dev`. A staging rollback keeps the Places calls made by the failed run. Capture, indexing and rehearsal read the data home from the checkout's `.env` in the same way. |
+
+Verification on the follow-up: 1,274 unit tests and Svelte check with zero errors or warnings; 253 browser tests; 5 clock tests; 12 simulation and 4 production offline tests; 237 hook and migration tests; 24 Python tests; 19 Compose checks.
 
 ### Verification after fixes
 

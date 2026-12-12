@@ -80,6 +80,19 @@ class Replace(Base):
             self.replace(lambda: True)
             self.assertEqual((self.staging / 'places/budget.json').read_text(), 'local')
 
+    def test_rollback_keeps_calls_the_failed_run_made(self):
+        write(self.staging / 'places/budget.json', 'local')
+        checks = []
+        def health():
+            # The new stack answered one paid lookup before failing its health check.
+            if not checks:
+                write(self.staging / 'places/budget.json', 'local plus one')
+            checks.append(1)
+            return len(checks) > 1
+        with self.assertRaises(RuntimeError):
+            self.replace(health)
+        self.assertEqual((self.staging / 'places/budget.json').read_text(), 'local plus one')
+
     def test_rollback_stops_before_moving_data_and_rechecks(self):
         snapshots = []
         def compose(args):

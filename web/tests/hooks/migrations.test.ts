@@ -969,3 +969,34 @@ it('batch turns on transactional batch requests and rolls back', async () => {
     expect(again).toContain('1760000000_batch');
   } finally { await rm(dir, { recursive: true, force: true }); }
 }, 60000);
+
+it('audit follow-up lengthens file tokens, raises the batch limit, widens uploads and rolls back', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'chugalug-followup-'));
+  try {
+    const migrations = join(dir, 'migrations'), hooks = join(dir, 'hooks');
+    await mkdir(migrations); await mkdir(hooks);
+    for (const name of await readdir('../pocketbase/pb_migrations')) await copyFile(`../pocketbase/pb_migrations/${name}`, join(migrations, name));
+    await writeFile(join(migrations, '1760400001_zcheck_followup.js'), `migrate(app => {
+      const b = app.settings().batch;
+      if (b.maxRequests !== 200 || b.timeout !== 30) throw new Error('batch ' + JSON.stringify(b));
+      if (app.findCollectionByNameOrId('users').fileToken.duration !== 3600) throw new Error('file token');
+      for (const name of ['media', 'comments']) {
+        if (!app.findCollectionByNameOrId(name).fields.getByName('file').mimeTypes.includes('video/3gpp')) throw new Error(name);
+      }
+    }, app => {})`);
+    const run = (...args: string[]) => execFileSync(resolve('../pocketbase/pocketbase'), ['migrate', ...args, '--dir', join(dir, 'data'),
+      '--migrationsDir', migrations, '--hooksDir', hooks], { encoding: 'utf8', timeout: 15000, input: 'y\n', stdio: 'pipe', env: { ...process.env, CONDUCTOR_EMAIL: 'conductor@test.invalid' } });
+    expect(run('up')).toContain('1760400001_zcheck_followup');
+    const down = run('down', await through(migrations, '1760400000'));
+    expect(down).toContain('Reverted 1760400000_audit_followup');
+    await writeFile(join(migrations, '1760399999_zcheck_followup_down.js'), `migrate(app => {
+      const b = app.settings().batch;
+      if (b.maxRequests !== 50 || b.timeout !== 10) throw new Error('batch ' + JSON.stringify(b));
+      if (app.findCollectionByNameOrId('users').fileToken.duration === 3600) throw new Error('file token');
+      if (app.findCollectionByNameOrId('comments').fields.getByName('file').mimeTypes.includes('video/3gpp')) throw new Error('mime');
+    }, app => {})`);
+    const again = run('up');
+    expect(again).toContain('1760399999_zcheck_followup_down');
+    expect(again).toContain('1760400000_audit_followup');
+  } finally { await rm(dir, { recursive: true, force: true }); }
+}, 60000);

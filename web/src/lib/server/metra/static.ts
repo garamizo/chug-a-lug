@@ -3,7 +3,7 @@
 import { mkdir, readFile, writeFile, rename, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildSchedule, unzipGtfs, type Schedule } from '$lib/metra/gtfs';
+import { buildSchedule, ROUTE_IDS, unzipGtfs, type Schedule } from '$lib/metra/gtfs';
 
 export type StaticConfig = { url: string; publishedUrl: string; dataDir: string; fetchImpl?: typeof fetch; refreshMs?: number };
 export type StaticStatus = { publishedAt: string; loadedAt: string; source: 'file' | 'download' | 'cache' | 'none' };
@@ -21,7 +21,13 @@ export function createStaticLoader(cfg: StaticConfig) {
 
   const parse = (bytes: Uint8Array, publishedAt: string) => {
     const result = buildSchedule(unzipGtfs(bytes), publishedAt);
-    if (!result.stations.size || !result.trips.some(t => t.stops.length > 1)) throw new Error('Empty GTFS schedule');
+    // Usable means a planner line has a trip that runs on some day: by weekday pattern or added date.
+    const runs = (serviceId: string) => result.services.get(serviceId)?.days.some(Boolean) ||
+      [...(result.exceptions.get(serviceId)?.values() ?? [])].includes(1);
+    const lines = new Set<string>(ROUTE_IDS);
+    if (!result.stations.size || !result.trips.some(t => t.stops.length > 1 && lines.has(t.routeId) && runs(t.serviceId))) {
+      throw new Error('GTFS schedule has no running service');
+    }
     return result;
   };
   const build = (bytes: Uint8Array, publishedAt: string, source: StaticStatus['source']) => {

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { privateUrl } from '$lib/files.svelte';
+  import { fileItem, privateUrl } from '$lib/files.svelte';
   // A stop's details over whatever screen opened it. Read-only: the planning page is where stops are
   // edited. Driven by ?stop= so the back gesture closes it and a link can open it.
   import { copy, proofCaption } from '$lib/labels';
@@ -24,8 +24,8 @@
   const tel = $derived(telHref(stop?.phone));
   const website = $derived(safeWebsite(stop?.website));
   const gallery = $derived<LightboxItem[]>(!stop ? [] : [
-    ...(place?.photos ?? []).map((f: string) => ({ url: privateUrl(place!, f, { thumb: '800x0' }), full: privateUrl(place!, f), kind: 'image' as const, caption: copy.googlePhoto })),
-    ...media.filter((m) => m.stop === stop.id).map((m) => ({ url: privateUrl(m, m.file, { thumb: '1200x0' }), full: privateUrl(m, m.file), kind: m.kind, caption: proofCaption(m.drink_kind, m.expand?.user?.name || copy.chatCrew) }))
+    ...(place?.photos ?? []).map((f: string) => fileItem(place!, f, '800x0', 'image', copy.googlePhoto)),
+    ...media.filter((m) => m.stop === stop.id).map((m) => fileItem(m, m.file, '1200x0', m.kind, proofCaption(m.drink_kind, m.expand?.user?.name || copy.chatCrew)))
   ]);
 
   let dialog = $state<HTMLDialogElement>();
@@ -63,9 +63,9 @@
       </div>
       {#if gallery.length}
         <div class="gallery">
-          {#each gallery as item, i (item.full)}
+          {#each gallery as item, i (`${item.record.id}/${item.file}`)}
             <button type="button" onclick={() => openLightbox(gallery, i)}>
-              {#if item.kind === 'image'}<img src={item.url} alt="" loading="lazy" />{:else}<span class="video">▶</span>{/if}
+              {#if item.kind === 'image'}<img src={privateUrl(item.record, item.file, { thumb: item.thumb })} alt="" loading="lazy" />{:else}<span class="video">▶</span>{/if}
             </button>
           {/each}
         </div>

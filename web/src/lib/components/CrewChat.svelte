@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { privateUrl } from '$lib/files.svelte';
+  import { fileItem, privateUrl } from '$lib/files.svelte';
   // The crew's shared thread: Tab activity, Bulletins, photos, milestones and what people type.
   // Only Conductor Bulletins are ever pinned; a message is just a message.
   import { ClientResponseError } from 'pocketbase';
@@ -38,7 +38,7 @@
   const entries = $derived(all.slice(-shown).reverse());
   const cheers = $derived(reactionSummary(liveDay.feed.reactions, userId));
   const photos = $derived(all.filter((e) => e.media));
-  const viewer = $derived<LightboxItem[]>(photos.map((e) => ({ url: privateUrl(e.media!, e.media!.file, { thumb: '1200x0' }), full: privateUrl(e.media!, e.media!.file), kind: e.media!.kind, caption: proofCaption(e.media!.drink_kind, e.author) })));
+  const viewer = $derived<LightboxItem[]>(photos.map((e) => fileItem(e.media!, e.media!.file, '1200x0', e.media!.kind, proofCaption(e.media!.drink_kind, e.author))));
   const stopName = (id: string) => (id && liveDay.stops.find((s) => s.id === id)?.name) || '';
   const muted = $derived(isMuted($auth.user, liveDay.roster));
   const error = $derived(sendError || (liveDay.feedError ? copy.chatLoadError : ''));

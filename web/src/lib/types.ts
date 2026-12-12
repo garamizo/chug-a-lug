@@ -128,7 +128,10 @@ export type ReactionTarget = 'drink' | 'bulletin' | 'message' | 'media';
 export type ChatMessage = RecordModel & { itinerary: string; user: string; body: string; at: string; expand?: { user?: UserRecord } };
 export type Reaction = RecordModel & { user: string; target_kind: ReactionTarget; target_id: string; itinerary: string; at: string };
 /** One item in the full-screen viewer. `url` is what is shown, `full` the original for download. */
-export type LightboxItem = { url: string; full: string; kind: 'image' | 'video'; caption?: string };
+/** A protected file by identity. Its URL carries a short-lived token, so it is derived at render time. */
+export type FileRef = { id: string; collectionId: string; collectionName: string };
+/** Plain data: it rides in history state, so it must structured-clone. */
+export type LightboxItem = { record: FileRef; file: string; thumb: string; kind: 'image' | 'video'; caption?: string };
 
 export type CrawlSettings = RecordModel & { current_itinerary: string; expand?: { current_itinerary?: Itinerary } };
 

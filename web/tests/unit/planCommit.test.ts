@@ -386,6 +386,16 @@ describe('POST /api/plan/commit', () => {
     expect(state.writes.some((w) => w.collection === 'broadcasts')).toBe(false); // not said twice
   });
 
+  it('a lost reply retried with an edited Bulletin is recognised as already saved', async () => {
+    const bulletin = { id: 'bulletin0000001', kind: 'hold' as const, body: 'Holding at The Hop Haus.' };
+    expect((await call({ ...rideable, bulletin })).status).toBe(200);
+    state.itinerary.plan_revision = state.writes.find(w => w.collection === 'itineraries')!.body!.plan_revision;
+    state.writes = [];
+    const again = await call({ ...rideable, bulletin: { ...bulletin, body: 'Holding a little longer.' } });
+    expect(again.status).toBe(200);
+    expect(state.writes).toEqual([]);
+  });
+
   it('refuses to adopt a broadcast id that collides with another itinerary\'s record', async () => {
     const bulletin = { id: 'bulletin0000001', kind: 'hold' as const, body: 'Holding at The Hop Haus.' };
     state.fail[`create:broadcasts:${bulletin.id}`] = { status: 400, message: 'Failed to create record.' };
@@ -484,6 +494,16 @@ describe('simulation commit', () => {
     const res = await call({ ...rideable, clockRevision: 1 });
     expect(res.status).toBe(200);
     expect(state.writes.find(w => w.collection === 'event_log')?.body?.at).toBe(simState.epochStart);
+  });
+  it('a lost reply retried after the clock moved is recognised as already saved', async () => {
+    enableSim();
+    expect((await call({ ...rideable, clockRevision: 1 })).status).toBe(200);
+    state.itinerary.plan_revision = state.writes.find(w => w.collection === 'itineraries')!.body!.plan_revision;
+    state.writes = [];
+    await expect(clockSlot.current!.change(1, { action: 'pause' })).resolves.toMatchObject({ revision: 2 });
+    const again = await call({ ...rideable, clockRevision: 1 });
+    expect(again.status).toBe(200);
+    expect(state.writes).toEqual([]);
   });
   it.each([undefined, 0, 2])('refuses missing or stale revision %s without writes', async clockRevision => {
     enableSim();

@@ -490,6 +490,14 @@ describe('before the crawl the board waits for the planned train', () => {
     expect(day.trainNotice).toBe(copy.computing);
   });
 
+  it('with no train left to ask about the board does not wait forever', async () => {
+    const day = plannedDay();
+    day.realNow = new Date('2026-12-26T19:10:00Z');
+    expect(day.here?.stop?.id).toBe('b');
+    expect(day.journey).toBeNull();
+    expect(day.trainNotice).toBe('');
+  });
+
   it('prefers the planned train even when an earlier one is in the list', async () => {
     const day = plannedDay();
     day.realNow = new Date('2026-12-26T16:00:00Z');

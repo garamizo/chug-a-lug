@@ -4,6 +4,7 @@
   import { page } from '$app/state';
   import { copy } from '$lib/labels';
   import { closeLightbox } from '$lib/nav';
+  import { privateUrl } from '$lib/files.svelte';
   const box = $derived(page.state.lightbox);
   let dialog = $state<HTMLDialogElement>();
   let track = $state<HTMLDivElement>();
@@ -23,10 +24,12 @@
     <button type="button" class="close" onclick={closeLightbox} aria-label={copy.closeViewer} data-testid="lightbox-close">✕</button>
     <div class="track" bind:this={track}>
       {#each box.items as item, i (i)}
+        <!-- URLs follow the current file token, so a long-open viewer keeps loading. -->
+        {@const full = privateUrl(item.record, item.file)}
         <figure>
-          {#if item.kind === 'video'}<!-- svelte-ignore a11y_media_has_caption --><video src={item.full} controls playsinline preload={i === box.index ? 'metadata' : 'none'}></video>
-          {:else}<img src={item.url} alt="" loading="lazy" decoding="async" />{/if}
-          <figcaption>{#if item.caption}{item.caption} · {/if}<a href={item.full} target="_blank" rel="noopener" download>{copy.downloadOriginal}</a></figcaption>
+          {#if item.kind === 'video'}<!-- svelte-ignore a11y_media_has_caption --><video src={full} controls playsinline preload={i === box.index ? 'metadata' : 'none'}></video>
+          {:else}<img src={privateUrl(item.record, item.file, { thumb: item.thumb })} alt="" loading="lazy" decoding="async" />{/if}
+          <figcaption>{#if item.caption}{item.caption} · {/if}<a href={full} target="_blank" rel="noopener" download>{copy.downloadOriginal}</a></figcaption>
         </figure>
       {/each}
     </div>

@@ -89,3 +89,23 @@ it('shares one monthly text search limit across simultaneous callers', async () 
   writeFileSync(dir + '/places/budget.json', JSON.stringify({ month: '2020-12', search: 10 }));
   expect(await spend()).toBe(true);
 });
+
+it('a timetable whose trips run on no service day does not replace the good one', async () => {
+  const { unzipSync, zipSync } = await import('fflate');
+  const dataDir = temporary();
+  const good = readFileSync('tests/fixtures/gtfs.zip');
+  const files = unzipSync(good);
+  delete files['calendar.txt'];
+  delete files['calendar_dates.txt'];
+  const noService = zipSync(files);
+  let version = 'one';
+  const cfg = {
+    dataDir, refreshMs: 0, url: 'z', publishedUrl: 'v',
+    fetchImpl: async (url: unknown) => new Response(url === 'v' ? version : version === 'one' ? good : noService)
+  };
+  const loader = createStaticLoader(cfg);
+  const original = await loader.getSchedule();
+  version = 'two';
+  expect(await loader.getSchedule()).toBe(original);
+  expect(readFileSync(dataDir + '/gtfs/schedule.zip').equals(good)).toBe(true);
+});

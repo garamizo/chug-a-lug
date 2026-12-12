@@ -20,7 +20,9 @@ export const fetchAlerts = (): Promise<{ mode: FeedMode; fetchedAt: string | nul
 export const fetchDay = (): Promise<{ today: string; now: string }> => authed('/api/day', 'no-store');
 
 export const fetchNext = (from: string, to: string, date: string, after: Date): Promise<{ mode: FeedMode; fetchedAt: string | null; trips: NextTrip[] }> =>
-  authed(`/api/metra/next?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&date=${date}&after=${after.toISOString()}&limit=3`);
+  // Never from the service worker cache: an old answer would show stale live predictions as current.
+  // A failed lookup shows an interruption with the saved departure instead (LiveDay.trainNotice).
+  authed(`/api/metra/next?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&date=${date}&after=${after.toISOString()}&limit=3`, 'no-store');
 
 export const fetchStatus = (): Promise<{
   source?: MetraSource; staticPublishedAt: string; staticSource: string;

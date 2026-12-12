@@ -9,7 +9,7 @@ import { buildSimConfig, composeEnvironment, REHEARSAL_CONDUCTOR_EMAIL } from '.
 import { assertPortsAvailable, loadRun, optionalSettings, prepareRun, readCredentials, saveMarker, withRunLock } from '../src/lib/server/sim/setup.ts';
 import { seedTimetable, verifySeedLegs } from '../src/lib/server/sim/seed.ts';
 import { resolveSimSource, stageSimSource } from '../src/lib/server/sim/source.ts';
-import { dataHome } from '../src/lib/server/dataHome.ts';
+import { checkoutDataHome } from '../src/lib/server/dataHome.ts';
 import { simSetup } from '../src/lib/labels.ts';
 
 const root = await realpath(fileURLToPath(new URL('../../', import.meta.url)));
@@ -63,7 +63,7 @@ async function authenticate(config, credentials) {
 try {
   let marker, selected;
   if (action === 'start') {
-    selected = await resolveSimSource(root, source, join(dataHome(process.env), 'recordings'));
+    selected = await resolveSimSource(root, source, join(await checkoutDataHome(root, process.env), 'recordings'));
     const config = buildSimConfig({ root, run, source, scenario: selected.scenario,
       fixtureHash: selected.fixtureHash, settings: await optionalSettings(root) });
     marker = await prepareRun(config);

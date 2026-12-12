@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { privateUrl } from '$lib/files.svelte';
+  import { fileItem, privateUrl } from '$lib/files.svelte';
   // The planner's chat: the same bubbles and chat box as Live, for a route or a single stop.
   import { onMount } from 'svelte';
   import { pb, auth, subscribe } from '$lib/pb';
@@ -46,11 +46,13 @@
   }
   async function files(list: File[]) {
     uploading = true; error = '';
+    // Captured once: a photo still compressing after an account switch is refused, not re-attributed.
+    const fields = base();
     try {
       error = await uploadBatch(list, async (file) => {
         const prepared = await compressForUpload(file);
         const form = new FormData();
-        for (const [k, v] of Object.entries(base())) form.set(k, v);
+        for (const [k, v] of Object.entries(fields)) form.set(k, v);
         form.set('file', prepared.file);
         await pb.collection('comments').create(form);
       }, load);
@@ -64,7 +66,7 @@
   const canDelete = (c: Comment) => c.kind ? !!$auth.user?.is_admin : c.user === me || !!$auth.user?.is_admin;
   const isVideo = (c: Comment) => /\.(mp4|mov|webm)$/i.test(c.file ?? '');
   const withFiles = $derived(comments.filter((c) => c.file));
-  const viewer = $derived<LightboxItem[]>(withFiles.map((c) => ({ url: privateUrl(c, c.file!, { thumb: '1200x0' }), full: privateUrl(c, c.file!), kind: isVideo(c) ? 'video' : 'image', caption: c.expand?.user?.name ?? '' })));
+  const viewer = $derived<LightboxItem[]>(withFiles.map((c) => fileItem(c, c.file!, '1200x0', isVideo(c) ? 'video' : 'image', c.expand?.user?.name ?? '')));
 </script>
 
 <svelte:window onpointerdown={(e) => menu.closeOutside(e)} onkeydown={(e) => { if (e.key === 'Escape') menu.close(); }} />

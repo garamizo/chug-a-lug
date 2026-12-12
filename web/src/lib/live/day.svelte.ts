@@ -473,7 +473,9 @@ export class LiveDay {
 
   get trainNotice(): string {
     const journey = this.journey;
-    if (!journey || this.trainKey !== journey.key) return copy.computing;
+    // No journey: nothing left to ask (riding home, or the night is over). Only a pending ask is "working".
+    if (!journey) return '';
+    if (this.trainKey !== journey.key) return copy.computing;
     if (!this.trainFailed) return '';
     // Several venues can share one station. A walk to the next venue is not a train departure.
     const onward = this.here?.onwardStop;

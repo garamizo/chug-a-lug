@@ -280,6 +280,21 @@ describe('stops', () => {
     const authedList = await get('/api/collections/legs/records', crew.token);
     expect((await authedList.json()).totalItems).toBeGreaterThanOrEqual(1);
   });
+
+  it('a stop written outside Save on The Route advances its revision, a note does not', async () => {
+    const route = await (await createItinerary(admin.token)).json();
+    const stop = await (await createStop(admin.token, route.id)).json();
+    expect((await patch(`/api/collections/itineraries/records/${route.id}`, { status: 'locked' }, admin.token)).status).toBe(200);
+    const revision = async () => (await (await get(`/api/collections/itineraries/records/${route.id}`, admin.token)).json()).plan_revision;
+    const locked = await revision();
+    expect((await patch(`/api/collections/stops/records/${stop.id}`, { notes: 'Cash only' }, admin.token)).status).toBe(200);
+    expect(await revision()).toBe(locked);
+    expect((await patch(`/api/collections/stops/records/${stop.id}`, { dwell_min: 15 }, admin.token)).status).toBe(200);
+    const moved = await revision();
+    expect(moved).not.toBe(locked);
+    expect((await createStop(admin.token, route.id)).status).toBe(200);
+    expect(await revision()).not.toBe(moved);
+  });
 });
 
 describe('votes, comments, approval', () => {

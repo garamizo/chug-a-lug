@@ -50,6 +50,16 @@ class DevIsolation(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn('test port', result.stderr)
 
+    def test_preview_refuses_live_values(self):
+        web = Path(__file__).resolve().parents[1] / 'web'
+        env = dict(os.environ, PB_URL='http://127.0.0.1:8090', PUBLIC_PB_URL='https://pb.chugalug.app')
+        env.pop('VITEST', None)
+        result = subprocess.run(['node', 'node_modules/vite/bin/vite.js', 'preview', '--port', '4173', '--strictPort'],
+                                cwd=web, env=env, capture_output=True, text=True, timeout=60)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('isolated local PocketBase', result.stdout + result.stderr)
+
+
 class ReleaseTests(unittest.TestCase):
     def test_matching_patched_pocketbase_pins(self):
         root = Path(__file__).resolve().parents[1]
