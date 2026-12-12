@@ -252,7 +252,7 @@ The remaining full-tree entries include test, mail, build and serialization tool
 
 ## Existing debt and regression coverage
 
-The counts in this report exclude the three documented issues in [DEBTS.md](../../DEBTS.md).
+The counts in this report exclude the three documented issues in [DEBTS.md](DEBTS.md).
 
 - **Resolve before changing the active stop on event day.** `web/src/lib/live/cohesion.ts:27–39,49–62` maps a removed current stop to a later survivor. That can classify the replacement’s outbound leg as history and allow an impossible connection. Decide how to anchor the crew after a swap and cover it in the same Save tests as P1 and P2.
 - The pre-deploy parked snapshot can describe a false Hold. The documented one-hour migration window has passed.
