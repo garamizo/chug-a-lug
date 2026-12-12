@@ -81,7 +81,6 @@ export const POST: RequestHandler = async ({ request }) => {
 
       // Already published: a retry after a lost reply. Checked before the clock, which may have moved since.
       const base = itinerary.plan_revision ?? '';
-      if (itinerary.legs_pending) return conflict();
       if (base === revision) {
         const saved = await pb.collection('legs').getFullList({ filter: pb.filter('itinerary = {:id}', { id }) });
         return json({ ok: true, already: true, legs: saved.length, impossible: 0, broadcast });
@@ -146,23 +145,21 @@ export const POST: RequestHandler = async ({ request }) => {
             plan_base: base, plan_revision: revision, plan_actor: user.id, ...(rename ? { title: rename } : {})
           });
           for (const leg of savedLegs) await batch.collection('legs').delete(leg.id);
-          // Identify the stop writes that publish matching legs in this same batch.
-          const publication = { headers: { 'X-Plan-Revision': revision } };
-          for (const stopId of toRemove) await batch.collection('stops').delete(stopId, publication);
+          for (const stopId of toRemove) await batch.collection('stops').delete(stopId);
           for (const s of stops) {
             const saved = persisted.get(s.id);
             if (saved) {
               // Each stop write consumes a batch slot and queues a recompute. Ignore omitted fields.
               const patch = fields(s);
               const keys = Object.keys(patch) as Array<keyof typeof patch>;
-              if (keys.some(key => patch[key] !== saved[key])) await batch.collection('stops').update(s.id, patch, publication);
+              if (keys.some(key => patch[key] !== saved[key])) await batch.collection('stops').update(s.id, patch);
               continue;
             }
             await batch.collection('stops').create({
               id: s.id, itinerary: id, ...fields(s), place: s.place ?? '', place_id: s.place_id ?? '',
               osm_id: s.osm_id ?? '', address: s.address ?? '', lat: s.lat ?? 0, lon: s.lon ?? 0,
               phone: s.phone ?? '', website: s.website ?? ''
-            }, publication);
+            });
           }
           await appendLegs(batch, id, legs);
           if (body.bulletin?.body) {

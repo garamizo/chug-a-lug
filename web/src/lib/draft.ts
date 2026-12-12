@@ -20,10 +20,8 @@ export async function loadDraft(id: string, opts: { fresh?: boolean } = {}): Pro
       pb.collection('legs').getFullList<Leg>({ filter, ...cache })
     ]);
     if (!opts.fresh || itinerary.status !== 'locked') return { itinerary, stops, legs };
-    const latest = await pb.collection('itineraries').getOne<Itinerary>(id, { fields: 'plan_revision,legs_pending,status', ...cache });
-    if (!itinerary.legs_pending && !latest.legs_pending && latest.status === itinerary.status && latest.plan_revision === itinerary.plan_revision) {
-      return { itinerary, stops, legs };
-    }
+    const latest = await pb.collection('itineraries').getOne<Itinerary>(id, { fields: 'plan_revision,status', ...cache });
+    if (latest.status === itinerary.status && latest.plan_revision === itinerary.plan_revision) return { itinerary, stops, legs };
     if (attempt === 3) throw new Error('The Route changed while it was loading.');
   }
 }

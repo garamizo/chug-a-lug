@@ -281,54 +281,6 @@ describe('stops', () => {
     expect((await authedList.json()).totalItems).toBeGreaterThanOrEqual(1);
   });
 
-  it('only a successful recompute of the latest direct edit can release the locked route', async () => {
-    const su = await superuserToken();
-    const route = await (await createItinerary(admin.token)).json();
-    const path = `/api/collections/itineraries/records/${route.id}`;
-    const read = async () => (await get(path, admin.token)).json();
-    const tail = await (await createStop(admin.token, route.id)).json();
-    await patch(path, { status: 'locked' }, admin.token);
-    expect((await read()).legs_pending).toBe(false);
-    expect((await del(`/api/collections/stops/records/${tail.id}`, admin.token)).status).toBe(204);
-    const first = await read();
-    expect(first.legs_pending).toBe(true);
-    await patch(path, { legs_pending: false, legs_base: first.plan_revision }, admin.token);
-    expect((await read()).legs_pending).toBe(true);
-    await patch(path, { start_time: '12:30' }, admin.token);
-    const second = await read();
-    expect(second.plan_revision).not.toBe(first.plan_revision);
-    const finish = (revision: string, fail = false) => post('/api/batch', { requests: [
-      { method: 'PATCH', url: path, body: { legs_base: revision } },
-      ...(fail ? [{ method: 'POST', url: '/api/collections/legs/records', body: { kind: 'invalid' } }] : [])
-    ] }, su);
-    expect((await finish(first.plan_revision)).status).toBe(400);
-    expect((await finish(second.plan_revision, true)).status).toBe(400);
-    expect((await read()).legs_pending).toBe(true);
-    expect((await finish(second.plan_revision)).status).toBe(200);
-    expect(await read()).toMatchObject({ plan_revision: second.plan_revision, legs_pending: false });
-    await createStop(su, route.id);
-    expect((await read()).legs_pending).toBe(true);
-  });
-
-  it('a superuser batch editing stops without publishing legs also needs a recompute', async () => {
-    const su = await superuserToken();
-    const route = await (await createItinerary(admin.token)).json();
-    const path = `/api/collections/itineraries/records/${route.id}`;
-    const stop = await (await createStop(su, route.id)).json();
-    await patch(path, { status: 'locked' }, admin.token);
-    const res = await post('/api/batch', { requests: [
-      { method: 'PATCH', url: `/api/collections/stops/records/${stop.id}`, body: { dwell_min: 15 } }
-    ] }, su);
-    expect(res.status, await res.text()).toBe(200);
-    expect((await (await get(path, admin.token)).json()).legs_pending).toBe(true);
-  });
-
-  it('changing the schedule while locking waits for the new legs', async () => {
-    const route = await (await createItinerary(admin.token)).json();
-    const res = await patch(`/api/collections/itineraries/records/${route.id}`, { status: 'locked', start_time: '13:00' }, admin.token);
-    expect((await res.json()).legs_pending).toBe(true);
-  });
-
   it('a stop written outside Save on The Route advances its revision, a note does not', async () => {
     const route = await (await createItinerary(admin.token)).json();
     const stop = await (await createStop(admin.token, route.id)).json();

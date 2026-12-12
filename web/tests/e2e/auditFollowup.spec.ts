@@ -79,16 +79,19 @@ test('results already shown disappear when the query changes', async ({ page }) 
   await expect(page.getByText('First Tap')).toHaveCount(0);
 });
 
-test('the editor recovers when a pending route becomes ready over realtime', async ({ page }) => {
-  const pending = '**/api/collections/itineraries/records/*';
-  await page.route(pending, async route => {
-    const response = await route.fetch();
-    await route.fulfill({ response, json: { ...await response.json(), legs_pending: true } });
+test('the editor clears its load error once a later reload succeeds', async ({ page }) => {
+  await login(page, 'Load Recovery', ADMIN);
+  await clearRoutes();
+  const { itineraryId } = await seedLockedCrawl({
+    ownerName: 'Load Recovery', eventDate: '2026-12-26', startTime: '12:00',
+    departAt: '2026-12-26T20:34:00.000Z', arriveAt: '2026-12-26T20:49:00.000Z', extraVenueAtFirstStation: true
   });
-  const { itineraryId } = await openEditor(page, 'Pending Route');
+  const stops = '**/api/collections/stops/records**';
+  await page.route(stops, route => route.fulfill({ status: 503, body: '{}' }));
+  await page.goto(`/plan/${itineraryId}/edit`);
   await expect(page.getByText(copy.loadError, { exact: true })).toBeVisible();
-  await expect(page.getByTestId('dwell-1')).toHaveCount(0);
-  await page.unroute(pending);
+  await page.unroute(stops);
+  // Any change to the route reaches the editor over realtime and reloads it.
   const update = await fetch(`${PB}/api/collections/itineraries/records/${itineraryId}`, {
     method: 'PATCH', headers: { Authorization: await superuserToken(), 'content-type': 'application/json' },
     body: JSON.stringify({ start_time: '12:05' })
@@ -100,9 +103,6 @@ test('the editor recovers when a pending route becomes ready over realtime', asy
 
 test('a retry with an edited Bulletin says the first wording went out', async ({ page }) => {
   const seeded = await openEditor(page, 'Edited Retry');
-  // Include a real stop write. Neither the batch nor the recompute it triggers may replace
-  // the Save revision used to recognize the retry.
-  await page.getByTestId('dwell-1').selectOption('15');
   await page.route('**/api/plan/commit', async (route) => {
     const response = await route.fetch();
     expect(response.ok()).toBe(true);

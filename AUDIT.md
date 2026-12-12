@@ -32,7 +32,6 @@ A second review of the remediation, by Claude and Codex, found gaps that the ori
 | --- | --- |
 | P2 | The route editor reads past the service worker's record cache, and checks that its stops and legs belong to the revision it loaded. A stop write outside Save on a locked route now advances that revision. |
 | P1, L4 | The batch limit rises to 200 operations, so Save and recompute no longer fail near 23 stops. |
-| L4 | Direct stop or schedule edits on a locked route mark its legs pending. Live keeps the last complete route, the editor waits for a consistent read and Closing Time defers sealing until the matching recompute commits. Older routes without a return leg remain readable. |
 | A1, A2 | Saving a record for the current token defers to the shared cookie, so the SDK's automatic save after a profile update cannot restore a signed-out session. Pages remount and an unsent Bulletin is dropped when the signed-in account changes, and a comment upload stays with the account that started it. |
 | S1 | The photo viewer stores file identities and builds each URL from the current token. Galleries are keyed by file name. File tokens last one hour. Download Original follows renewals while the displayed photo or video keeps its URL until loading fails. Closing Time mints a token for each picture it copies. Crew chat and planner comments also accept 3GPP video. Tab proofs stay images. |
 | L1 | Before replacing the cache, the timetable must include BNSF service between distinct stations on at least one real date after cancellations. BNSF stop times and station references must be usable. |
@@ -41,12 +40,9 @@ A second review of the remediation, by Claude and Codex, found gaps that the ori
 | Save retry | A retry recognises an already-published edit before checking the simulation clock. If the Bulletin wording changed, the editor says it went out as first written. |
 | O1, O3, O4 | `npm run preview` has the same local-only guard as `npm run dev` and uses its port, where the local PocketBase sends recomputes. A staging rollback keeps the Places calls made by the failed run, including on a first refresh. Capture, indexing and rehearsal read the data home from the checkout's `.env` in the same way. |
 
-Verification on the follow-up included 1,285 passing unit tests and zero Svelte errors or warnings.
-All 256 browser tests then present and 5 clock tests passed. After the final batch and snapshot changes,
-all 6 focused browser tests passed, including a new editor recovery case. All 12 simulation tests
-and 4 production offline tests passed. The offline test holds the browser's view at a pending revision
-before disconnecting and reloading. PocketBase passed 242 normal, 9 simulation and 3 clock checks.
-All 25 Python tests and 19 Compose checks passed.
+Not fixed, by choice: after a direct stop edit on a locked route (outside Save), leg times lag until the recompute finishes, about a second. Only the Conductor can make such an edit. A `legs_pending` flag that closed this gap was tried and removed: it added a way for a failed recompute to lock the route out on the night.
+
+Verification on the follow-up: 1,279 unit tests and Svelte check with zero errors or warnings; 257 browser tests; 5 clock tests; 12 simulation and 4 production offline tests; 237 hook and migration tests; 25 Python tests; 19 Compose checks.
 
 ### Verification after fixes
 

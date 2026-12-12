@@ -21,9 +21,6 @@ function enableSim(at = '2026-12-26T18:00:00.000Z') {
 }
 
 const state = vi.hoisted(() => ({
-  pending: false,
-  revision: 'base',
-  update: vi.fn(),
   itineraryError: null as { status: number; message: string } | null,
   startStation: '' as string,
   stops: [] as unknown[],
@@ -40,10 +37,8 @@ vi.mock('$lib/server/pb', () => ({
     collection: (name: string) => ({
       getOne: async () => {
         if (state.itineraryError) throw Object.assign(new Error(state.itineraryError.message), { status: state.itineraryError.status });
-        return { id: 'x', event_date: '2026-12-26', start_time: '11:00', status: 'locked', start_station: state.startStation,
-          plan_revision: state.revision, legs_pending: state.pending };
+        return { id: 'x', event_date: '2026-12-26', start_time: '11:00', status: 'locked', start_station: state.startStation };
       },
-      update: state.update,
       getFullList: async () => (name === 'stops' ? state.stops : name === 'legs' ? state.oldLegs : []),
       getList: async () => ({ items: name === 'checkins' ? state.checkins : [] }),
       delete: async () => undefined,
@@ -63,9 +58,6 @@ beforeEach(() => {
   clockSlot.current = createClockService({ enabled: () => false, runId: () => '',
     read: async () => { throw new Error('normal mode read clock'); }, write: async () => {} });
   state.itineraryError = null;
-  state.pending = false;
-  state.revision = 'base';
-  state.update.mockClear();
   state.startStation = '';
   state.stops = [];
   state.checkins = [];
@@ -75,13 +67,6 @@ beforeEach(() => {
 });
 
 describe('recomputeItinerary', () => {
-  it('publishes pending legs against the revision it planned, leaving Save identities intact', async () => {
-    state.pending = true;
-    vi.mocked(metra.getSchedule).mockResolvedValueOnce(fixtureSchedule());
-    await recomputeItinerary('aaaaaaaaaaaaaaa');
-    expect(state.update).toHaveBeenCalledWith('aaaaaaaaaaaaaaa', { legs_base: 'base' });
-  });
-
   it('resolves as a no-op when the itinerary is gone (cascade delete of a draft)', async () => {
     state.itineraryError = { status: 404, message: "The requested resource wasn't found." };
 
@@ -120,18 +105,6 @@ describe('recomputeItinerary with no anchor', () => {
   afterEach(() => { vi.useRealTimers(); });
   const sched = () => vi.mocked(metra.getSchedule).mockResolvedValue(fixtureSchedule());
   const legRows = () => state.created.filter((c) => c.collection === 'legs').map((c) => c.body);
-
-  it('a recompute superseded by another direct edit is a no-op, other batch failures surface', async () => {
-    sched();
-    state.pending = true;
-    const error = Object.assign(new Error('Batch failed'), { status: 400 });
-    publish.mockImplementationOnce(async () => { state.revision = 'next'; throw error; });
-    await expect(recomputeItinerary('ddddddddddddddd')).resolves.toEqual({ legs: 0, impossible: 0, impossibleAhead: 0 });
-    publish.mockRejectedValueOnce(error);
-    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    try { await expect(recomputeItinerary('ddddddddddddddd')).rejects.toThrow('Batch failed'); }
-    finally { log.mockRestore(); }
-  });
 
   it('a route deleted while the transaction is pending is a no-op', async () => {
     sched();

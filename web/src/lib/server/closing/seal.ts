@@ -63,7 +63,6 @@ async function precheck(pb: PocketBase, itineraryId: string, context: ClockConte
   }
   const existing = await findSnapshot(pb, it.id, it.event_date, context.enabled ? context.runId : '');
   if (existing) return { status: 'sealed', snapshot: existing };
-  if (it.legs_pending) return { status: 'not_yet' };
   const byRoute = pb.filter('itinerary = {:id}', { id: it.id });
   const [stops, legs] = await Promise.all([
     pb.collection('stops').getFullList<Stop>({ filter: byRoute, sort: 'order,created,id' }),
@@ -87,7 +86,6 @@ async function seal(pb: PocketBase, itineraryId: string, context: ClockContext):
   // Sealed is sealed: a later recompute that moves the run home does not hide the record.
   const existing = await findSnapshot(pb, it.id, it.event_date, runId);
   if (existing) return { status: 'sealed', snapshot: existing };
-  if (it.legs_pending) return { status: 'not_yet' };
 
   const byRoute = pb.filter('itinerary = {:id}', { id: it.id });
   const [stops, legs] = await Promise.all([
@@ -131,7 +129,6 @@ async function seal(pb: PocketBase, itineraryId: string, context: ClockContext):
 
   const form = new FormData();
   form.set('itinerary', it.id);
-  form.set('plan_base', it.plan_revision ?? '');
   form.set('event_date', date);
   form.set('run_id', runId);
   form.set('closed_at', closedAt);
@@ -145,7 +142,6 @@ async function seal(pb: PocketBase, itineraryId: string, context: ClockContext):
     // Another seal (another server process, or a create retried after its answer was lost) won.
     const winner = await findSnapshot(pb, it.id, date, runId);
     if (winner) return { status: 'sealed', snapshot: winner };
-    if (status(err) === 409) return { status: 'not_yet' };
     // A permanent failure repeats on every watcher tick: say why, once per attempt.
     console.error('[closing] seal failed', it.id, (err as { response?: unknown }).response ?? err);
     throw err;

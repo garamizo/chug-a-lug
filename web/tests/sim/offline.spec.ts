@@ -12,30 +12,9 @@ test('production service worker boots an offline route without fabricating Railr
     const open = indexedDB.open('chugalug');
     open.onsuccess = () => { const db = open.result; const get = db.transaction('mirror').objectStore('mirror').get('route'); get.onsuccess = () => { resolve(get.result?.runId); db.close(); }; };
   }))).toBe('browser-fixture');
-  // Hold the phone's view at the revision between a direct edit and its leg publication.
-  // The previous route must survive both the online read and a subsequent offline boot.
-  // Change only the returned JSON for one page load. Playwright network routing changes
-  // Chromium's cache mode, which would invalidate the Workbox checks below.
-  await page.addInitScript(() => {
-    if (sessionStorage.getItem('pendingRead')) return;
-    sessionStorage.setItem('pendingRead', 'done');
-    const fetch = window.fetch.bind(window);
-    window.fetch = async (input, init) => {
-      const response = await fetch(input, init);
-      if (!response.url.includes('/api/collections/itineraries/records')) return response;
-      const data = await response.json();
-      for (const item of data.items ?? [data]) Object.assign(item, { legs_pending: true, plan_revision: 'pending', title: 'Unfinished edit' });
-      return Response.json(data);
-    };
-  });
-  await page.reload();
-  await expect(page.getByTestId('mirror-notice')).toBeVisible();
-  await expect(page.getByText('Rehearsal Finish', { exact: true })).toBeVisible();
   await context.setOffline(true); await page.reload();
   await expect(page.getByTestId('mirror-notice')).toBeVisible();
   await expect(page.getByText('Rehearsal Tap', { exact: true })).toBeVisible();
-  await expect(page.getByText('Rehearsal Finish', { exact: true })).toBeVisible();
-  await expect(page.getByText('Unfinished edit', { exact: true })).toHaveCount(0);
   await expect(page.getByTestId('simulation-status')).toContainText('Railroad Time is unavailable');
   await expect(page.getByTestId('simulation-status')).toContainText('Not synchronized');
   await expect(page.getByTestId('board-compact')).toHaveCount(0);
