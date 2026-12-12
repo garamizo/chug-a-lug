@@ -1,7 +1,7 @@
 <script lang="ts">
+  import { privateUrl } from '$lib/files.svelte';
   // A venue's details on Add Stop, before it becomes a stop: its photos, hours and walk, with Add
   // stop at the bottom. Driven by ?venue= (see $lib/nav) so the back gesture closes it.
-  import { pb } from '$lib/pb';
   import { api } from '$lib/api';
   import { copy } from '$lib/labels';
   import { hoursFor } from '$lib/live/venue';
@@ -27,7 +27,7 @@
       .catch(() => undefined);
     return () => { stale = true; };
   });
-  const photos = $derived(place ? (place.photos ?? []).map((f: string) => pb.files.getURL(place!, f, { thumb: '800x0' })) : []);
+  const photos = $derived(place ? (place.photos ?? []).map((f: string) => privateUrl(place!, f, { thumb: '800x0' })) : []);
 
   let dialog = $state<HTMLDialogElement>();
   $effect(() => {

@@ -29,6 +29,7 @@ const VENUE_KINDS = new Set(['bar', 'restaurant', 'other']);
 export function readStops(value: unknown, opts?: { checkVenueFields?: boolean }): PlanStop[] {
   if (!Array.isArray(value) || value.length === 0) throw error(400, 'Send the stops to plan.');
   return value.map((raw) => {
+    if (!raw || typeof raw !== 'object') throw error(400, 'Invalid stop.');
     const s = raw as Record<string, unknown>;
     const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : NaN);
     const stop = {
@@ -39,6 +40,15 @@ export function readStops(value: unknown, opts?: { checkVenueFields?: boolean })
       throw error(400, 'Each stop needs an id, a station and its minutes.');
     }
     if (opts?.checkVenueFields) {
+      const limits = { name: 120, station_id: 32, station_name: 80, place_id: 200, osm_id: 40, address: 200, phone: 40, website: 300 };
+      for (const [field, max] of Object.entries(limits)) {
+        const text = s[field] ?? '';
+        if (typeof text !== 'string' || [...text].length > max) throw error(400, 'Invalid stop details.');
+      }
+      if (!Number.isSafeInteger(stop.order) || !Number.isInteger(stop.dwell_min) || stop.dwell_min < 0 || stop.dwell_min > 600 ||
+          !Number.isInteger(stop.walk_min) || stop.walk_min < 0 || stop.walk_min > 120 ||
+          (s.direction !== undefined && !['out', 'back', ''].includes(String(s.direction))) ||
+          !Number.isFinite(s.lat ?? 0) || !Number.isFinite(s.lon ?? 0)) throw error(400, 'Invalid stop details.');
       if (!String(s.name ?? '').trim()) throw error(400, 'Each stop needs a name.');
       if (!VENUE_KINDS.has(String(s.kind ?? ''))) throw error(400, 'Each stop needs a kind of bar, restaurant, or other.');
     }

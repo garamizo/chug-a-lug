@@ -1,10 +1,11 @@
+import { createHash } from 'node:crypto';
 import { simulationClock } from '$lib/server/sim/clock';
 import { ClockServiceError } from '$lib/server/sim/service';
 import { error, json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
-import { adminPb, requireUser, userPb } from '$lib/server/pb';
+import { adminPb, requireUser } from '$lib/server/pb';
 import { computeLegs, readStops } from '$lib/server/plan';
-import { recomputeItinerary } from '$lib/server/recompute';
+import { appendLegs, withItineraryQueue } from '$lib/server/recompute';
 import { cohesionBlockers, savedPosition } from '$lib/live/cohesion';
 import { checkTitle } from '$lib/server/routeTitle';
 import { titleError } from '$lib/routeTitle';
@@ -25,13 +26,11 @@ type CommitStop = {
   place_id?: string; osm_id?: string; address?: string; lat?: number; lon?: number; phone?: string; website?: string;
 };
 type CommitBody = {
-  clockRevision?: number;
+  revision?: string; clockRevision?: number;
   itinerary?: string; stops?: CommitStop[]; removed?: string[];
   bulletin?: { id: string; kind: BulletinKind; body: string } | null;
   title?: string;
 };
-
-const status = (err: unknown) => (err as { status?: number }).status;
 
 // Every write this endpoint makes carries what the editor can actually change about a stop once it
 // exists. The venue fields (place, place_id, osm_id, address, lat, lon, phone, website) are set only
@@ -50,13 +49,8 @@ const fields = (s: CommitStop) => ({
   ...(s.direction === undefined ? {} : { direction: s.direction })
 });
 
-// The only write path for a locked route: reconcile, validate, rename, apply, recompute,
-// tell the crew, log. PocketBase has no cross-request transaction, so instead of pretending this is
-// atomic every stop and Bulletin write is keyed by an id the editor generated and is safe to repeat:
-// the same payload sent again after a failure at any step converges on the same route, with no
-// duplicate stop and no second Bulletin. The rename is naturally idempotent too — a retry sends the
-// same title, which is a no-op once it has already landed. (The `event_log` entry is not
-// deduplicated the same way: a retry adds another Train Sheet entry.)
+// Every successful publication advances the revision. A lost reply can be recovered by
+// resending the same edit against the same base revision, without repeating the transaction.
 export const POST: RequestHandler = async ({ request }) => {
   const user = await requireUser(request, { fresh: true });
   if (!user.is_admin) throw error(403, 'Only the Conductor can change The Route.');
@@ -68,177 +62,125 @@ export const POST: RequestHandler = async ({ request }) => {
   if (!/^[a-z0-9]{15}$/.test(id)) throw error(400, 'itinerary id required');
   if (!stops.length) throw error(400, 'Send the stops to save.');
 
-  // 0. Shape. The fields the planner never reads (name, kind) still have to be right before the
-  //    writes start, or a bad one is only caught by PocketBase after the deletes already ran.
+  // Reject invalid persisted fields before building the transaction, including those the planner ignores.
   const planStops = readStops(stops, { checkVenueFields: true });
 
-  try {
-    const context = await simulationClock.readContext();
-    if (context.enabled && body.clockRevision !== context.revision) throw new ClockServiceError(409, 'simClockConflict', context);
-    const pb = await adminPb();
-    const itinerary = await pb.collection('itineraries').getOne<Itinerary>(id);
-    if (itinerary.status !== 'locked') throw error(409, 'This itinerary is not The Route.');
+  if (!Array.isArray(removed) || removed.some(id => typeof id !== 'string')) throw error(400, 'Invalid removals.');
+  const revision = createHash('sha256').update(JSON.stringify([user.id, body])).digest('hex');
+  const broadcast = body.bulletin?.body ? body.bulletin.id : null;
+  const conflict = () => json({ ok: false, stale: true, message: copy.routeMovedOn }, { status: 409 });
+  return withItineraryQueue(id, async () => {
+    try {
+      const context = await simulationClock.readContext();
+      if (context.enabled && body.clockRevision !== context.revision) throw new ClockServiceError(409, 'simClockConflict', context);
+      const pb = await adminPb();
+      const itinerary = await pb.collection('itineraries').getOne<Itinerary>(id);
+      if (itinerary.status !== 'locked') throw error(409, 'This itinerary is not The Route.');
 
-    // A rename rides with Save. Checked before any write so a bad name changes nothing.
-    let rename: string | null = null;
-    if (body.title !== undefined) {
-      const check = await checkTitle(pb, body.title, id);
-      if (!check.ok) throw error(400, check.message);
-      if (check.title !== itinerary.title) rename = check.title;
-    }
+      const base = itinerary.plan_revision ?? '';
+      if (base === revision) {
+        const saved = await pb.collection('legs').getFullList({ filter: pb.filter('itinerary = {:id}', { id }) });
+        return json({ ok: true, legs: saved.length, impossible: 0, broadcast });
+      }
+      if ((body.revision ?? '') !== base) return conflict();
 
-    // 1. Reconcile. The set validated below has to be the set the recompute will plan, or this
-    //    endpoint approves one route and publishes another.
-    //
-    //    `accounted` includes every id the editor sent, staged-new stops included — not just the ones
-    //    it claims already exist. Otherwise a retry after a partial commit (say, the new stop got
-    //    created but the recompute then failed) sees that stop in `persisted` but
-    //    not in `accounted`, and refuses forever as "stale" even though the identical payload is what
-    //    the editor is trying, correctly, to converge on.
-    //
-    //    A `removed` id that is *not* persisted is not stale, it is already-satisfied (this is the
-    //    delete's half of the same retry story as the create side above): its own delete is skipped
-    //    below rather than rejected here, which is also why a `removed` id belonging to another
-    //    itinerary is merely ignored — never deleted — instead of refused.
-    //
-    //    Staleness is three things, not one: (a) a persisted stop that `accounted` (`stops` ids
-    //    union `removed` ids) doesn't cover — someone added a stop this editor never saw; (b) a
-    //    non-new stop the payload claims to keep or update that `persisted` does not actually hold —
-    //    someone else deleted it while this editor was open. (b) is not the same shape as either
-    //    retry window above: a staged-new stop always carries `isNew: true`, even on a retry, so it
-    //    is excluded from this check, and this endpoint never deletes an id that also appears in
-    //    `stops` (the overlap check below forbids `stops ∩ removed`), so a kept id cannot have been
-    //    removed by *this* request either. Without (b), a stop another Conductor deleted would fall
-    //    into the `!persisted.has` create branch below and be silently resurrected — with none of
-    //    its venue fields, since this payload never carried them for a stop it thought already
-    //    existed. And (c) an id repeated inside `stops`, or shared between `stops` and `removed`,
-    //    which collapses into one entry in the `accounted` Set: catch that here rather than deleting
-    //    a stop and then updating the now-missing record, a 404 the Conductor cannot recover from by
-    //    retrying.
-    const filter = pb.filter('itinerary = {:id}', { id });
-    const savedStops = await pb.collection('stops').getFullList<Stop>({ filter, sort: 'order,created' });
-    const savedLegs = await pb.collection('legs').getFullList<Leg>({ filter });
-    const persisted = new Set(savedStops.map((s) => s.id));
-    const stopIds = stops.map((s) => s.id);
-    const kept = stops.filter((s) => !s.isNew).map((s) => s.id);
-    const accounted = new Set([...stopIds, ...removed]);
-    const stale =
-      kept.some((stopId) => !persisted.has(stopId)) ||
-      [...persisted].some((stopId) => !accounted.has(stopId)) ||
-      stopIds.length + removed.length !== accounted.size;
-    if (stale) return json({ ok: false, stale: true, message: copy.routeMovedOn }, { status: 409 });
-    // Only a delete already reflected in the database is skipped; everything else in `removed` is a
-    // real delete this request has to make.
-    const toRemove = removed.filter((stopId) => persisted.has(stopId));
-
-    // 2. Validate. "Behind the crew" comes from the *saved* plan's clock (`savedStops`/`savedLegs`, read
-    //    above before any write), never from the candidate: the crew is riding what is saved. The one
-    //    position gates the 409 and is handed to the recompute, which reports the count over the legs
-    //    it actually saved. Planning is always from `start_time`: there is no check-in anchor.
-    const at = context.eventNow;
-    const legs = await computeLegs({
-      date: itinerary.event_date,
-      startMin: parseHm(itinerary.start_time),
-      startStation: itinerary.start_station || null,
-      stops: planStops, context
-    });
-    const position = savedPosition(
-      { stops: savedStops, legs: savedLegs, startAt: localToUtc(itinerary.event_date, parseHm(itinerary.start_time)) },
-      stops.map((s) => s.id), new Date(at), isEventDay(itinerary.event_date, new Date(at))
-    );
-    const lastStationIds = (stationGroups(stops).at(-1) ?? []).map((s) => s.id);
-    const candidateStops = stops.map((s) => ({ id: s.id, order: s.order, name: s.name }));
-    const candidateLegs = legs.map((l) => ({ fromStopId: l.fromStopId, toStopId: l.toStopId, kind: l.kind, reason: l.reason }));
-    const blockers = cohesionBlockers({
-      stops: candidateStops, legs: candidateLegs, position, lastStationIds,
-      homeName: itinerary.start_station_name || itinerary.start_station
-    });
-    // `message` is what `api()` on the client surfaces as the caught error's text; without it the
-    // Conductor sees a bare "409 Conflict" instead of the reason (already user-facing copy).
-    if (blockers.length) return json({ ok: false, blockers, message: blockers[0].message }, { status: 409 });
-
-    return await simulationClock.withEventWrite(context.enabled ? context.revision : undefined, async () => {
-      // Written as the Conductor, not the superuser, so the rename note names who did it. Done first
-      // inside the lease — not before it — because `withEventWrite` can still refuse here (the sim
-      // clock moved between the precheck above and this callback getting the lease): a bad Save has
-      // to change nothing, and skipping straight to the rename before the lease is granted would let
-      // the title change even when the rest of the write is refused. Renaming first among what the
-      // lease does allow keeps the endpoint's retry story intact: if the name was taken after the
-      // preflight, or the note fails, the rename is refused (and rolled back by the hook's
-      // transaction) before anything else changes; if a later stop write fails, the retry sends the
-      // same title, which is now a no-op, and converges.
-      if (rename) {
-        try { await userPb(request).collection('itineraries').update(id, { title: rename }); }
-        catch (err) { const message = titleError(err); if (message) throw error(400, message); throw err; }
+      // A rename rides with Save. Checked before any write so a bad name changes nothing.
+      let rename: string | null = null;
+      if (body.title !== undefined) {
+        const check = await checkTitle(pb, body.title, id);
+        if (!check.ok) throw error(400, check.message);
+        if (check.title !== itinerary.title) rename = check.title;
       }
 
-      // 3. The stops. Deletes first so a freed `order` cannot collide with an update. Create-versus-update
-      //    is decided from `persisted` — what the database actually holds — never from the editor's
-      //    `isNew` flag: the flag describes the editor's intent when it staged the stop, but only the
-      //    database knows whether a previous, partially-failed attempt already created the row. That is
-      //    what makes this split idempotent across a retry.
-      for (const stopId of toRemove) {
-        try {
-          await pb.collection('stops').delete(stopId);
-        } catch (err) {
-          // `toRemove` was filtered to ids `persisted` held at reconcile time, so a 404 here means the
-          // row vanished between that read and this write, not that the retry story above was wrong.
-          // Already gone is the state we were asking for either way: a retry must not stop here.
-          if (status(err) !== 404) throw err;
-        }
-      }
-      for (const s of stops.filter((x) => persisted.has(x.id))) await pb.collection('stops').update(s.id, fields(s));
-      for (const s of stops.filter((x) => !persisted.has(x.id))) {
-        const created = {
-          id: s.id, itinerary: id, ...fields(s), place: s.place ?? '', place_id: s.place_id ?? '',
-          osm_id: s.osm_id ?? '', address: s.address ?? '', lat: s.lat ?? 0, lon: s.lon ?? 0,
-          phone: s.phone ?? '', website: s.website ?? ''
-        };
-        try {
-          await pb.collection('stops').create(created);
-        } catch (err) {
-          // The id came from the editor, so a collision means a previous attempt already created it —
-          // but only if that record is this itinerary's. The admin client can see every itinerary's
-          // stops, so an id that happens to collide with someone else's row must not be adopted.
-          const exists = await pb.collection('stops').getOne<{ id: string; itinerary?: string }>(s.id).catch(() => null);
-          if (!exists || exists.itinerary !== id) throw err;
-          await pb.collection('stops').update(s.id, fields(s));
-        }
-      }
+      // Every persisted stop must be kept or removed exactly once.
+      const filter = pb.filter('itinerary = {:id}', { id });
+      const savedStops = await pb.collection('stops').getFullList<Stop>({ filter, sort: 'order,created,id' });
+      const savedLegs = await pb.collection('legs').getFullList<Leg>({ filter });
+      const persisted = new Map(savedStops.map((s) => [s.id, s]));
+      const stopIds = stops.map((s) => s.id);
+      const kept = stops.filter((s) => !s.isNew).map((s) => s.id);
+      const accounted = new Set([...stopIds, ...removed]);
+      const stale =
+        kept.some((stopId) => !persisted.has(stopId)) ||
+        [...persisted.keys()].some((stopId) => !accounted.has(stopId)) ||
+        stopIds.length + removed.length !== accounted.size;
+      if (stale) return conflict();
+      // Only a delete already reflected in the database is skipped; everything else in `removed` is a
+      // real delete this request has to make.
+      const toRemove = removed.filter((stopId) => persisted.has(stopId));
 
-      // 4. The legs everyone reads. The stops hooks fire their own recomputes; the per-itinerary queue
-      //    serialises them and they converge on this result. The position was captured before any
-      //    write, so the count is over what the crew was following, not the plan just saved.
-      const recomputed = await recomputeItinerary(id, context, { position });
-
-      // 5. The Bulletin, under the editor's id so a retry cannot say the same thing twice.
-      let broadcast: string | null = null;
-      if (body.bulletin?.body) {
-        const bulletin = body.bulletin;
-        try {
-          const created = await pb.collection('broadcasts').create({
-            id: bulletin.id, itinerary: id, kind: bulletin.kind, body: bulletin.body, created_by: user.id
-          });
-          broadcast = created.id;
-        } catch (err) {
-          const exists = await pb.collection('broadcasts').getOne<{ id: string; itinerary?: string }>(bulletin.id).catch(() => null);
-          if (!exists || exists.itinerary !== id) throw err;
-          broadcast = bulletin.id;
-        }
-      }
-
-      // 6. The Train Sheet.
-      await pb.collection('event_log').create({
-        itinerary: id, kind: 'plan_edit', actor: user.id, at,
-        payload: { stops: stops.length, added: stops.filter((s) => s.isNew).length, removed: toRemove.length, broadcast, impossible: recomputed.impossible }
+      // Calculate the position from the saved route. Only the candidate legs ahead of it can block Save.
+      const at = context.eventNow;
+      const legs = await computeLegs({
+        date: itinerary.event_date,
+        startMin: parseHm(itinerary.start_time),
+        startStation: itinerary.start_station || null,
+        stops: planStops, context
       });
+      const position = savedPosition(
+        { stops: savedStops, legs: savedLegs, startAt: localToUtc(itinerary.event_date, parseHm(itinerary.start_time)) },
+        stops.map((s) => s.id), new Date(at), isEventDay(itinerary.event_date, new Date(at))
+      );
+      const lastStationIds = (stationGroups(stops).at(-1) ?? []).map((s) => s.id);
+      const candidateStops = stops.map((s) => ({ id: s.id, order: s.order, name: s.name }));
+      const candidateLegs = legs.map((l) => ({ fromStopId: l.fromStopId, toStopId: l.toStopId, kind: l.kind, reason: l.reason }));
+      const blockers = cohesionBlockers({
+        stops: candidateStops, legs: candidateLegs, position, lastStationIds,
+        homeName: itinerary.start_station_name || itinerary.start_station
+      });
+      // `message` is what `api()` on the client surfaces as the caught error's text; without it the
+      // Conductor sees a bare "409 Conflict" instead of the reason (already user-facing copy).
+      if (blockers.length) return json({ ok: false, blockers, message: blockers[0].message }, { status: 409 });
 
-      // `impossible` counts only legs ahead of the position, over the legs actually saved: a leg behind
-      // the crew is history and the Conductor cannot fix it, so counting it would tell them to on every save.
-      return json({ ok: true, legs: recomputed.legs, impossible: recomputed.impossibleAhead, broadcast });
-    });
-  } catch (err) {
-    if (err instanceof ClockServiceError) return json({ message: err.message, clock: err.current }, { status: err.status });
-    throw err;
-  }
+      return await simulationClock.withEventWrite(context.enabled ? context.revision : undefined, async () => {
+        const batch = pb.createBatch();
+        try {
+          // Check the revision again under PocketBase's write transaction, including any rename note.
+          await batch.collection('itineraries').update(id, {
+            plan_base: base, plan_revision: revision, plan_actor: user.id, ...(rename ? { title: rename } : {})
+          });
+          for (const leg of savedLegs) await batch.collection('legs').delete(leg.id);
+          for (const stopId of toRemove) await batch.collection('stops').delete(stopId);
+          for (const s of stops) {
+            const saved = persisted.get(s.id);
+            if (saved) {
+              // Each stop write consumes a batch slot and queues a recompute. Ignore omitted fields.
+              const patch = fields(s);
+              const keys = Object.keys(patch) as Array<keyof typeof patch>;
+              if (keys.some(key => patch[key] !== saved[key])) await batch.collection('stops').update(s.id, patch);
+              continue;
+            }
+            await batch.collection('stops').create({
+              id: s.id, itinerary: id, ...fields(s), place: s.place ?? '', place_id: s.place_id ?? '',
+              osm_id: s.osm_id ?? '', address: s.address ?? '', lat: s.lat ?? 0, lon: s.lon ?? 0,
+              phone: s.phone ?? '', website: s.website ?? ''
+            });
+          }
+          await appendLegs(batch, id, legs);
+          if (body.bulletin?.body) {
+            const { id: bulletinId, kind, body: text } = body.bulletin;
+            await batch.collection('broadcasts').create({ id: bulletinId, itinerary: id, kind, body: text, created_by: user.id });
+          }
+          await batch.collection('event_log').create({
+            itinerary: id, kind: 'plan_edit', actor: user.id, at,
+            payload: { stops: stops.length, added: stops.filter(s => s.isNew).length, removed: toRemove.length,
+              broadcast, impossible: legs.filter(l => l.kind === 'impossible').length }
+          });
+          await batch.send();
+        } catch (err) {
+          const details = JSON.stringify((err as { response?: unknown }).response ?? {}).toLowerCase();
+          if (details.includes('route_stale')) return conflict();
+          const message = titleError(err) ?? (details.includes('title_taken') ? copy.titleTaken : null);
+          if (message) throw error(400, message);
+          if ((err as { status?: number }).status === 400) throw error(400, copy.saveFailed);
+          throw err;
+        }
+        // cohesionBlockers already excluded all impossible legs ahead of the saved position.
+        return json({ ok: true, legs: legs.length, impossible: 0, broadcast });
+      });
+    } catch (err) {
+      if (err instanceof ClockServiceError) return json({ message: err.message, clock: err.current }, { status: err.status });
+      throw err;
+    }
+  });
 };

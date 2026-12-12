@@ -50,7 +50,7 @@ routerAdd('POST', '/api/crawl/clone', (e) => {
     tx.save(it)
 
     const stopsCol = tx.findCollectionByNameOrId('stops')
-    for (const s of tx.findRecordsByFilter('stops', 'itinerary = {:id}', 'order,created', 0, 0, { id: source })) {
+    for (const s of tx.findRecordsByFilter('stops', 'itinerary = {:id}', 'order,created,id', 0, 0, { id: source })) {
       const copy = new Record(stopsCol)
       for (const f of STOP_FIELDS) copy.set(f, s.get(f))
       copy.set('itinerary', id)

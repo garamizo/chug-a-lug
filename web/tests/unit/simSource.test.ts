@@ -22,10 +22,10 @@ it('resolves real recording IDs under data/recordings and rejects traversal, mis
   const root = await mkdtemp(join(tmpdir(), 'sim-source-')); roots.push(root);
   await mkdir(join(root, 'data/recordings'), { recursive: true });
   await cp(resolve('tests/fixtures/sim/recording'), join(root, 'data/recordings/recording'), { recursive: true });
-  expect((await resolveSimSource(root, 'recording')).recordingId).toBe('recording');
-  for (const id of ['../recording', 'absent', '/tmp/source']) await expect(resolveSimSource(root, id)).rejects.toThrow();
+  expect((await resolveSimSource(checkout, 'recording', join(root, 'data/recordings'))).recordingId).toBe('recording');
+  for (const id of ['../recording', 'absent', '/tmp/source']) await expect(resolveSimSource(checkout, id, join(root, 'data/recordings'))).rejects.toThrow();
   await symlink(join(root, 'data/recordings/recording'), join(root, 'data/recordings/alias'));
-  await expect(resolveSimSource(root, 'alias')).rejects.toThrow();
+  await expect(resolveSimSource(checkout, 'alias', join(root, 'data/recordings'))).rejects.toThrow();
 });
 it('stages an isolated verified archive and refuses changed or symlinked content on resume', async () => {
   const root = await mkdtemp(join(tmpdir(), 'sim-source-')); roots.push(root);
@@ -44,5 +44,5 @@ it('rejects an archive whose usable trip snapshots are unreachable from its poll
   await mkdir(join(root, 'data/recordings'), { recursive: true });
   await cp(resolve('tests/fixtures/sim/recording'), dir, { recursive: true });
   await writeFile(join(dir, 'polls.ndjson'), JSON.stringify({ at: '2026-12-26T18:20:00Z', feed: 'tripupdates', ok: false }) + '\n');
-  await expect(resolveSimSource(root, 'recording')).rejects.toThrow();
+  await expect(resolveSimSource(checkout, 'recording', join(root, 'data/recordings'))).rejects.toThrow();
 });

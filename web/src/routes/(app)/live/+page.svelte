@@ -133,7 +133,7 @@
     station={b ? b.fromName : here.stop.station_name || here.stop.station_id}
     stopName={here.stop.name}
     nextStation={b ? b.toName : h ? h.toName : here.onwardStop?.station_name || here.onwardStop?.station_id || ''}
-    trip={liveDay.trip}
+    trip={liveDay.trip} notice={liveDay.trainNotice}
     walkMin={b ? b.walkMin : here.stop.walk_min}
     now={liveDay.now}
     mode={liveDay.mode}

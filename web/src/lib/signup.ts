@@ -8,15 +8,15 @@ const TTL = 60 * 60e3;
 export function tokenFromHash(hash: string): string | null {
   return /^#([A-Za-z0-9]{32})/.exec(hash)?.[1] ?? null;
 }
-export function saveSignup(store: Pick<Storage, 'setItem'>, s: StoredSignup): void {
-  try { store.setItem(SIGNUP_KEY, JSON.stringify(s)); } catch { /* private mode: the page still works this visit */ }
+export function saveSignup(store: Pick<Storage, 'setItem'> | null, s: StoredSignup): void {
+  try { store?.setItem(SIGNUP_KEY, JSON.stringify(s)); } catch { /* private mode: the page still works this visit */ }
 }
-export function loadSignup(store: Pick<Storage, 'getItem'>, now = Date.now()): StoredSignup | null {
+export function loadSignup(store: Pick<Storage, 'getItem'> | null, now = Date.now()): StoredSignup | null {
   try {
-    const s = JSON.parse(store.getItem(SIGNUP_KEY) ?? 'null') as StoredSignup | null;
+    const s = JSON.parse(store?.getItem(SIGNUP_KEY) ?? 'null') as StoredSignup | null;
     return s && typeof s.token === 'string' && typeof s.savedAt === 'number' && now - s.savedAt < TTL ? s : null;
   } catch { return null; }
 }
-export function clearSignup(store: Pick<Storage, 'removeItem'>): void {
-  try { store.removeItem(SIGNUP_KEY); } catch { /* nothing to clear */ }
+export function clearSignup(store: Pick<Storage, 'removeItem'> | null): void {
+  try { store?.removeItem(SIGNUP_KEY); } catch { /* nothing to clear */ }
 }

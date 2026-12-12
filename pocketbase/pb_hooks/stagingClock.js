@@ -8,6 +8,15 @@ module.exports.ensureLiveClock = function (app, now) {
   let row = null
   try { row = app.findRecordById('simulation_clock', 'simulationclock') } catch (_) {}
   if (row && row.get('source') === 'live') return
+  // Only on a new import. Staging links issued during this run survive normal restarts.
+  app.runInTransaction((tx) => {
+    for (const signup of tx.findAllRecords('signups')) tx.delete(signup)
+    for (const link of tx.findAllRecords('join_links')) {
+      if (link.getString('revoked_at')) continue
+      link.set('revoked_at', new Date().toISOString())
+      tx.save(link)
+    }
+  })
   // A new run means a fresh copy (often of production): new token secrets, so no token staging
   // issues is accepted by production. Restarts return above and keep everyone signed in.
   for (const c of app.findAllCollections('auth')) {

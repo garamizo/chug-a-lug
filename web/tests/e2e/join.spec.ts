@@ -174,3 +174,16 @@ test('a resend that works takes Start again away', async ({ page }) => {
   await expect(page.getByText(authCopy.resent)).toBeVisible();
   await expect(page.getByTestId('start-again')).toHaveCount(0);
 });
+
+test('a denied sessionStorage getter still allows signup without retaining the fragment', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'sessionStorage', { get() { throw new DOMException('Blocked', 'SecurityError'); } });
+  });
+  const n = uid(), email = `blocked${n}@test.invalid`;
+  await clearMails();
+  await page.goto(await inviteLink());
+  await expect(page.getByTestId('name-input')).toBeVisible();
+  expect(page.url()).not.toContain('#');
+  await fillForm(page, `Blocked Storage ${n}`, email);
+  await expect(page.getByTestId('code-input')).toBeVisible();
+});

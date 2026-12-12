@@ -16,11 +16,11 @@ const stops = [
 ];
 vi.mock('$lib/server/pb', () => ({
   requireUser: async () => ({ id: 'conductor', is_admin: true }),
-  adminPb: async () => ({ filter: (s: string) => s, collection: (collection: string) => ({
+  adminPb: async () => ({ createBatch(this: { collection: unknown }) { return { collection: this.collection, send: async () => {} }; }, filter: (s: string) => s, collection: (collection: string) => ({
     getOne: async () => ({ id: 'itinerary000001', status: 'locked', event_date: '2026-12-26', start_time: '11:00' }),
     getFullList: async () => collection === 'stops' ? stops : [],
     getList: async () => ({ items: [] }),
-    update: async () => { state.trigger?.(); },
+    update: async () => { if (collection === 'stops') state.trigger?.(); },
     delete: async () => {},
     create: async (body: Record<string, unknown>) => {
       state.rows.push({ collection, body });
@@ -48,13 +48,15 @@ it('finishes hook-triggered recomputes and explicit commit under nested leases w
     if (pending.length) await expect(state.clock!.change(1, { action: 'pause' })).rejects.toMatchObject({ status: 409 });
     return fixtureSchedule();
   });
+  // Two actual edits are needed to fire both stop hooks. Unchanged stops skip the write.
+  const edited = stops.map(s => ({ ...s, name: s.name + ' Tap' }));
   const result = await POST({ request: new Request('http://x/api/plan/commit', { method: 'POST',
-    body: JSON.stringify({ itinerary: 'itinerary000001', stops, removed: [], clockRevision: 1 }) }) } as never);
+    body: JSON.stringify({ itinerary: 'itinerary000001', stops: edited, removed: [], clockRevision: 1 }) }) } as never);
   expect(result.status).toBe(200);
   await Promise.all(pending);
   expect(pending).toHaveLength(2);
   const logs = state.rows.filter(r => r.collection === 'event_log');
-  expect(logs).toHaveLength(4);
+  expect(logs).toHaveLength(3);
   expect(logs.every(r => r.body.at === '2026-12-26T18:00:00.000Z')).toBe(true);
   const legs = state.rows.filter(r => r.collection === 'legs');
   // Planned from the 11:00 start: the platform target 12:05 snaps to BN2 at 12:30 over BN4 at 14:30.

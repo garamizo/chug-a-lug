@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { currentSession } from '$lib/pb';
   import { ClientResponseError } from 'pocketbase';
   import { auth, logout, pb, requestPasswordReset } from '$lib/pb';
   import { copy, labels } from '$lib/labels';
@@ -6,7 +7,7 @@
   let note = $state(''), busy = $state(false);
   async function save(ev: SubmitEvent) {
     ev.preventDefault(); if (busy || !$auth.user) return; busy = true; note = '';
-    try { const r = await pb.collection('users').update($auth.user.id, { name: name.trim().replace(/\s+/g, ' ') }); pb.authStore.save(pb.authStore.token, r); note = copy.saved; }
+    try { const token = pb.authStore.token; const r = await pb.collection('users').update($auth.user.id, { name: name.trim().replace(/\s+/g, ' ') }); if (currentSession(token) && r.id === pb.authStore.record?.id) pb.authStore.save(token, r); note = copy.saved; }
     catch (e) { note = e instanceof ClientResponseError ? e.response?.message || copy.genericError : copy.genericError; }
     finally { busy = false; }
   }

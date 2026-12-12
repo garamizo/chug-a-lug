@@ -1,5 +1,4 @@
-// Rebuilds the legs of an itinerary from its stops and the static schedule. Serialized per itinerary so
-// two quick edits cannot interleave their delete/create passes.
+// Rebuild legs from the static schedule. Each itinerary publishes complete batches in queue order.
 import { simulationClock } from './sim/clock';
 import type { ClockContext } from './sim/service';
 import { adminPb } from './pb';
@@ -13,9 +12,7 @@ import type { Itinerary, Leg, Stop } from '$lib/types';
 const queues = new Map<string, Promise<unknown>>();
 
 /**
- * Runs `fn` after every job already queued for this itinerary, failed ones included. The recompute
- * and the Closing Time seal share it, so a seal never reads legs between a recompute's delete and
- * create passes.
+ * Commits, recomputes and Closing Time share this queue. A seal waits for all earlier edits.
  */
 export function withItineraryQueue<T>(itineraryId: string, fn: () => Promise<T>): Promise<T> {
   const prev = queues.get(itineraryId) ?? Promise.resolve();
@@ -54,21 +51,15 @@ async function doRecompute(itineraryId: string, context: ClockContext, given?: P
     if ((err as { status?: number }).status === 404) return { legs: 0, impossible: 0, impossibleAhead: 0 };
     throw err;
   }
-  const stops = await pb.collection('stops').getFullList<Stop>({ filter: pb.filter('itinerary = {:id}', { id: itineraryId }), sort: 'order,created' });
+  const stops = await pb.collection('stops').getFullList<Stop>({ filter: pb.filter('itinerary = {:id}', { id: itineraryId }), sort: 'order,created,id' });
   const computed = await computeLegs({
     context, date: it.event_date, startMin: parseHm(it.start_time), startStation: it.start_station || null,
     stops: stops.map((s) => ({ id: s.id, order: s.order, station_id: s.station_id, dwell_min: s.dwell_min ?? 60, walk_min: s.walk_min ?? 5 }))
   });
-  const now = new Date().toISOString();
   const old = await pb.collection('legs').getFullList<Leg>({ filter: pb.filter('itinerary = {:id}', { id: itineraryId }) });
-  for (const leg of old) await pb.collection('legs').delete(leg.id);
-  for (const leg of computed) {
-    await pb.collection('legs').create({
-      itinerary: itineraryId, from_stop: leg.fromStopId, to_stop: leg.toStopId, kind: leg.kind, reason: leg.reason ?? '',
-      ready_at: leg.readyAt, depart_at: leg.departAt, arrive_at: leg.arriveAt,
-      segments: leg.segments, last_home_at: leg.lastHomeAt ?? '', computed_at: now
-    });
-  }
+  const batch = pb.createBatch();
+  for (const leg of old) await batch.collection('legs').delete(leg.id);
+  await appendLegs(batch, itineraryId, computed);
   const impossible = computed.filter((l) => l.kind === 'impossible').length;
   // A leg behind the crew is history and can look as broken as it likes (`$lib/live/cohesion`'s own
   // rule, shared with the Save gate): a Conductor cannot fix a train that already left. The count is
@@ -89,6 +80,30 @@ async function doRecompute(itineraryId: string, context: ClockContext, given?: P
     legs: computed.map((l) => ({ fromStopId: l.fromStopId, toStopId: l.toStopId, kind: l.kind })),
     position, lastStationIds: (stationGroups(stops).at(-1) ?? []).map((s) => s.id)
   }).length;
-  await pb.collection('event_log').create({ itinerary: itineraryId, kind: 'recompute', payload: { legs: computed.length, impossible }, at: context.eventNow });
+  await batch.collection('event_log').create({ itinerary: itineraryId, kind: 'recompute', payload: { legs: computed.length, impossible }, at: context.eventNow });
+  try {
+    await batch.send();
+  } catch (err) {
+    // A cascaded deletion can win after the initial read. Only a confirmed missing route
+    // makes the failed batch irrelevant. Preserve the original failure in every other case.
+    if ((err as { status?: number }).status === 400) {
+      const gone = await pb.collection('itineraries').getOne(itineraryId, { fields: 'id' })
+        .then(() => false, cause => cause?.status === 404);
+      if (gone) return { legs: 0, impossible: 0, impossibleAhead: 0 };
+    }
+    throw err;
+  }
   return { legs: computed.length, impossible, impossibleAhead: ahead };
+}
+
+// Both publication paths persist exactly the legs they validated.
+export async function appendLegs(batch: ReturnType<import('pocketbase').default['createBatch']>, itineraryId: string, computed: Awaited<ReturnType<typeof computeLegs>>) {
+  const now = new Date().toISOString();
+  for (const leg of computed) {
+    await batch.collection('legs').create({
+      itinerary: itineraryId, from_stop: leg.fromStopId, to_stop: leg.toStopId, kind: leg.kind, reason: leg.reason ?? '',
+      ready_at: leg.readyAt, depart_at: leg.departAt, arrive_at: leg.arriveAt,
+      segments: leg.segments, last_home_at: leg.lastHomeAt ?? '', computed_at: now
+    });
+  }
 }

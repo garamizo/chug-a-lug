@@ -7,7 +7,7 @@ module.exports = function requestRecompute(itineraryId) {
   if (!base || !secret || !itineraryId) return
   const url = base.replace(/\/$/, '') + '/api/internal/recompute?itinerary=' + encodeURIComponent(itineraryId)
   try {
-    const res = $http.send({ url, method: 'POST', headers: { 'X-Internal-Secret': secret }, timeout: 5 })
+    const res = $http.send({ url, method: 'POST', headers: { 'X-Internal-Secret': secret, 'Content-Type': 'application/json' }, body: '{}', timeout: 5 })
     if (res.statusCode >= 300) console.log('[recompute] ' + itineraryId + ' -> HTTP ' + res.statusCode + ' ' + toString(res.body))
   } catch (err) {
     console.log('[recompute] ' + itineraryId + ' unreachable: ' + err)

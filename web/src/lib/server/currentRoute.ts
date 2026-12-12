@@ -9,7 +9,7 @@ export async function currentRouteId(pb: PocketBase): Promise<string | null> {
     const settings = await pb.collection('crawl_settings').getOne<CrawlSettings>('crawlsettings', { expand: 'current_itinerary' });
     const chosen = settings.expand?.current_itinerary;
     if (chosen?.status === 'locked') return chosen.id;
-  } catch { /* no settings row, or a stale selection: fall through to the newest locked route */ }
+  } catch (e) { if ((e as { status?: number })?.status !== 404) throw e; }
   const rows = await pb.collection('itineraries').getList<Itinerary>(1, 1, { filter: 'status = "locked"', sort: '-locked_at' });
   return rows.items[0]?.id ?? null;
 }

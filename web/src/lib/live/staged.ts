@@ -36,7 +36,7 @@ export type StagedStop = {
   phone?: string; website?: string;
 };
 /** `picked`: the stops whose departure dropdown was used in this session (the edits that move a train). */
-export type StagedPlan = { stops: StagedStop[]; removed: string[]; picked: string[]; title?: string };
+export type StagedPlan = { revision?: string; stops: StagedStop[]; removed: string[]; picked: string[]; title?: string };
 /** `startStation`: the route's Board at, if any. Without one the first station is the opening one. */
 export type StationOpts = { startStation?: string };
 
@@ -129,7 +129,7 @@ export function restoreParked(raw: string, savedLegs: DiffLeg[], now: number, ma
 
 export function commitPayload(plan: StagedPlan, itineraryId: string) {
   return {
-    itinerary: itineraryId, stops: plan.stops, removed: plan.removed,
+    itinerary: itineraryId, revision: plan.revision, stops: plan.stops, removed: plan.removed,
     ...(plan.title !== undefined ? { title: plan.title } : {})
   };
 }

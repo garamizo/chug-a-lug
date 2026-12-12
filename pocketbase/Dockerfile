@@ -1,5 +1,5 @@
 FROM alpine:3.22
-ARG PB_VERSION=0.40.4
+ARG PB_VERSION=0.40.6
 ARG TARGETARCH
 RUN apk add --no-cache ca-certificates unzip wget \
  && case "$TARGETARCH" in amd64|arm64) ;; *) echo "Unsupported architecture: $TARGETARCH" >&2; exit 1 ;; esac \

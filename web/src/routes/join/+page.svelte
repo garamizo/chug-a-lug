@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { safeSession } from '$lib/landing';
   // Join link spec §4.2: /join#token → name, email, password → emailed code → signed in.
   import { goto } from '$app/navigation';
   import { ClientResponseError } from 'pocketbase';
@@ -22,10 +23,10 @@
   const message = (e: unknown) => e instanceof ClientResponseError ? e.response?.message || copy.genericError : copy.genericError;
   const cleanName = () => name.trim().replace(/\s+/g, ' ');
   const isLinkDead = (e: unknown) => status(e) === 410 && message(e) === authCopy.linkDead;
-  const keep = (s: StoredSignup) => { current = s; saveSignup(sessionStorage, s); };
-  const dead = () => { clearSignup(sessionStorage); current = null; step = 'dead'; };
+  const keep = (s: StoredSignup) => { current = s; saveSignup(safeSession(), s); };
+  const dead = () => { clearSignup(safeSession()); current = null; step = 'dead'; };
   // No token at all (not a dead one): a chat app's "Open in browser" can drop the fragment.
-  const noLink = () => { clearSignup(sessionStorage); current = null; step = 'no-link'; };
+  const noLink = () => { clearSignup(safeSession()); current = null; step = 'no-link'; };
 
   onMount(() => {
     // A link pasted into this tab changes only the fragment: no reload, so no new mount.
@@ -38,7 +39,7 @@
       step = 'checking'; checkLink(token);
     };
     addEventListener('hashchange', pasted);
-    const stored = loadSignup(sessionStorage);
+    const stored = loadSignup(safeSession());
     const fromHash = tokenFromHash(location.hash);
     if (location.hash) history.replaceState(history.state, '', '/join');
     // A mailed code outranks the link check: on the last seat the link may already read as full.
@@ -99,11 +100,11 @@
       try { await verifyOnce(s, code.trim()); }
       catch (e) {
         if (isLinkDead(e)) { dead(); return; }
-        if (status(e) === 404) { clearSignup(sessionStorage); current = null; typedEmail.set(email); step = 'maybe-ready'; return; }
+        if (status(e) === 404) { clearSignup(safeSession()); current = null; typedEmail.set(email); step = 'maybe-ready'; return; }
         if (refused(e)) stuck = true;
         throw e;
       }
-      clearSignup(sessionStorage); current = null;
+      clearSignup(safeSession()); current = null;
     }); };
   const again = () => void run(async () => {
     const s = current; if (!s) return;

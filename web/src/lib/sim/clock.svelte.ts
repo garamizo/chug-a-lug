@@ -1,4 +1,4 @@
-import { env } from '$env/dynamic/public';
+import * as env from '$app/env/public';
 import { pb } from '$lib/pb';
 import { copy } from '$lib/labels';
 import { readClockState, type ClockCommand, type ClockState } from './clock';

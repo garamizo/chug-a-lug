@@ -7,9 +7,9 @@ export type Draft = { itinerary: Itinerary; stops: Stop[]; legs: Leg[] };
 
 export async function loadDraft(id: string): Promise<Draft> {
   const filter = pb.filter('itinerary = {:id}', { id });
-  const [itinerary, stops, legs] = await Promise.all([
-    pb.collection('itineraries').getOne<Itinerary>(id, { expand: 'created_by' }),
-    pb.collection('stops').getFullList<Stop>({ filter, sort: 'order,created', expand: 'place' }),
+  const itinerary = await pb.collection('itineraries').getOne<Itinerary>(id, { expand: 'created_by' });
+  const [stops, legs] = await Promise.all([
+    pb.collection('stops').getFullList<Stop>({ filter, sort: 'order,created,id', expand: 'place' }),
     pb.collection('legs').getFullList<Leg>({ filter })
   ]);
   return { itinerary, stops, legs };

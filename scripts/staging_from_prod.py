@@ -55,6 +55,8 @@ def replace_staging(prod_snapshot, staging_home, compose, healthy):
     placed = []  # names whose live directory is the new copy (so, with no .previous, to be removed)
 
     def roll_back(reason):
+        # Keep both versions in place if Compose cannot release the bind mounts.
+        compose(["stop"])
         for name in SWAPPED:
             previous = home / f"{name}.previous"
             if previous.exists():  # also catches a swap that died between its two renames
@@ -63,12 +65,18 @@ def replace_staging(prod_snapshot, staging_home, compose, healthy):
             elif name in placed:
                 shutil.rmtree(home / name, ignore_errors=True)
             shutil.rmtree(home / f"{name}.new", ignore_errors=True)
-        compose(["stop"])
         compose(["up", "-d"])
+        if not healthy():
+            raise RuntimeError(f"{reason}. Restored staging data but services failed health checks.")
         raise RuntimeError(f"{reason}; staging rolled back to its previous data.")
 
     try:
         compose(["stop"])
+        budget = home / "places" / "budget.json"
+        copied = home / "places.new" / "budget.json"
+        copied.unlink(missing_ok=True)
+        if budget.is_file():
+            shutil.copy2(budget, copied)
         for name in SWAPPED:
             if (home / name).exists():
                 (home / name).rename(home / f"{name}.previous")
@@ -104,10 +112,8 @@ def _poll(timeout=90):
     """Callable: True once PocketBase and the web server both answer, False after `timeout` seconds."""
     def answers(url):
         try:
-            urllib.request.urlopen(url, timeout=5).close()
-            return True
-        except urllib.error.HTTPError as error:
-            return error.code < 500
+            with urllib.request.urlopen(url, timeout=5) as response:
+                return response.status == 200
         except OSError:
             return False
 

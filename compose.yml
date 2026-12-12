@@ -4,8 +4,19 @@ services:
     restart: unless-stopped
     # Run as the host user so files under CHUG_DATA stay owned by you (backups, cleanup, no sudo).
     user: "1000:1000"
-    env_file: .env
     environment:
+      PB_ADMIN_EMAIL: ${PB_ADMIN_EMAIL:-}
+      PB_ADMIN_PASSWORD: ${PB_ADMIN_PASSWORD:-}
+      INTERNAL_SECRET: ${INTERNAL_SECRET:-}
+      CONDUCTOR_EMAIL: ${CONDUCTOR_EMAIL:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_TLS: ${SMTP_TLS:-}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      LOGIN_RATE_LIMIT: ${LOGIN_RATE_LIMIT:-}
+      APP_URL: ${APP_URL:-${ORIGIN}}
       SIM: "0"
       CLOCK: "0"  # a .env that carries CLOCK=1 must not turn the clock on in production
       WEB_INTERNAL_URL: http://web:3000
@@ -16,6 +27,7 @@ services:
       - -ec
       - |
         /pb/pocketbase superuser upsert "$$PB_ADMIN_EMAIL" "$$PB_ADMIN_PASSWORD" --dir=/pb/pb_data --migrationsDir=/pb/pb_migrations >/dev/null
+        export PB_RUNTIME_VERSION="$$(/pb/pocketbase --version)"
         exec /pb/pocketbase serve --http=0.0.0.0:8090 --dir=/pb/pb_data --hooksDir=/pb/pb_hooks --migrationsDir=/pb/pb_migrations
     volumes:
       # Runtime state lives outside the checkout (see scripts/up.sh), so git can never delete it.
@@ -31,8 +43,17 @@ services:
       args:
         PUBLIC_PB_URL: ${PUBLIC_PB_URL:?Set PUBLIC_PB_URL in .env}
     restart: unless-stopped
-    env_file: .env
     environment:
+      PB_ADMIN_EMAIL: ${PB_ADMIN_EMAIL:-}
+      PB_ADMIN_PASSWORD: ${PB_ADMIN_PASSWORD:-}
+      INTERNAL_SECRET: ${INTERNAL_SECRET:-}
+      GOOGLE_PLACES_KEY: ${GOOGLE_PLACES_KEY:-}
+      METRA_API_TOKEN: ${METRA_API_TOKEN:-}
+      GTFS_URL: ${GTFS_URL:-}
+      GTFS_PUBLISHED_URL: ${GTFS_PUBLISHED_URL:-}
+      METRA_RT_BASE: ${METRA_RT_BASE:-}
+      OVERPASS_URL: ${OVERPASS_URL:-}
+      CLOSING_WATCHER: ${CLOSING_WATCHER:-}
       SIM: "0"
       PUBLIC_SIM: "0"
       CLOCK: "0"

@@ -9,6 +9,7 @@ import { buildSimConfig, composeEnvironment, REHEARSAL_CONDUCTOR_EMAIL } from '.
 import { assertPortsAvailable, loadRun, optionalSettings, prepareRun, readCredentials, saveMarker, withRunLock } from '../src/lib/server/sim/setup.ts';
 import { seedTimetable, verifySeedLegs } from '../src/lib/server/sim/seed.ts';
 import { resolveSimSource, stageSimSource } from '../src/lib/server/sim/source.ts';
+import { dataHome } from '../src/lib/server/dataHome.ts';
 import { simSetup } from '../src/lib/labels.ts';
 
 const root = await realpath(fileURLToPath(new URL('../../', import.meta.url)));
@@ -62,7 +63,7 @@ async function authenticate(config, credentials) {
 try {
   let marker, selected;
   if (action === 'start') {
-    selected = await resolveSimSource(root, source);
+    selected = await resolveSimSource(root, source, join(dataHome(process.env), 'recordings'));
     const config = buildSimConfig({ root, run, source, scenario: selected.scenario,
       fixtureHash: selected.fixtureHash, settings: await optionalSettings(root) });
     marker = await prepareRun(config);
@@ -94,7 +95,7 @@ try {
       const seeded = await seedTimetable(api, { runId: run, ...config.scenario, recordingId: selected.recordingId }, selected.scenario,
         { crew: credentials.CREW_PASSWORD, conductor: credentials.ADMIN_PASSWORD }, REHEARSAL_CONDUCTOR_EMAIL);
       await request(`${web}/api/internal/recompute?itinerary=${seeded.itineraryId}`, {
-        method: 'POST', headers: { 'X-Internal-Secret': credentials.INTERNAL_SECRET }
+        method: 'POST', headers: { 'X-Internal-Secret': credentials.INTERNAL_SECRET, 'Content-Type': 'application/json' }, body: '{}'
       });
       // Each recompute ends with an event_log row. Wait for the stop-triggered passes and the
       // explicit final pass, then inspect the persisted result rather than hand-written times.

@@ -4,7 +4,42 @@
 
 *Revised the same day after an independent check of every finding against the source. The ratings, impacts and Where lists below include those corrections. [Verification of this report](#verification-of-this-report) lists what changed.*
 
-## Decision summary
+## Remediation on the audit branch
+
+The findings, counts, dependency inventory and test failures below describe the **original snapshot**.
+This section tracks the changes in the worktree. Deployment and live verification remain separate.
+
+| Area | Changes |
+| --- | --- |
+| O1 | Development uses loopback PocketBase on 18089, separate credentials and data under `~/.chug-a-lug-dev`, and no automatic Closing Time watcher. |
+| P1–P2, L4 | Save holds the itinerary queue, validates the edit and publishes a single PocketBase batch. A revision check inside that transaction rejects a stale tab. Repeating the same edit against its original revision recovers a lost reply. Unchanged stops use no batch slots. Recompute publishes complete leg sets and Live checks consistency before updating the mirror. |
+| P3–P5 | Draft inserts renumber all stops. Planning, Live and Closing Time agree on tied orders. Venue reads belong to the selected station. A pending addition applies to the latest staged plan and holds Save until it finishes. |
+| L1–L3, L5 | Timetable downloads are validated before replacing the cache. Failed lookups show an interruption and the saved departure when available. Transient settings failures preserve the route selection. Chicago service minutes follow local time through DST changes. |
+| A1–A4 | Tabs reconcile cookie changes and reject stale refreshes. Profile writes and Bulletin acknowledgements stay with their initiating session. Signup tolerates blocked storage. The unread badge ignores late responses after cleanup. |
+| S1–S4 | A migration protects originals and thumbnails for crew, comments, stop photos and venue photos. The signed-in layout renews file tokens. PocketBase is pinned to 0.40.6. Backup manifests report the running version when available. New staging imports retire copied invitations and clear pending signups. Compose passes each service an explicit set of variables. |
+| S5 | The web stack uses SvelteKit 3.5.2, adapter-node 6.0.7, Vite 8.4.2, Vitest 5.1.2 and the SvelteKit PWA plugin 2.0.6. The `protobufjs-cli` dependency has a scoped `glob` override. Recheck it when updating the GTFS bindings. |
+| O2–O5 | Staging requires successful health responses, stops before rollback and preserves local usage counts. Budget writes are atomic and corrupt counters suspend paid calls. Manual and automatic text searches share a monthly limit of 1,000 per stack. Rehearsal uses the data-home recording directory. The operator guide covers role transfer and credential rotation. |
+
+**Route replacement.** The separate replacement issue recorded in `DEBTS.md` also has a fix. When the crew’s current stop is removed, preview and Save use the first new stop between its surviving neighbors. With no replacement they use the next surviving stop, or the final stop if none survives ahead.
+
+**Rollout.** Use Node 22.18 or newer in the 22.x line. Deploy the PocketBase migrations and web build together. Reload open tabs. Old direct file links will require a fresh signed-in session. Reissue staging invitations after the first upgrade. Back up first and rehearse on disposable data. The existing 50-operation PocketBase batch limit applies to a complete Save, including old and new legs. An oversized request fails as a unit. Keep provider-side quotas across stacks because the local Google counters are separate.
+
+### Verification after fixes
+
+Checks ran in this worktree with Node 22.23.2, local Chromium, disposable PocketBase 0.40.6, fixture feeds and temporary storage. The browser tests cover invalid walking times, rollback on a late Bulletin failure, a lost Save response, stale edits across tabs, session changes during refresh, and blocked signup storage.
+
+| Check | Result |
+| --- | --- |
+| Unit tests and Svelte diagnostics | 1,261 tests passed across 120 files. Svelte reported zero errors and zero warnings. |
+| Browser tests | The full run passed all 247 tests then present. After follow-up changes, all 81 focused browser tests (including three new cases) and all 5 clock tests passed. |
+| Rehearsal and offline builds | 12 simulation tests and 4 production offline tests passed, including the guide, offline route and service worker updates across three deployments. |
+| PocketBase hooks and migrations | 235 tests passed in normal mode, 9 in simulation and 3 in clock mode. The normal pass skips mode-specific tests. |
+| Operations | 22 Python tests and 19 Compose checks passed. The staging and backup exercises used disposable data. |
+| Dependencies | `npm audit` and `npm audit --omit=dev` each reported zero known vulnerabilities on December 12, 2026. |
+
+SvelteKit emits deprecation notices for aliases and older navigation calls. The PWA plugin adds a glob for prerendered HTML, which is empty for this single-page app. The build allows that warning and the offline tests exercise the generated worker. No production or staging service, paid API, physical phone or live train feed was used for verification.
+
+## Original decision summary
 
 **Separate development from production first.** The documented `just web` command points both the dev browser and the dev server at production, with the admin credentials in `.env` (O1). **Then fix the route-save path before relying on it during the crawl.** A failed edit can leave a half-applied route live. A draft ordering bug can prevent the night from sealing. A second tab can silently roll back a train change. The most important privacy issue is that links to private crew uploads can keep working outside the app.
 

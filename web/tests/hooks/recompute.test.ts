@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createServer, type Server } from 'node:http';
 import { loginToken, patch, post, del, get } from './setup';
 
-type Hit = { method: string; url: string; secret: string | null };
+type Hit = { contentType?: string; method: string; url: string; secret: string | null };
 const hits: Hit[] = [];
 let server: Server;
 let crew: { token: string; id: string };
@@ -12,7 +12,7 @@ const watch: { itinerary: string; seen: number[][] } = { itinerary: '', seen: []
 
 beforeAll(async () => {
   server = createServer(async (req, res) => {
-    hits.push({ method: req.method ?? '', url: req.url ?? '', secret: (req.headers['x-internal-secret'] as string) ?? null });
+    hits.push({ contentType: req.headers['content-type'], method: req.method ?? '', url: req.url ?? '', secret: (req.headers['x-internal-secret'] as string) ?? null });
     if (watch.itinerary && req.url?.includes(watch.itinerary)) {
       const list = await (await get(`/api/collections/stops/records?sort=order&filter=${encodeURIComponent(`itinerary="${watch.itinerary}"`)}`, crew.token)).json();
       watch.seen.push(list.items.map((s: { dwell_min: number }) => s.dwell_min));
@@ -33,7 +33,7 @@ describe('recompute trigger', () => {
     hits.length = 0;
     const stop = await (await post('/api/collections/stops/records', { itinerary: it.id, name: 'A', station_id: 'OTC' }, crew.token)).json();
     expect(forThis()).toHaveLength(1);
-    expect(forThis()[0]).toEqual({ method: 'POST', url: `/api/internal/recompute?itinerary=${it.id}`, secret: 'hooks-test-secret' });
+    expect(forThis()[0]).toEqual({ contentType: 'application/json', method: 'POST', url: `/api/internal/recompute?itinerary=${it.id}`, secret: 'hooks-test-secret' });
     await patch(`/api/collections/stops/records/${stop.id}`, { dwell_min: 45 }, crew.token);
     await del(`/api/collections/stops/records/${stop.id}`, crew.token);
     expect(forThis()).toHaveLength(3);

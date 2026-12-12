@@ -3,7 +3,7 @@ import { login } from '../e2e/helpers';
 test('production service worker boots an offline route without fabricating Railroad Time', async ({ page, context }, info) => {
   await login(page, 'Offline Rehearsal Crew', process.env.CREW_PASSWORD!);
   await page.goto('/route');
-  await expect(page.getByTestId('simulation-status')).toContainText('Synchronized');
+  await expect(page.getByTestId('simulation-status')).toHaveAttribute('data-status', /Synchronized/);
   await expect(page.getByText('Rehearsal Tap', { exact: true })).toBeVisible();
   await page.evaluate(async () => { await navigator.serviceWorker.ready; });
   await page.reload();
@@ -21,7 +21,7 @@ test('production service worker boots an offline route without fabricating Railr
   await expect(page.getByTestId('mirror-notice')).not.toContainText('Dec');
   await page.screenshot({ path: info.outputPath('offline.png'), fullPage: true });
   await context.setOffline(false);
-  await expect(page.getByTestId('simulation-status')).toContainText('Synchronized', { timeout: 10_000 });
+  await expect(page.getByTestId('simulation-status')).toHaveAttribute('data-status', /Synchronized/, { timeout: 10_000 });
   await expect(page.getByTestId('mirror-notice')).toHaveCount(0);
   const cachesUsed = await page.evaluate(async () => {
     const keys: string[] = [];

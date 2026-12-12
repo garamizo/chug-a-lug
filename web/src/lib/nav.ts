@@ -5,7 +5,7 @@ import { page } from '$app/state';
 import type { LightboxItem } from '$lib/types';
 
 function withParam(key: string, id: string | null): string {
-  const url = new URL(page.url);
+  const url = new URL(page.url.href);
   if (id) url.searchParams.set(key, id); else url.searchParams.delete(key);
   return url.pathname + url.search;
 }

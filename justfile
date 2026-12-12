@@ -6,12 +6,12 @@ default:
 pb-download:
     bash scripts/pb-download.sh
 
-# PocketBase for dev; with no argument it uses $CHUG_DATA/pb_dev (~/.chug-a-lug/pb_dev).
-pb DATA_DIR="":
-    bash scripts/pb-dev.sh "{{DATA_DIR}}"
+# Development always has its own data directory and loopback endpoints.
+pb:
+    bash scripts/pb-dev.sh
 
 web:
-    cd web && npm run dev
+    cd web && bash ../scripts/dev-env.sh node node_modules/vite/bin/vite.js dev --host 127.0.0.1 --port 5173 --strictPort
 
 check:
     cd web && npm run check
@@ -49,7 +49,7 @@ staging-from-prod:
 
 # Replan every route from today on (after a deploy that changes how legs are planned). Re-run it to retry.
 recompute-all:
-    curl --fail-with-body -sS -X POST -H "x-internal-secret: $INTERNAL_SECRET" "http://127.0.0.1:3000/api/internal/recompute?all=1"
+    curl --fail-with-body -sS -H "Content-Type: application/json" --data '{}' -H "x-internal-secret: $INTERNAL_SECRET" "http://127.0.0.1:3000/api/internal/recompute?all=1"
 
 down:
     docker compose down
@@ -72,7 +72,7 @@ inspect-recording NAME:
 # Counted against the monthly budget; refuses up front if the month has too few calls left.
 # Refresh every BNSF station's best bars and restaurants from Google on the running stack.
 places-warm:
-    curl --fail-with-body -sS --max-time 900 -X POST -H "x-internal-secret: $INTERNAL_SECRET" http://127.0.0.1:3000/api/internal/places/warm
+    curl --fail-with-body -sS --max-time 900 -H "Content-Type: application/json" --data '{}' -H "x-internal-secret: $INTERNAL_SECRET" http://127.0.0.1:3000/api/internal/places/warm
     @echo
 
 # Make the join link (the Conductor's only way to let people in); DAYS defaults to 14.

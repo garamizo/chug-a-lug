@@ -11,7 +11,7 @@ afterEach(() => vi.useRealTimers());
 
 it('loads each stop with its place, so the cards can show its photo', async () => {
   await loadDraft('d1');
-  expect(mocks.getFullList).toHaveBeenCalledWith(expect.objectContaining({ sort: 'order,created', expand: 'place' }));
+  expect(mocks.getFullList).toHaveBeenCalledWith(expect.objectContaining({ sort: 'order,created,id', expand: 'place' }));
 });
 it('uses a read the route started while the page was still loading', async () => {
   const early = preloadDraft('d1');

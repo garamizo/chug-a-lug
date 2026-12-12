@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-PB_VERSION=0.40.4
+PB_VERSION=0.40.6
 [[ "$(uname -s)" == Linux ]] || { echo 'PocketBase development download supports Linux only.' >&2; exit 1; }
 case "$(uname -m)" in
   x86_64) PB_ARCH=amd64 ;;

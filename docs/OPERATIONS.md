@@ -25,18 +25,18 @@
 
 ## Local development
     just pb-download          # once: pinned PocketBase binary
-    just pb                   # terminal 1: PocketBase with --dev on ~/.chug-a-lug/pb_dev
-    just web                  # terminal 2: vite dev on http://localhost:5173
+    just pb                   # terminal 1: PocketBase with --dev on ~/.chug-a-lug-dev/pb_data
+    just web                  # terminal 2: vite dev on http://127.0.0.1:5173
     just test-unit && just test-hooks && just test-e2e
 
-`.env` holds the production values (`PUBLIC_PB_URL=https://pb.chugalug.app`, `ORIGIN=https://chugalug.app`)
-because this box is the server. `.env.local` (git-ignored, read by Vite only) overrides `PUBLIC_PB_URL` to
-`http://127.0.0.1:8090` so `just web` talks to the local PocketBase. Tests never read either file; they start
-a disposable PocketBase with their own passwords. The web image bakes `PUBLIC_PB_URL` in at build time, so
-changing it means `docker compose up -d --build web`.
-
-`.env` also needs `INTERNAL_SECRET` and `WEB_INTERNAL_URL=http://127.0.0.1:5173` for legs to recompute in
-dev (the PocketBase hook calls the SvelteKit server with that secret and URL after every `stops` write).
+Both commands run through `scripts/dev-env.sh`. They share local PocketBase on 127.0.0.1:18089
+and use `~/.chug-a-lug-dev` for development data. On first launch OpenSSL generates
+`credentials` there (admin password on line one, internal secret on line two). The local dashboard
+at http://127.0.0.1:18089/_/ uses `admin@dev.invalid`. Set the password of `conductor@dev.invalid`
+in that dashboard for local sign-in. Mail and the automatic Closing Time watcher are off.
+Set `DEV_GOOGLE_PLACES_KEY` and `DEV_METRA_API_TOKEN` for optional development services.
+The development commands ignore root `.env.local` and production URLs and credentials.
+A production change to `PUBLIC_PB_URL` requires rebuilding the web image.
 
 ## Planning data
 - Nearby venues per station (within half a mile, best rated first) come from Google Places Nearby Search,
@@ -50,8 +50,11 @@ dev (the PocketBase hook calls the SvelteKit server with that secret and URL aft
   Old `~/.chug-a-lug/places/nearby/*.json` and `~/.chug-a-lug/places/<place_id>/` folders from before the table existed can be deleted.
 - Google Places is called twice per station (nearby), once per venue (details) plus once per photo, whichever
   stop or draft asks first; details and photos sit on the `places` record. `~/.chug-a-lug/places/budget.json` counts
-  calls per month; the server refuses new calls past 200 nearby or 800 of the other two. Do not delete it:
-  it is the only guard between a bug and the bill, and Google's own count does not reset with it.
+  calls per month. Limits are 200 nearby, 800 details, 800 photos and 1,000 text searches.
+  Search covers both manual lookups and automatic matching. Staging keeps its own counts through
+  refreshes. Set a provider quota for the shared key. Corrupt counters suspend calls until the
+  operator restores valid counts. Keep this file intact because
+  deleting it resets local counts without changing Google's usage.
 - Opening a venue's sheet on Add Stop (`POST /api/places/photos`) spends 1 details call plus up to 5 photo
   calls the first time anyone opens that venue; the result sits on its `places` record, so every later
   open of the same venue — from Add Stop or once it is a stop — costs nothing further.
@@ -119,15 +122,15 @@ dev (the PocketBase hook calls the SvelteKit server with that secret and URL aft
   To roll back, roll the web back first and only then migrate down (`down` drops `at`). Old web against the new
   server is safe: `created` is still there. Existing Cheers are backfilled from `created`, which was the event
   time outside a rehearsal.
-- Save calls `POST /api/plan/commit`. It reconciles the persisted stop ids before validating rideability
-  from the crew's position by the saved plan's clock onward; impossible legs behind the crew do not block Save. A 409 "The Route changed"
-  means reload and make the change again. Reconciliation checks stop membership, not a version of
-  every field: it is not a general concurrent-edit lock.
-- Saves span several PocketBase requests. Retrying the same payload after a partial failure reuses
-  editor-minted stop and Bulletin ids, skips already-completed deletes and cannot duplicate those
-  records. It can add another `event_log` entry. Do not
-  describe this as an atomic transaction. Unsaved edits are parked only for the venue-picker trip,
-  expire after one hour, and are cleared on success; this is not durable draft recovery.
+- Save calls `POST /api/plan/commit`. It checks the saved revision and validates the route from
+  the crew’s current position. A 409 about a changed route means reload and make the edit again.
+  PocketBase checks the revision inside the same transaction that publishes the title, rename note,
+  stops, legs, optional Bulletin and Train Sheet entry. If the response is lost, resend the same edit.
+  Its revision identifies a successful retry until the next edit. The venue picker parks edits for
+  one hour. Closing the tab can lose unsaved work.
+- Deploy the PocketBase migrations and web build together. Ask anyone with an older tab open to
+  reload. Media, comment attachments, stop and venue photos require a short-lived file token.
+  Existing links without one stop working after the migration. Never log or share tokenized URLs.
 - Freight files live in PocketBase's `~/.chug-a-lug/pb_data` storage alongside venue photos and are included
   in the nightly PocketBase backup and host snapshot. Include uploads when estimating backup size.
   The application and `media.file` field both cap each file at 94,371,840 bytes (90 MiB, labeled 90 MB
@@ -162,17 +165,16 @@ Everyone has their own account, keyed by email. There is no shared password; eac
   sets one through "Forgot password?". The Conductor should use a long, unique password.
 - **The Manifest** (`/crew/access`, Conductor only) lists people, their emails, status, when they came
   aboard, last seen, and the access log (kept 90 days, at most 10,000 rows).
-- **Put off / Let back on** (Manifest, Conductor only) blocks or unblocks a person. Blocking from the
-  PocketBase admin UI (`users` -> the record -> `blocked`) also ends that user's sessions.
+- **Put off / Let back on** (Manifest, Conductor only) blocks or unblocks a person. Use the Manifest
+  to change roles. Putting someone off ends their sessions.
 - **Your ticket** (`/account`) lets a person rename themselves and email themselves a link to set a password. Nobody can change their own email; a
   superuser does it in the admin UI.
 - **Sessions** last 90 days and renew whenever the app is opened online with a session more than a day
   old. Someone who boards in October and next opens the app on the event day is still aboard, but
   have everyone open the app online in the week before the crawl anyway.
-- **Add another Conductor:** PocketBase admin (http://127.0.0.1:8090/_/ on the box) -> Collections ->
-  `users` -> the person's record -> tick `is_admin`; make sure `verified` is on too. The first Conductor is always the account
-  for `CONDUCTOR_EMAIL`, recreated on every start. When you type an email into a user record in the
-  admin UI, type it in lowercase: sign-in and sign-up look addresses up lowercased.
+- **Transfer the Conductor role** by setting `CONDUCTOR_EMAIL` to the new person's lowercase
+  email in `.env` and recreating PocketBase. Startup reconciles a single Conductor. Verify the
+  new account can sign in and access the Manifest.
 - **Mail troubleshooting.** `docker compose logs pocketbase` shows SMTP errors. Check `SMTP_HOST`,
   `SMTP_PORT=465` with `SMTP_TLS=1` (Resend uses implicit TLS), `SMTP_USERNAME=resend`, the API key in
   `SMTP_PASSWORD` and that the sending domain is verified in Resend. Settings are re-applied from `.env`
@@ -375,9 +377,9 @@ Migrations apply automatically when the `pocketbase` container starts. Environme
 3. About 15 minutes; rehearse once before December.
 
 ## Rotate a secret
-Edit `.env`, then `docker compose up -d --force-recreate <service>`. PocketBase reads `SMTP_PASSWORD`
-and the Metra token from its environment (the SMTP settings are re-applied at start), so rotate those with
-`docker compose up -d --force-recreate pocketbase`. `PUBLIC_*` values (`PUBLIC_PB_URL`) are baked into the web image, so changing one needs
+Edit `.env`, then `docker compose up -d --force-recreate <service>`. For `SMTP_PASSWORD`, recreate PocketBase.
+For `METRA_API_TOKEN`, run `docker compose up -d --force-recreate web`.
+`PUBLIC_*` values (`PUBLIC_PB_URL`) are baked into the web image, so changing one needs
 `just up`, a rebuild. The Cloudflare token is read by the `cloudflared` container at start
 (`docker compose up -d --force-recreate cloudflared`). `INTERNAL_SECRET` is read by both containers (the
 PocketBase hook sends it, the SvelteKit server checks it), so rotate it with
@@ -474,6 +476,10 @@ A second stack beside production: Compose project `chug-a-lug-staging` (`compose
 (both start scripts create it if missing); staging is reachable only while production's `cloudflared` runs.
 
 - `just staging-up`, `just staging-down`, `just staging-logs [SERVICE]` (services are `staging-web` and `staging-pocketbase`: never name them `web`/`pocketbase`, or production's `cloudflared` could resolve them on `chugalug-edge`), `just staging-backup`, `just staging-from-prod` (backs staging up, takes a fresh production backup through its API, then swaps staging's `pb_data`, `gtfs` and `places` for it and waits up to 90 s for PocketBase and web; on failure the `*.previous` directories are renamed back; `recordings/` is untouched; refuses overlapping data paths, paths inside a checkout, and staging credentials that are missing or equal to production's). Staging's first start on the copy rotates every auth collection's token secrets, so no token from one stack works on the other: everyone signs in to staging again.
+- On a fresh import, staging retires copied join links and deletes pending signups. The first
+  upgrade also retires existing staging invitations. Issue new staging links after the upgrade.
+  Subsequent restarts preserve them. A rollback stops both containers before restoring their
+  mounts and verifies health afterward. If stopping fails, keep both directory sets for recovery.
 - Secrets: add `STAGING_INTERNAL_SECRET` and `STAGING_PB_ADMIN_PASSWORD` (fresh random values, different
   from production's `INTERNAL_SECRET` / `PB_ADMIN_PASSWORD`) to `.env`; `staging-up.sh` refuses to start
   without them. Staging services have no `env_file`: only the allowlist in `compose.staging.yml` reaches

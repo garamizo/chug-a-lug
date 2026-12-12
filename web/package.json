@@ -4,10 +4,10 @@
   "version": "0.0.0",
   "type": "module",
   "engines": {
-    "node": ">=22 <23"
+    "node": ">=22.18 <23"
   },
   "scripts": {
-    "dev": "vite dev",
+    "dev": "bash ../scripts/dev-env.sh vite dev --host 127.0.0.1 --port 5173 --strictPort",
     "build": "vite build",
     "preview": "vite preview",
     "prepare": "svelte-kit sync",
@@ -27,11 +27,12 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.63.0",
-    "@sveltejs/adapter-node": "^5.5.7",
-    "@sveltejs/kit": "^2.70.3",
+    "@sveltejs/adapter-node": "^6.0.7",
+    "@sveltejs/kit": "^3.5.2",
     "@sveltejs/vite-plugin-svelte": "^7.3.0",
     "@types/node": "^22.20.4",
-    "@vite-pwa/sveltekit": "^1.1.0",
+    "@vite-pwa/sveltekit": "^2.0.6",
+    "magicast": "^0.5.5",
     "mailparser": "^3.9.34",
     "smtp-server": "^3.19.17",
     "svelte": "^5.57.1",
@@ -39,5 +40,10 @@
     "typescript": "^6.0.3",
     "vite": "^8.3.0",
     "vitest": "^5.0.1"
+  },
+  "overrides": {
+    "protobufjs-cli": {
+      "glob": "15.0.3"
+    }
   }
 }

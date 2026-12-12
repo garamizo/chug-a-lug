@@ -3,7 +3,8 @@
 import { clientClock } from '$lib/sim/clock.svelte';
 import { untrack } from 'svelte';
 import { pb, subscribe } from '$lib/pb';
-import { dayBounds, localToUtc, parseHm, todayInTz } from '$lib/time';
+import { copy } from '$lib/labels';
+import { fmtTime, dayBounds, localToUtc, parseHm, todayInTz } from '$lib/time';
 import { clearMirror, mirrorPayload, readMirror, saveMirror, scopeMirror } from '$lib/offline';
 import { api } from '$lib/api';
 import { stationGroups } from '$lib/dwell';
@@ -226,6 +227,7 @@ export class LiveDay {
     return here?.source === 'before' && here.stop ? plannedTrain(this.stops, this.legs, here.stop.station_id) : null;
   }
   get trip(): NextTrip | null {
+    if (this.journey?.key !== this.trainKey) return null;
     return pickTrip(this.trips, this.now, this.plannedTrip?.tripId);
   }
   /** The newest Bulletin this browser's user has not acknowledged. */
@@ -237,14 +239,19 @@ export class LiveDay {
   }
   /** Hides the Bulletin at once and saves the Got it behind it. False if it had to come back. */
   async ack(broadcastId: string, userId: string): Promise<boolean> {
+    const session = this.session;
     if (this.acking.includes(broadcastId)) return true;
     this.acking = [...this.acking, broadcastId];
     try {
       await clientClock.ready();
+      if (session !== this.session) return false;
       await pb.collection('broadcast_acks').create({ broadcast: broadcastId, user: userId });
+      if (session !== this.session) return false;
       this.ackedIds = [...this.ackedIds, broadcastId];
     } catch { /* the refresh below tells a lost save from one another tab already made */ }
+    if (session !== this.session) return false;
     await this.loadBulletins();
+    if (session !== this.session) return false;
     this.acking = this.acking.filter((id) => id !== broadcastId);
     return this.ackedIds.includes(broadcastId);
   }
@@ -276,7 +283,7 @@ export class LiveDay {
     if (reload && this.itinerary) this.scopeReloads++;
     this.feedRead++; this.bulletinRead++; this.trainRead++;
     this.feed = { drinks: [], media: [], messages: [], reactions: [] };
-    this.bulletins = []; this.ackedIds = []; this.acking = []; this.trips = [];
+    this.bulletins = []; this.ackedIds = []; this.acking = []; this.trips = []; this.trainKey = '';
     // Off the event day a route shows no alerts, whatever an earlier event-day route or read left behind.
     if (this.offDay) { this.alertRead++; this.alerts = []; }
     if (reload && this.itinerary) {
@@ -304,9 +311,17 @@ export class LiveDay {
     if (!itinerary) return null;
     const filter = pb.filter('itinerary = {:id}', { id: itinerary.id });
     const [stops, legs] = await Promise.all([
-      pb.collection('stops').getFullList<Stop>({ filter, sort: 'order,created', expand: 'place', cache: 'no-store' }),
+      pb.collection('stops').getFullList<Stop>({ filter, sort: 'order,created,id', expand: 'place', cache: 'no-store' }),
       pb.collection('legs').getFullList<Leg>({ filter, cache: 'no-store' })
     ]);
+    if (itinerary.plan_revision !== undefined) {
+      const latest = await pb.collection('itineraries').getOne<Itinerary>(itinerary.id, { fields: 'plan_revision,status', cache: 'no-store' });
+      if (latest.status !== 'locked' || latest.plan_revision !== itinerary.plan_revision) throw new Error('Route changed during read');
+    }
+    // A legacy plan may lack its run home. Every consecutive pair still needs a leg.
+    if (stops.slice(1).some((stop, i) => !legs.some(l => l.from_stop === stops[i].id && l.to_stop === stop.id))) {
+      throw new Error('Incomplete route');
+    }
     return { itinerary, stops, legs };
   }
 
@@ -438,8 +453,9 @@ export class LiveDay {
 
   private trainRead = 0;
   private alertRead = 0;
-  async loadTrains() {
-    const request = ++this.trainRead, revision = clientClock.revision, scope = this.scopeKey;
+  private trainKey = $state('');
+  private trainFailed = $state(false);
+  get journey() {
     const here = this.here, boarding = this.boarding, home = this.rideHome;
     // The train goes to the next *different* station: with several bars at one station the literal
     // next stop is another bar here, and a trip from a station to itself does not exist. Before the
@@ -450,20 +466,42 @@ export class LiveDay {
     const lastStop = here?.stop && here.source === 'clock' && stationGroups(this.stops).at(-1)!.some((s) => s.id === here.stop!.id);
     const homeStation = lastStop ? this.itinerary?.start_station : undefined;
     const to = home?.to ?? boarding?.to ?? here?.onwardStop?.station_id ?? homeStation;
-    if (!from || !to || from === to || !this.itinerary) { this.trips = []; return; }
-    // Riding the train home: the board shows the arrival, not a countdown, so there is nothing to ask.
-    if (home?.riding) { this.trips = []; return; }
+    if (!from || !to || from === to || !this.itinerary || home?.riding) return null;
+    const date = this.itinerary.event_date;
+    return { from, to, date, key: JSON.stringify([this.itinerary.id, date, from, to]) };
+  }
+
+  get trainNotice(): string {
+    const journey = this.journey;
+    if (!journey || this.trainKey !== journey.key) return copy.computing;
+    if (!this.trainFailed) return '';
+    // Several venues can share one station. A walk to the next venue is not a train departure.
+    const onward = this.here?.onwardStop;
+    const leg = onward && this.legs.find(l => l.to_stop === onward.id && l.kind === 'train');
+    const segment = leg?.segments?.find(s => s.kind === 'train' && s.from === journey.from);
+    const saved = this.plannedTrip?.dep ?? (segment?.kind === 'train' ? segment.dep : leg?.depart_at);
+    return saved ? `${copy.trainsUnavailable} ${copy.savedDeparture} ${fmtTime(saved)}` : copy.trainsUnavailable;
+  }
+
+  async loadTrains() {
+    const request = ++this.trainRead, revision = clientClock.revision, scope = this.scopeKey;
+    const journey = this.journey;
+    if (!journey || this.trainKey !== journey.key) { this.trips = []; this.trainKey = ''; }
+    if (!journey) return;
+    const { from, to, date, key } = journey;
+    const current = () => request === this.trainRead && revision === clientClock.revision && scope === this.scopeKey && key === this.journey?.key;
     try {
       // Ask from just before the planned train, so the three trips returned include it.
       const planned = this.plannedTrip;
       const plannedFrom = planned ? new Date(new Date(planned.dep).getTime() - 60_000) : null;
       const after = plannedFrom && plannedFrom > this.now ? plannedFrom : this.now;
-      const res = await fetchNext(from, to, this.itinerary.event_date, after);
-      if (request !== this.trainRead || revision !== clientClock.revision || scope !== this.scopeKey) return;
+      const res = await fetchNext(from, to, date, after);
+      if (!current()) return;
+      this.trainKey = key; this.trainFailed = false;
       this.trips = res.trips;
       this.mode = res.mode;
       this.rtFetchedAt = res.fetchedAt;
-    } catch { if (request === this.trainRead && revision === clientClock.revision && scope === this.scopeKey) this.trips = []; }
+    } catch { if (current()) { this.trips = []; this.trainFailed = true; this.trainKey = key; } }
   }
 
   async loadAlerts() {
@@ -478,6 +516,7 @@ export class LiveDay {
    *  state they write (`realNow`, `itinerary`), which would otherwise re-run that effect forever. */
   start(): () => void { return untrack(() => this.begin()); }
 
+  private session = 0;
   private begin(): () => void {
     let stopped = false;
     this.syncNow();
@@ -486,7 +525,7 @@ export class LiveDay {
       this.resetSnapshotAsk();
       this.syncNow();
       this.feedRead++; this.bulletinRead++;
-      this.trainRead++; this.alertRead++; this.trips = []; this.alerts = [];
+      this.trainRead++; this.alertRead++; this.trainKey = ''; this.trips = []; this.alerts = [];
       const reloads = this.scopeReloads;
       void this.loadRoute().then(() => {
         if (stopped) return;
@@ -539,6 +578,7 @@ export class LiveDay {
       ...['drink_entries', 'media', 'chat_messages', 'reactions', 'users'].map((name) => subscribe(name, '', () => void this.loadFeed()))
     ];
     return () => {
+      this.session++; this.enterScope(false);
       stopped = true; this.resetSnapshotAsk(true); this.routeRead++; this.feedRead++; this.bulletinRead++; revisionRefresh(); this.trainRead++; this.alertRead++; clearInterval(replayPoll); clearTimeout(refreshTimer);
       clearInterval(tick); clearInterval(poll); unsubs.forEach((u) => u());
       if (typeof window !== 'undefined') window.removeEventListener('online', online);

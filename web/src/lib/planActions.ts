@@ -58,7 +58,7 @@ export function recordActions(itineraryId: string, onerror: (message: string) =>
   async function writeStation(intent: StationIntent): Promise<StationResult> {
     try {
       const [stops, itinerary] = await Promise.all([
-        pb.collection('stops').getFullList<Stop>({ filter: pb.filter('itinerary = {:id}', { id: itineraryId }), sort: 'order,created' }),
+        pb.collection('stops').getFullList<Stop>({ filter: pb.filter('itinerary = {:id}', { id: itineraryId }), sort: 'order,created,id' }),
         pb.collection('itineraries').getOne<Itinerary>(itineraryId, { fields: 'id,start_station' })
       ]);
       const edit = editStation(stops, intent, { startStation: !!itinerary.start_station });

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { watchFiles } from '$lib/files.svelte';
   import { clientClock } from '$lib/sim/clock.svelte';
   import { afterNavigate, goto } from '$app/navigation';
   import { page } from '$app/state';
@@ -20,6 +21,7 @@
   // Session-scoped effects key on the user id, not the record: authStore.save publishes a fresh
   // record on every renewal or rename, and re-running them would restart the poller.
   const userId = $derived($auth.user?.id ?? '');
+  $effect(() => { if (userId) return watchFiles(userId); });
   // One owner for the live day: every screen reads this instance, so there is a single poller.
   $effect(() => {
     const id = userId;
@@ -70,7 +72,7 @@
   let coveredByStart = true;
   $effect(() => {
     const stopId = here?.stop?.id;
-    const key = stopId === undefined ? null : `${stopId}:${here?.onwardStop?.id ?? ''}:${liveDay.boarding?.from ?? ''}:${liveDay.rideHome?.to ?? ''}`;
+    const key = stopId === undefined ? null : `${liveDay.journey?.key}:${stopId}:${here?.onwardStop?.id ?? ''}:${liveDay.boarding?.from ?? ''}:${liveDay.rideHome?.to ?? ''}`;
     if (coveredByStart) {
       if (key === null) return;
       coveredByStart = false;
@@ -113,7 +115,7 @@
         station={b ? b.fromName : here?.stop?.station_name || here?.stop?.station_id || ''}
         stopName={here?.stop?.name ?? ''}
         nextStation={b ? b.toName : h ? h.toName : here?.onwardStop?.station_name || here?.onwardStop?.station_id || ''}
-        trip={liveDay.trip} walkMin={b ? b.walkMin : here?.stop?.walk_min ?? 0} now={liveDay.now}
+        trip={liveDay.trip} notice={liveDay.trainNotice} walkMin={b ? b.walkMin : here?.stop?.walk_min ?? 0} now={liveDay.now}
         mode={liveDay.mode} rtFetchedAt={liveDay.rtFetchedAt}
         ridingHome={h?.riding ? { arriveAt: h.arriveAt, toName: h.toName } : undefined} />
     </a>

@@ -279,17 +279,21 @@ describe('a recompute in flight', () => {
       { fromStopId: night.a, toStopId: night.b, kind: 'train', readyAt: '2026-06-16T00:25:00.000Z', departAt: '2026-06-16T00:30:00.000Z', arriveAt: '2026-06-16T00:50:00.000Z', segments: [] },
       { fromStopId: night.b, toStopId: '', kind: 'train', readyAt: '2026-06-16T02:55:00.000Z', departAt: '2026-06-16T03:00:00.000Z', arriveAt: '2026-06-16T03:40:00.000Z', segments: [] }
     ];
-    // Pause the recompute after it deleted the old legs, before the first new one is written.
-    const legs = pb.collection('legs');
-    const create = legs.create.bind(legs);
+    // Pause just before publication. Ordinary readers still have the complete previous version.
+    const batch = pb.createBatch();
+    const send = batch.send.bind(batch);
+    vi.spyOn(pb, 'createBatch').mockReturnValueOnce(batch);
+    const readLegs = () => pb.collection('legs').getFullList({ filter: pb.filter('itinerary = {:id}', { id: night.id }) });
+    const original = await readLegs();
+    expect(original.length).toBeGreaterThan(0);
     let release!: () => void, paused!: () => void;
     const gate = new Promise<void>((r) => { release = r; });
     const reached = new Promise<void>((r) => { paused = r; });
-    vi.spyOn(legs, 'create').mockImplementation(async (...args: Parameters<typeof create>) => { paused(); await gate; return create(...args); });
+    vi.spyOn(batch, 'send').mockImplementation(async () => { paused(); await gate; return send(); });
 
     const recompute = recomputeItinerary(night.id, at(DAY_AFTER));
     await reached;
-    expect(await pb.collection('legs').getFullList({ filter: pb.filter('itinerary = {:id}', { id: night.id }) })).toHaveLength(0);
+    expect(await readLegs()).toEqual(original);
     let done = false;
     const seal = sealNight(pb, night.id, at(DAY_AFTER)).finally(() => { done = true; });
     await new Promise((r) => setTimeout(r, 300));
@@ -325,4 +329,17 @@ describe('who can read a snapshot', () => {
       expect((await fetch(fileUrl(snap, image, await fileToken(who.token)))).status).toBe(200);
     }
   });
+});
+
+it('requires an active crew file token for media originals and thumbnails', async () => {
+  const who = await loginToken(`Files ${tag()}`);
+  const night = await seedNight();
+  const media = await pb.collection('media').getOne(night.media[0]);
+  const token = await fileToken(who.token);
+  for (const thumb of ['', '400x300']) {
+    expect((await fetch(pb.files.getURL(media, media.file, { thumb }))).ok).toBe(false);
+    expect((await fetch(pb.files.getURL(media, media.file, { thumb, token }))).ok).toBe(true);
+  }
+  await setRole(who.id, 'put_off');
+  expect((await fetch(pb.files.getURL(media, media.file, { token }))).ok).toBe(false);
 });

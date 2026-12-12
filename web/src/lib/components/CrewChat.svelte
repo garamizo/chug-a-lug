@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { privateUrl } from '$lib/files.svelte';
   // The crew's shared thread: Tab activity, Bulletins, photos, milestones and what people type.
   // Only Conductor Bulletins are ever pinned; a message is just a message.
   import { ClientResponseError } from 'pocketbase';
@@ -37,7 +38,7 @@
   const entries = $derived(all.slice(-shown).reverse());
   const cheers = $derived(reactionSummary(liveDay.feed.reactions, userId));
   const photos = $derived(all.filter((e) => e.media));
-  const viewer = $derived<LightboxItem[]>(photos.map((e) => ({ url: pb.files.getURL(e.media!, e.media!.file, { thumb: '1200x0' }), full: pb.files.getURL(e.media!, e.media!.file), kind: e.media!.kind, caption: proofCaption(e.media!.drink_kind, e.author) })));
+  const viewer = $derived<LightboxItem[]>(photos.map((e) => ({ url: privateUrl(e.media!, e.media!.file, { thumb: '1200x0' }), full: privateUrl(e.media!, e.media!.file), kind: e.media!.kind, caption: proofCaption(e.media!.drink_kind, e.author) })));
   const stopName = (id: string) => (id && liveDay.stops.find((s) => s.id === id)?.name) || '';
   const muted = $derived(isMuted($auth.user, liveDay.roster));
   const error = $derived(sendError || (liveDay.feedError ? copy.chatLoadError : ''));
@@ -125,7 +126,7 @@
         {:else if entry.kind === 'photo' && entry.media}
           <button type="button" class="photo" aria-label={entry.media.kind === 'image' ? copy.openFreightPhoto : copy.openFreightVideo}
             onclick={() => openLightbox(viewer, photos.findIndex((p) => p.id === entry.id))}>
-            {#if entry.media.kind === 'image'}<img src={pb.files.getURL(entry.media, entry.media.file, { thumb: '400x300' })} alt="" width="160" height="120" loading="lazy" draggable="false" />{:else}<span class="video">▶</span>{/if}
+            {#if entry.media.kind === 'image'}<img src={privateUrl(entry.media, entry.media.file, { thumb: '400x300' })} alt="" width="160" height="120" loading="lazy" draggable="false" />{:else}<span class="video">▶</span>{/if}
           </button>
           <!-- A Tab proof is the drink's one chat line: the photo, captioned with what it proves. -->
           {#if entry.media.drink_kind}<p class="proof"><span aria-hidden="true">{drinkIcons[entry.media.drink_kind]}</span> {(copy as Record<string, string>)[`drink_${entry.media.drink_kind}`]}{#if stopName(entry.media.stop)}{' · '}{stopName(entry.media.stop)}{/if}<span class="pad"></span></p>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { privateUrl } from '$lib/files.svelte';
   import { pb, auth, subscribe } from '$lib/pb';
   import { api } from '$lib/api';
   import { copy } from '$lib/labels';
@@ -62,8 +63,8 @@
   const place = $derived<Place | undefined>(stop?.expand?.place);
   // Google photos live on the shared venue record; stop_photos holds what the crew uploads.
   const gallery = $derived([
-    ...(place?.photos ?? []).map((f, i) => ({ id: `${place!.id}/${f}`, url: pb.files.getURL(place!, f, { thumb: '800x0' }), attribution: place!.photo_attributions?.[i] ? `Photo by ${place!.photo_attributions[i]} via Google` : 'Photo via Google' })),
-    ...photos.map((p) => ({ id: p.id, url: pb.files.getURL(p, p.file, { thumb: '800x0' }), attribution: p.attribution }))
+    ...(place?.photos ?? []).map((f, i) => ({ id: `${place!.id}/${f}`, url: privateUrl(place!, f, { thumb: '800x0' }), attribution: place!.photo_attributions?.[i] ? `Photo by ${place!.photo_attributions[i]} via Google` : 'Photo via Google' })),
+    ...photos.map((p) => ({ id: p.id, url: privateUrl(p, p.file, { thumb: '800x0' }), attribution: p.attribution }))
   ]);
 
   const editable = $derived(!!itinerary && !isMuted($auth.user, liveDay.roster) && canEditStops(itinerary, $auth.user));

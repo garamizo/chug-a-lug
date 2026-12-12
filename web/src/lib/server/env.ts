@@ -1,5 +1,5 @@
 // The only module that reads private env. Everything else takes config as parameters so it can be unit-tested.
-import { env } from '$env/dynamic/private';
+import * as env from '$app/env/private';
 import { dataHome } from './dataHome';
 
 export const serverEnv = {
@@ -7,7 +7,7 @@ export const serverEnv = {
   // Under CLOCK=1 alone the clock row is the run identity: null accepts whatever run id it carries.
   get clockRunId() { return env.SIM === '1' ? (env.SIM_RUN_ID || '') : null; },
   get simRecordingsDir() { return env.SIM_RECORDINGS_DIR || ''; },
-  get pbUrl() { return env.PB_URL || 'http://127.0.0.1:8090'; },
+  get pbUrl() { return env.PB_URL || 'http://127.0.0.1:18089'; },
   get pbAdminEmail() { return env.PB_ADMIN_EMAIL || ''; },
   get pbAdminPassword() { return env.PB_ADMIN_PASSWORD || ''; },
   get internalSecret() { return env.INTERNAL_SECRET || ''; },

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { privateUrl } from '$lib/files.svelte';
   // The planner's chat: the same bubbles and chat box as Live, for a route or a single stop.
   import { onMount } from 'svelte';
   import { pb, auth, subscribe } from '$lib/pb';
@@ -63,7 +64,7 @@
   const canDelete = (c: Comment) => c.kind ? !!$auth.user?.is_admin : c.user === me || !!$auth.user?.is_admin;
   const isVideo = (c: Comment) => /\.(mp4|mov|webm)$/i.test(c.file ?? '');
   const withFiles = $derived(comments.filter((c) => c.file));
-  const viewer = $derived<LightboxItem[]>(withFiles.map((c) => ({ url: pb.files.getURL(c, c.file!, { thumb: '1200x0' }), full: pb.files.getURL(c, c.file!), kind: isVideo(c) ? 'video' : 'image', caption: c.expand?.user?.name ?? '' })));
+  const viewer = $derived<LightboxItem[]>(withFiles.map((c) => ({ url: privateUrl(c, c.file!, { thumb: '1200x0' }), full: privateUrl(c, c.file!), kind: isVideo(c) ? 'video' : 'image', caption: c.expand?.user?.name ?? '' })));
 </script>
 
 <svelte:window onpointerdown={(e) => menu.closeOutside(e)} onkeydown={(e) => { if (e.key === 'Escape') menu.close(); }} />
@@ -89,7 +90,7 @@
         {#if c.file}
           <button type="button" class="photo" aria-label={isVideo(c) ? copy.openFreightVideo : copy.openFreightPhoto} data-testid="comment-photo-{c.id}"
             onclick={() => openLightbox(viewer, withFiles.findIndex((x) => x.id === c.id))}>
-            {#if isVideo(c)}<span class="video">▶</span>{:else}<img src={pb.files.getURL(c, c.file, { thumb: '400x300' })} alt="" width="160" height="120" loading="lazy" draggable="false" />{/if}
+            {#if isVideo(c)}<span class="video">▶</span>{:else}<img src={privateUrl(c, c.file, { thumb: '400x300' })} alt="" width="160" height="120" loading="lazy" draggable="false" />{/if}
           </button>
         {/if}
         {#if c.body}<p>{c.body}<span class="pad"></span></p>{/if}

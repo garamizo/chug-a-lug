@@ -68,6 +68,28 @@ class CheckPaths(Base):
 
 
 class Replace(Base):
+    def test_not_found_is_not_healthy(self):
+        error = sfp.urllib.error.HTTPError('test', 404, 'missing', {}, None)
+        with mock.patch.object(sfp.urllib.request, 'urlopen', side_effect=error):
+            self.assertFalse(sfp._poll(0)())
+
+    def test_keep_local_budget_across_refreshes(self):
+        write(self.snap / 'places/budget.json', 'production')
+        write(self.staging / 'places/budget.json', 'local')
+        for _ in range(2):
+            self.replace(lambda: True)
+            self.assertEqual((self.staging / 'places/budget.json').read_text(), 'local')
+
+    def test_rollback_stops_before_moving_data_and_rechecks(self):
+        snapshots = []
+        def compose(args):
+            snapshots.append((args[0], (self.staging / 'pb_data/data.db').read_text()))
+        health = mock.Mock(side_effect=[False, True])
+        with self.assertRaises(RuntimeError):
+            sfp.replace_staging(self.snap, self.staging, compose, health)
+        self.assertEqual(snapshots, [('stop','old db'), ('up','new db'), ('stop','new db'), ('up','old db')])
+        self.assertEqual(health.call_count, 2)
+
     def test_corrupt_zip_changes_nothing(self):
         bad = self.make_snapshot(self.tmp / "bad", zip_bytes=b"not a zip")
         before = tree(self.staging)
@@ -96,6 +118,16 @@ class Replace(Base):
         self.assertEqual(tree(self.staging / "recordings"), recordings)
         self.assertEqual(self.calls, ["stop", "up"])
         self.assertEqual([p.name for p in self.staging.iterdir() if p.name.endswith((".previous", ".new"))], [])
+
+    def test_failed_stop_preserves_both_data_sets(self):
+        def stop_fails(args):
+            self.compose(args)
+            if self.calls == ['stop', 'up', 'stop']:
+                raise RuntimeError('could not stop')
+        with self.assertRaisesRegex(RuntimeError, 'could not stop'):
+            sfp.replace_staging(self.snap, self.staging, stop_fails, lambda: False)
+        self.assertEqual((self.staging / 'pb_data/data.db').read_text(), 'new db')
+        self.assertEqual((self.staging / 'pb_data.previous/data.db').read_text(), 'old db')
 
     def test_unhealthy_rolls_back(self):
         before = tree(self.staging)

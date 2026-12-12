@@ -65,7 +65,7 @@ async function precheck(pb: PocketBase, itineraryId: string, context: ClockConte
   if (existing) return { status: 'sealed', snapshot: existing };
   const byRoute = pb.filter('itinerary = {:id}', { id: it.id });
   const [stops, legs] = await Promise.all([
-    pb.collection('stops').getFullList<Stop>({ filter: byRoute, sort: 'order,created' }),
+    pb.collection('stops').getFullList<Stop>({ filter: byRoute, sort: 'order,created,id' }),
     pb.collection('legs').getFullList<Leg>({ filter: byRoute })
   ]);
   if (!legs.length) return null;
@@ -89,7 +89,7 @@ async function seal(pb: PocketBase, itineraryId: string, context: ClockContext):
 
   const byRoute = pb.filter('itinerary = {:id}', { id: it.id });
   const [stops, legs] = await Promise.all([
-    pb.collection('stops').getFullList<Stop>({ filter: byRoute, sort: 'order,created', expand: 'place' }),
+    pb.collection('stops').getFullList<Stop>({ filter: byRoute, sort: 'order,created,id', expand: 'place' }),
     pb.collection('legs').getFullList<Leg>({ filter: byRoute })
   ]);
   // Stops without a run home (legs being written, or a legacy route) close never: not yet.

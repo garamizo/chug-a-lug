@@ -471,18 +471,39 @@ describe('before the crawl the board waits for the planned train', () => {
     expect(mocks.fetchNext).toHaveBeenCalledWith('LAGRANGE', 'AURORA', '2026-12-26', expect.any(Date));
   });
 
-  it('prefers the planned train even when an earlier one is in the list', () => {
+  it('distinguishes abort, success with no departures and a pending new destination', async () => {
     const day = plannedDay();
     day.realNow = new Date('2026-12-26T16:00:00Z');
-    day.trips = [trip('BN4', '2026-12-26T17:30:00.000Z'), trip('BN6', '2026-12-26T18:30:00.000Z')];
+    mocks.fetchNext.mockRejectedValueOnce(new DOMException('offline', 'AbortError'));
+    await day.loadTrains();
+    expect(day.trainNotice).toContain(copy.trainsUnavailable);
+    expect(day.trainNotice).toContain(copy.savedDeparture);
+    mocks.fetchNext.mockResolvedValueOnce({ trips: [], mode: 'schedule_only', fetchedAt: null });
+    await day.loadTrains();
+    expect(day.trainNotice).toBe('');
+    expect(day.trip).toBeNull();
+    mocks.fetchNext.mockResolvedValueOnce({ trips: [trip('BN6', '2026-12-26T18:30:00.000Z')], mode: 'live' });
+    await day.loadTrains();
+    expect(day.trip?.tripId).toBe('BN6');
+    day.stops[1].station_id = 'AURORA';
+    expect(day.trip).toBeNull();
+    expect(day.trainNotice).toBe(copy.computing);
+  });
+
+  it('prefers the planned train even when an earlier one is in the list', async () => {
+    const day = plannedDay();
+    day.realNow = new Date('2026-12-26T16:00:00Z');
+    mocks.fetchNext.mockResolvedValueOnce({ trips: [trip('BN4', '2026-12-26T17:30:00.000Z'), trip('BN6', '2026-12-26T18:30:00.000Z')], mode: 'schedule_only', fetchedAt: null });
+    await day.loadTrains();
     expect(day.trip?.tripId).toBe('BN6');
   });
 
-  it('counts down to the next train once the crawl is under way', () => {
+  it('counts down to the next train once the crawl is under way', async () => {
     const day = plannedDay();
     day.realNow = new Date('2026-12-26T17:10:00Z');
     expect(day.here?.source).toBe('clock');
-    day.trips = [trip('BN4', '2026-12-26T17:30:00.000Z'), trip('BN6', '2026-12-26T18:30:00.000Z')];
+    mocks.fetchNext.mockResolvedValueOnce({ trips: [trip('BN4', '2026-12-26T17:30:00.000Z'), trip('BN6', '2026-12-26T18:30:00.000Z')], mode: 'schedule_only', fetchedAt: null });
+    await day.loadTrains();
     expect(day.trip?.tripId).toBe('BN4');
   });
 });
@@ -551,7 +572,8 @@ describe('the run home', () => {
     expect(day.here?.stop?.id).toBe('b');
     expect(day.rideHome?.riding).toBe(false);
     expect(day.plannedTrip).toEqual({ tripId: 'BN9', dep: trainSeg.dep });
-    day.trips = [trip('BN7', '2026-12-26T22:30:00.000Z'), trip('BN9', trainSeg.dep)];
+    mocks.fetchNext.mockResolvedValueOnce({ trips: [trip('BN7', '2026-12-26T22:30:00.000Z'), trip('BN9', trainSeg.dep)], mode: 'schedule_only', fetchedAt: null });
+    await day.loadTrains();
     expect(day.trip?.tripId).toBe('BN9');
     await day.loadTrains();
     expect(mocks.fetchNext).toHaveBeenCalledWith('LAGRANGE', 'AURORA', '2026-12-26', new Date('2026-12-26T22:59:00.000Z'));
@@ -927,13 +949,14 @@ describe('the run home', () => {
     });
   });
 
-  it('an impossible run home keeps today\'s board: nothing counts down to it', () => {
+  it('an impossible run home keeps today\'s board: nothing counts down to it', async () => {
     const day = homeDay({ ...home, kind: 'impossible', reason: 'after_midnight', segments: [] });
     day.realNow = new Date('2026-12-26T22:00:00Z');
     expect(day.here?.stop?.id).toBe('b');
     expect(day.rideHome).toBeNull();
     expect(day.plannedTrip).toBeNull();
-    day.trips = [trip('BN7', '2026-12-26T22:30:00.000Z'), trip('BN9', trainSeg.dep)];
+    mocks.fetchNext.mockResolvedValueOnce({ trips: [trip('BN7', '2026-12-26T22:30:00.000Z'), trip('BN9', trainSeg.dep)], mode: 'schedule_only', fetchedAt: null });
+    await day.loadTrains();
     expect(day.trip?.tripId).toBe('BN7');
   });
 });

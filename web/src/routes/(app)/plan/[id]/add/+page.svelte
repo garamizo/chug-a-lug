@@ -65,19 +65,22 @@
   // them back to the read-only draft view, same as the edit screen's guard.
   $effect(() => { if (itinerary && (isMuted($auth.user, liveDay.roster) || !canEditStops(itinerary, $auth.user))) void goto(`/plan/${itinerary.id}`, { replaceState: true }); });
 
+  let selection = 0;
   async function pick(s: Station) {
-    station = s; nearby = null; results = null; error = '';
-    try { nearby = (await api<{ venues: Venue[] }>(`/api/places/nearby?station=${encodeURIComponent(s.id)}`)).venues; }
-    catch (err) { nearby = null; error = (err as Error).message; }
+    const selected = ++selection;
+    busy = ''; station = s; nearby = null; results = null; error = '';
+    try { const rows = (await api<{ venues: Venue[] }>(`/api/places/nearby?station=${encodeURIComponent(s.id)}`)).venues; if (selection === selected) nearby = rows; }
+    catch (err) { if (selection !== selected) return; nearby = null; error = (err as Error).message; }
   }
 
   async function search(event: SubmitEvent) {
     event.preventDefault();
     if (!station || query.trim().length < 2) return;
+    const selected = selection;
     busy = 'search'; error = '';
-    try { results = (await api<{ venues: Venue[] }>(`/api/places/search?q=${encodeURIComponent(query.trim())}&station=${encodeURIComponent(station.id)}`)).venues; }
-    catch (err) { results = null; error = (err as Error).message; }
-    finally { busy = ''; }
+    try { const rows = (await api<{ venues: Venue[] }>(`/api/places/search?q=${encodeURIComponent(query.trim())}&station=${encodeURIComponent(station.id)}`)).venues; if (selection === selected) results = rows; }
+    catch (err) { if (selection !== selected) return; results = null; error = (err as Error).message; }
+    finally { if (selection === selected) busy = ''; }
   }
 
   async function add(venue: Venue) {
@@ -102,17 +105,17 @@
       const key = [station.id, direction, venue.source, venue.id || venue.name].join('|');
       if (adding?.key !== key) adding = { key, id: newRecordId() };
       const id = adding.id;
-      const stops = () => pb.collection('stops').getFullList<Stop>({ filter: pb.filter('itinerary = {:id}', { id: itineraryId }), sort: 'order,created' });
+      const stops = () => pb.collection('stops').getFullList<Stop>({ filter: pb.filter('itinerary = {:id}', { id: itineraryId }), sort: 'order,created,id' });
       const st = station, it = itinerary;
       // Read, fit and send in the route's station queue, behind any remove or move still landing.
       const outcome = await enqueueStation(itineraryId, async (): Promise<{ refused: string } | { zeroed: string[] }> => {
         const current = await stops();
         if (!current.some((s) => s.id === id)) {
           // Slot the stop into the crawl: going stops top to bottom, then return stops bottom to top.
-          // Later stops shift down one so every order stays unique. Joining a station, the newcomer
+          // Normalize the prefix too, since a previous deletion can leave gaps. Joining a station, the newcomer
           // starts at 0 and that station keeps its train; all of it is one batch, written or not.
           const at = insertionIndex(stations, current, st.id, direction);
-          const shifted = current.map((s, i) => (i >= at && s.order !== i + 2 ? { ...s, order: i + 2 } : s));
+          const shifted = current.map((s, i) => ({ ...s, order: i < at ? i + 1 : i + 2 }));
           const newcomer = {
             id, itinerary: itineraryId, order: at + 1, direction, name: venue.name, kind: venue.kind, station_id: st.id, station_name: st.name,
             place: venue.placeRef ?? '', place_id: venue.source === 'google' ? venue.id : '', osm_id: venue.source === 'osm' ? venue.id : '',
@@ -181,7 +184,7 @@
   <p>{copy.pickStationHint}</p>
   {#if stations.length}<Schematic {stations} color={lineColor} onpick={pick} />{:else if !error}<p>{copy.working}</p>{/if}
 {:else}
-  <p class="meta"><strong>{station.name}</strong> · <button type="button" class="link" onclick={() => (station = null)}>{copy.changeStation}</button></p>
+  <p class="meta"><strong>{station.name}</strong> · <button type="button" class="link" disabled={!!busy && busy !== 'search'} onclick={() => { selection++; station = null; busy = ''; }}>{copy.changeStation}</button></p>
   <div class="tabs" role="radiogroup" aria-label={copy.direction}>
     <button type="button" class="tab" role="radio" aria-checked={direction === 'out'} onclick={() => (direction = 'out')} data-testid="dir-out">{copy.inbound}</button>
     <button type="button" class="tab" role="radio" aria-checked={direction === 'back'} onclick={() => (direction = 'back')} data-testid="dir-back">{copy.outbound}</button>

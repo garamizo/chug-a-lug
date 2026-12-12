@@ -1,6 +1,6 @@
 // Downloads Metra's static GTFS, caches it under <dataDir>/gtfs, and rebuilds the in-memory schedule
 // when published.txt changes. A file: URL (tests, offline dev) skips the network entirely.
-import { mkdir, readFile, writeFile, stat } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, rename, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildSchedule, unzipGtfs, type Schedule } from '$lib/metra/gtfs';
@@ -19,8 +19,13 @@ export function createStaticLoader(cfg: StaticConfig) {
   let lastCheck = 0;
   let status: StaticStatus = { publishedAt: '', loadedAt: '', source: 'none' };
 
+  const parse = (bytes: Uint8Array, publishedAt: string) => {
+    const result = buildSchedule(unzipGtfs(bytes), publishedAt);
+    if (!result.stations.size || !result.trips.some(t => t.stops.length > 1)) throw new Error('Empty GTFS schedule');
+    return result;
+  };
   const build = (bytes: Uint8Array, publishedAt: string, source: StaticStatus['source']) => {
-    schedule = buildSchedule(unzipGtfs(bytes), publishedAt);
+    schedule = parse(bytes, publishedAt);
     status = { publishedAt, loadedAt: new Date().toISOString(), source };
     return schedule;
   };
@@ -50,15 +55,25 @@ export function createStaticLoader(cfg: StaticConfig) {
     }
     if (schedule && published === status.publishedAt) return schedule;
     const cached = schedule ? null : await readCache();
-    if (cached && cached.publishedAt === published) return build(cached.bytes, published, 'cache');
+    if (cached && cached.publishedAt === published) {
+      try { return build(cached.bytes, published, 'cache'); }
+      catch { console.warn('[metra] invalid cached timetable, downloading again'); }
+    }
     try {
       const res = await fetchImpl(cfg.url);
       if (!res.ok) throw new Error(`schedule.zip HTTP ${res.status}`);
       const bytes = new Uint8Array(await res.arrayBuffer());
+      const validated = parse(bytes, published);
       await mkdir(dir, { recursive: true });
-      await writeFile(zipPath, bytes);
-      await writeFile(publishedPath, published);
-      return build(bytes, published, 'download');
+      // Publish the marker last. A crash between renames leaves a usable ZIP and forces a recheck.
+      const suffix = '.' + crypto.randomUUID();
+      await writeFile(zipPath + suffix, bytes);
+      await writeFile(publishedPath + suffix, published);
+      await rename(zipPath + suffix, zipPath);
+      await rename(publishedPath + suffix, publishedPath);
+      schedule = validated;
+      status = { publishedAt: published, loadedAt: new Date().toISOString(), source: 'download' };
+      return validated;
     } catch (err) {
       if (schedule) { console.warn('[metra] schedule.zip download failed, keeping previous schedule:', (err as Error).message); return schedule; }
       const fallback = await readCache();

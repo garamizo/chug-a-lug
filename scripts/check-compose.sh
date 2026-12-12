@@ -9,6 +9,10 @@ CLOCK=1
 PUBLIC_CLOCK=1
 SIM=1
 ZZ_PROBE=1
+SMTP_PASSWORD=smtp-sentinel
+GOOGLE_PLACES_KEY=places-sentinel
+PB_ADMIN_EMAIL=admin@example.invalid
+PB_ADMIN_PASSWORD=pb-sentinel
 ORIGIN=https://prod.example
 PUBLIC_PB_URL=https://pb-prod.example
 CLOUDFLARE_TUNNEL_TOKEN=tunnel-sentinel
@@ -29,6 +33,14 @@ names = set(stg["services"])
 checks0 = [("no staging service named web or pocketbase (implicit alias would shadow production on chugalug-edge)", not names & {"web", "pocketbase"})]
 pb, web = stg["services"].get("staging-pocketbase", {}), stg["services"].get("staging-web", {})
 checks = list(checks0)
+for name in ("pocketbase", "web", "cloudflared"):
+    values = json.dumps(env(prod, name))
+    checks.append((f"prod {name} receives only its service credentials",
+        not any(x in values for x in ("ZZ_PROBE", "staging-pw", "staging-secret"))
+        and ("tunnel-sentinel" in values) == (name == "cloudflared")
+        and ("smtp-sentinel" in values) == (name == "pocketbase")
+        and ("places-sentinel" in values) == (name == "web")
+        and ("pb-sentinel" in values) == (name != "cloudflared")))
 for s in ("pocketbase", "web"):
     checks.append((f"prod {s} CLOCK and SIM pinned to 0", env(prod, s).get("CLOCK") == "0" and env(prod, s).get("SIM") == "0"))
 checks.append(("prod web PUBLIC_CLOCK pinned to 0", env(prod, "web").get("PUBLIC_CLOCK") == "0"))

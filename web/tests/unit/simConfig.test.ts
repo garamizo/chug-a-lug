@@ -22,7 +22,7 @@ describe('isolated rehearsal configuration', () => {
   it.each(['../recording', '', '/tmp/recording'])('refuses unsafe source identifiers: %s', source => {
     expect(() => buildSimConfig({ ...input, source })).toThrow();
   });
-  it.each(['3000', '8090', '15173', '18093', '18090', '18095', '0', '65536', '1.5', '18094'])('rejects reserved, invalid or colliding web port %s', WEB_PORT => {
+  it.each(['3000', '3100', '8190', '5173', '18089', '8090', '15173', '18093', '18090', '18095', '0', '65536', '1.5', '18094'])('rejects reserved, invalid or colliding web port %s', WEB_PORT => {
     expect(() => buildSimConfig({ ...input, settings: { WEB_PORT } })).toThrow();
   });
   it.each(['PB_URL', 'PB_ADMIN_PASSWORD', 'DATA_DIR', 'GTFS_URL', 'COMPOSE_FILE', 'SIM_RUN_DIR'])('rejects unsafe configuration override %s', key => {

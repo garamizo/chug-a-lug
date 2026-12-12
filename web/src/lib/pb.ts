@@ -1,6 +1,6 @@
 import PocketBase, { BaseAuthStore, getTokenPayload, type AuthRecord } from 'pocketbase';
 import { writable } from 'svelte/store';
-import { env } from '$env/dynamic/public';
+import * as env from '$app/env/public';
 import { track, trackWrites } from './sends';
 import type { UserRecord } from './types';
 
@@ -13,15 +13,39 @@ const ONE_YEAR = 60 * 60 * 24 * 365;
 class CookieAuthStore extends BaseAuthStore {
   constructor() {
     super();
-    if (typeof document !== 'undefined') this.loadFromCookie(document.cookie, COOKIE);
+    if (typeof window === 'undefined') return;
+    this.reconcile();
+    window.addEventListener('pageshow', () => this.reconcile());
+    window.addEventListener('focus', () => this.reconcile());
+    window.addEventListener('storage', event => { if (event.key === COOKIE) this.reconcile(); });
+    if ('BroadcastChannel' in window) {
+      this.channel = new BroadcastChannel(COOKIE);
+      this.channel.onmessage = () => this.reconcile();
+    }
+  }
+  private channel?: BroadcastChannel;
+  reconcile() {
+    if (typeof document === 'undefined') return;
+    const shared = new BaseAuthStore();
+    shared.loadFromCookie(document.cookie, COOKIE);
+    if (shared.token === this.token) return;
+    if (shared.isValid) super.save(shared.token, shared.record);
+    else super.clear();
+  }
+  private notify() {
+    if (this.channel) this.channel.postMessage(null);
+    else try { localStorage.setItem(COOKIE, crypto.randomUUID()); } catch { /* reconcile on focus */ }
   }
   save(token: string, record?: AuthRecord | null): void {
+    const changed = token !== this.token;
     super.save(token, record);
     this.persist();
+    if (changed) this.notify();
   }
   clear(): void {
     super.clear();
     this.persist();
+    this.notify();
   }
   private persist(): void {
     if (typeof document === 'undefined') return;
@@ -36,7 +60,12 @@ class CookieAuthStore extends BaseAuthStore {
   }
 }
 
-export const pb = new PocketBase(env.PUBLIC_PB_URL || 'http://127.0.0.1:8090', new CookieAuthStore());
+const sessions = new CookieAuthStore();
+export function currentSession(token: string) {
+  sessions.reconcile();
+  return !!token && sessions.token === token;
+}
+export const pb = new PocketBase(env.PUBLIC_PB_URL || 'http://127.0.0.1:18089', sessions);
 pb.autoCancellation(false);
 // A full load (the version switch) waits for every write, so none is cut between its steps.
 trackWrites(pb as unknown as Parameters<typeof trackWrites>[0], track);
@@ -109,7 +138,7 @@ function issuedAt(token: string): number {
 export async function refreshSession(): Promise<'ok' | 'signed_out' | 'offline'> {
   if (!pb.authStore.isValid) return 'signed_out';
   const token = pb.authStore.token;
-  const current = () => pb.authStore.token === token;
+  const current = () => currentSession(token);
   let me: { record?: AuthRecord } | undefined;
   try {
     me = await pb.send('/api/crawl/me', { method: 'GET', headers: { Authorization: token } });

@@ -32,6 +32,7 @@ const state = vi.hoisted(() => ({
 
 vi.mock('$lib/server/pb', () => ({
   adminPb: vi.fn(async () => ({
+    createBatch(this: { collection: unknown }) { return { collection: this.collection, send: publish }; },
     filter: (_raw: string, params: Record<string, unknown>) => String(params.id),
     collection: (name: string) => ({
       getOne: async () => {
@@ -50,6 +51,7 @@ vi.mock('$lib/server/metra', () => ({
   metra: { getSchedule: vi.fn(async () => ({ trips: [], stations: new Map(), calendars: [], exceptions: new Map(), routes: new Map() })) }
 }));
 
+const publish = vi.fn(async () => {});
 const { metra } = await import('$lib/server/metra');
 
 beforeEach(() => {
@@ -103,6 +105,15 @@ describe('recomputeItinerary with no anchor', () => {
   afterEach(() => { vi.useRealTimers(); });
   const sched = () => vi.mocked(metra.getSchedule).mockResolvedValue(fixtureSchedule());
   const legRows = () => state.created.filter((c) => c.collection === 'legs').map((c) => c.body);
+
+  it('a route deleted while the transaction is pending is a no-op', async () => {
+    sched();
+    publish.mockImplementationOnce(async () => {
+      state.itineraryError = { status: 404, message: 'gone' };
+      throw Object.assign(new Error('Batch failed'), { status: 400 });
+    });
+    await expect(recomputeItinerary('ddddddddddddddd')).resolves.toEqual({ legs: 0, impossible: 0, impossibleAhead: 0 });
+  });
 
   it('a locked route on its event day plans from start_time even with a check-in row present', async () => {
     state.stops = [

@@ -11,7 +11,7 @@ import type { Scenario } from './seed.ts';
 import type { SimConfig } from '../../sim/config.ts';
 type SourceFile = { dir: string; file: string; target: string; hash: string };
 export type SimSource = { scenario: Scenario; fixtureHash: string; recordingId: string | null; files: SourceFile[] };
-export async function resolveSimSource(root: string, source: string): Promise<SimSource> {
+export async function resolveSimSource(root: string, source: string, recordings?: string): Promise<SimSource> {
   if (source === 'fixture') {
     const scenarioBytes = await readFile(join(root, 'web/tests/fixtures/sim/timetable/scenario.json'));
     const dir = await realpath(join(root, 'web/tests/fixtures'));
@@ -22,7 +22,8 @@ export async function resolveSimSource(root: string, source: string): Promise<Si
   }
   if (!validRecordingId(source)) throw new Error(simSetup.invalid('SOURCE'));
   const recordingId = source === 'fixture-recording' ? 'recording' : source;
-  const base = source === 'fixture-recording' ? join(root, 'web/tests/fixtures/sim') : join(root, 'data/recordings');
+  const base = source === 'fixture-recording' ? join(root, 'web/tests/fixtures/sim') : recordings;
+  if (!base) throw new Error(simSetup.invalid('SOURCE'));
   const index = await loadRecording(base, recordingId);
   // Use the runtime reader's coverage rule: orphan snapshots cannot validate a replay.
   await createReplay(base, recordingId);

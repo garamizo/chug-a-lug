@@ -28,7 +28,7 @@ it('falls back to the newest locked route when nothing is selected or the select
   expect((await resolveCurrentRoute())?.id).toBe('r9');
 });
 it('has no route when nothing is locked', async () => {
-  mocks.getOne.mockRejectedValue(new Error('404'));
+  mocks.getOne.mockRejectedValue({ status: 404 });
   mocks.getFullList.mockResolvedValue([]);
   expect(await resolveCurrentRoute()).toBeNull();
 });

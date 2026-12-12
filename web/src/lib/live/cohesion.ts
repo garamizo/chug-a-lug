@@ -15,12 +15,10 @@ export type Position = { stopId: string | null; source: 'before' | 'clock' | 'af
 /**
  * Where the saved plan's clock puts the crew, mapped onto the candidate stops. The saved plan is
  * what the crew is actually riding; the candidate is only a proposal, so it never sets the position.
- * A saved stop the candidate removed maps to the next surviving stop in saved order (or the last
- * candidate stop when nothing after it survives).
+ * If the crew's stop was removed, start at its first replacement between the surviving neighbors.
+ * With no replacement use the next survivor, or the last candidate if nothing after it remains.
  *
- * A saved plan missing a leg out of any stop but the last is being rewritten (a recompute deletes
- * every leg before writing the new ones): its clock cannot be trusted, so the crew counts as before
- * the crawl and every impossible leg blocks until the legs are back.
+ * A legacy plan missing an intermediate leg has no reliable clock. Block every impossible leg.
  */
 export function savedPosition(saved: { stops: Stop[]; legs: Leg[]; startAt: Date }, candidateIds: string[], now: Date, eventDay: boolean): Position {
   if (!eventDay) return null;
@@ -33,8 +31,14 @@ export function savedPosition(saved: { stops: Stop[]; legs: Leg[]; startAt: Date
   const keep = new Set(candidateIds);
   const ordered = [...saved.stops].sort((a, b) => a.order - b.order);
   const from = ordered.findIndex((s) => s.id === here.stop!.id);
-  const survivor = ordered.slice(from).find((s) => keep.has(s.id))?.id ?? candidateIds.at(-1) ?? null;
-  return { stopId: survivor, source: 'clock' };
+  if (keep.has(here.stop.id)) return { stopId: here.stop.id, source: 'clock' };
+  const previous = ordered.slice(0, from).reverse().find(s => keep.has(s.id));
+  const next = ordered.slice(from + 1).find(s => keep.has(s.id));
+  const start = previous ? candidateIds.indexOf(previous.id) + 1 : 0;
+  const end = next ? candidateIds.indexOf(next.id) : candidateIds.length;
+  const savedIds = new Set(ordered.map(s => s.id));
+  const replacement = candidateIds.slice(start, end).find(id => !savedIds.has(id));
+  return { stopId: replacement ?? next?.id ?? candidateIds.at(-1) ?? null, source: 'clock' };
 }
 
 /**

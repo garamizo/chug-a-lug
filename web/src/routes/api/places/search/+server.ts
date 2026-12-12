@@ -3,6 +3,7 @@ import type { RequestHandler } from './$types';
 import { requireUser } from '$lib/server/pb';
 import { serverEnv } from '$lib/server/env';
 import { metra } from '$lib/server/metra';
+import { consumeBudget, SEARCH_LIMIT } from '$lib/server/places/budget';
 import { searchText } from '$lib/server/places/google';
 
 export const GET: RequestHandler = async ({ request, url }) => {
@@ -14,6 +15,7 @@ export const GET: RequestHandler = async ({ request, url }) => {
   const s = await metra.getSchedule();
   const station = s.stations.get(stationId);
   if (!station) throw error(404, 'Unknown station.');
+  if (!(await consumeBudget(serverEnv.dataDir, 'search', SEARCH_LIMIT))) throw error(503, 'Monthly Google budget reached.');
   try {
     return json({ venues: await searchText({ key: serverEnv.googleKey }, `${q} near ${station.name}`, { lat: station.lat, lon: station.lon, radiusM: 1500 }) });
   } catch (err) {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { currentSession } from '$lib/pb';
   // The edit window on the Manifest: the Conductor changes someone's name, role and Mute; the email is
   // shown but fixed. For the Conductor's own row only the name is editable, saved like Your ticket.
   import { ClientResponseError } from 'pocketbase';
@@ -47,8 +48,8 @@
     try {
       if (person.self) {
         // The same path as Your ticket, so the signed-in name updates everywhere.
-        const r = await pb.collection('users').update(person.id, { name: newName });
-        pb.authStore.save(pb.authStore.token, r);
+        const token = pb.authStore.token; const r = await pb.collection('users').update(person.id, { name: newName });
+        if (currentSession(token) && r.id === pb.authStore.record?.id) pb.authStore.save(token, r);
       } else {
         await pb.send(`/api/crawl/users/${person.id}/role`, { method: 'POST', body });
       }

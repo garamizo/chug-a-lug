@@ -34,6 +34,7 @@ services:
       - -ec
       - |
         /pb/pocketbase superuser upsert "$$PB_ADMIN_EMAIL" "$$PB_ADMIN_PASSWORD" --dir=/pb/pb_data --migrationsDir=/pb/pb_migrations >/dev/null
+        export PB_RUNTIME_VERSION="$$(/pb/pocketbase --version)"
         exec /pb/pocketbase serve --http=0.0.0.0:8090 --dir=/pb/pb_data --hooksDir=/pb/pb_hooks --migrationsDir=/pb/pb_migrations
     volumes:
       - ${HOME}/.chug-a-lug-staging/pb_data:/pb/pb_data

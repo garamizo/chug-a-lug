@@ -50,6 +50,12 @@ def run_backup(base, email, password, data_home, backup_dir=None):
 
     token = api("/api/collections/_superusers/auth-with-password",
                 {"identity": email, "password": password})["token"]
+    try:
+        version = api("/api/crawl/backup-version", token=token).get("version") or None
+    except urllib.error.HTTPError as error:
+        if error.code != 404:
+            raise
+        version = None  # pre-upgrade server
     stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%d-%H%M%S")
     suffix = uuid.uuid4().hex[:8]
     name = f"pb_backup_{stamp.replace('-', '_')}_{suffix}.zip"
@@ -78,7 +84,7 @@ def run_backup(base, email, password, data_home, backup_dir=None):
             if source.exists():
                 shutil.copytree(source, staging / directory)
         (staging / "manifest.json").write_text(json.dumps({
-            "created_utc": stamp, "pocketbase_version": "0.40.4", "source_backup": name
+            "created_utc": stamp, "pocketbase_version": version, "source_backup": name
         }, indent=2) + "\n")
         snapshot = destination / f"snapshot-{stamp}-{suffix}"
         staging.rename(snapshot)

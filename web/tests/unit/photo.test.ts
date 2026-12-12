@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
 vi.mock('$lib/pb', () => ({ pb: { files: { getURL: (r: { id: string }, f: string, o: { thumb: string }) => `/files/${r.id}/${f}?thumb=${o.thumb}` } } }));
+vi.mock('$lib/files.svelte', () => ({ privateUrl: (r: { id: string }, f: string, o: { thumb: string }) => `/files/${r.id}/${f}?thumb=${o.thumb}` }));
 const { stopPhoto, stopPhotos } = await import('../../src/lib/photo');
 
 it('uses the place’s first photo as a small thumbnail', () => {

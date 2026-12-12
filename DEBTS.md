@@ -3,18 +3,6 @@
 Known gaps we chose to ship with. Each one names what goes wrong, where it lives and why it was
 left. Delete an entry when it is fixed.
 
-## Swapping out the bar the crew is at can pass an impossible leg through Save
-
-- **What:** On the event day, the Conductor replaces the place the crew is at right now. If the
-  replacement makes the next leg impossible, Save still goes through. The leg does show as impossible
-  on its card.
-- **Where:** the event-day Save gate in `web/src/lib/live/cohesion.ts` (`savedPosition`,
-  `impossibleAhead`, `cohesionBlockers`). The crew's position comes from the saved plan's clock.
-  After the swap, the stop they are at no longer exists in the edited plan, so the leg out of it is
-  treated as history rather than as a blocker.
-- **Why parked:** found in the station-stay final review (2026-12-05). It is rare and visible on the
-  card, and a fix needs a ruling on what "where the crew is" means once their stop is gone.
-
 ## An edit parked before the station-stay deploy can show a false Hold
 
 - **What:** This needs a locked-route edit that was parked before the 2026-12-05 deploy and restored

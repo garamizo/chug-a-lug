@@ -131,11 +131,16 @@ describe('savedPosition', () => {
     expect(savedPosition(saved, ['a', 'c'], new Date(T(45)), true)).toEqual({ stopId: 'c', source: 'clock' });
   });
 
-  it('a removed position stop replaced by a new stop maps to the next surviving stop, not the new one', () => {
+  it('a replacement at the current position keeps its outbound leg in the Save gate', () => {
     const sv = ['a', 'x', 'z'].map((id, i) => ({ id, order: i + 1, station_id: id, dwell_min: 30, walk_min: 5 })) as unknown as Stop[];
     const old = { stops: sv, legs: [leg('a', 'x', 30, 40), leg('x', 'z', 70, 80), leg('z', '', 110, 120)], startAt };
     expect(savedPosition(old, ['a', 'x', 'z'], new Date(T(45)), true)).toEqual({ stopId: 'x', source: 'clock' });
-    expect(savedPosition(old, ['a', 'y', 'z'], new Date(T(45)), true)).toEqual({ stopId: 'z', source: 'clock' });
+    const position = savedPosition(old, ['a', 'y', 'z'], new Date(T(45)), true);
+    expect(position).toEqual({ stopId: 'y', source: 'clock' });
+    expect(impossibleAhead({ position, lastStationIds: ['z'],
+      stops: ['a', 'y', 'z'].map((id, order) => ({ id, order, name: id })),
+      legs: [{ fromStopId: 'y', toStopId: 'z', kind: 'impossible' }]
+    })).toHaveLength(1);
   });
 
   it('an impossible candidate leg whose synthetic arrival is in the past still blocks', () => {

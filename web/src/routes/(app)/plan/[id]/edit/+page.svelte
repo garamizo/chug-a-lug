@@ -37,6 +37,7 @@
   let view = $state<{ announce: (result: StationResult) => void } | undefined>();
   let draft = $state<Draft | null>(null);
   let error = $state('');
+  let adding = $state(false);
   let saveError = $state('');
   let plan = $state<StagedPlan | null>(null);
   // The plan as it stood when the editor opened: what the Bulletin is diffed against (Task 14), and
@@ -123,7 +124,7 @@
         const parked = readParked(loaded.legs);
         if (parked) { plan = parked.plan; before = parked.before; }
         else {
-          plan = stagePlan(loaded.stops);
+          plan = { ...stagePlan(loaded.stops), revision: loaded.itinerary.plan_revision ?? '' };
           before = snapshot(plan, loaded.legs, []);
         }
       }
@@ -175,7 +176,7 @@
   });
 
   $effect(() => {
-    draft = null; error = ''; saveError = ''; plan = null; before = null; previewLegs = []; previewChoices = {}; draftChoices = {};
+    draft = null; adding = false; error = ''; saveError = ''; plan = null; before = null; previewLegs = []; previewChoices = {}; draftChoices = {};
     renaming = null; renamedTitle = null; renameRefused = false; saveQueued = false;
     void load(draftFrom(data.early, data.id));
     // A staged edit must not be clobbered by the realtime reload, so on The Route only the first
@@ -258,6 +259,7 @@
     move: (stopId, dir) => { const r = stageStation({ kind: 'move', stopId, dir }); if (!r.ok) error = r.message; },
     remove: (stopId) => { const r = stageStation({ kind: 'remove', stopId }); if (!r.ok) error = r.message; },
     add: (stationId, side) => {
+      if (adding) return;
       // A rename in flight from the name box (its blur can land right before this click) has to
       // land before the plan is parked, or a slow "ok" answer only updates the departed editor's
       // state — see `renaming`'s comment. A refused rename leaves its error under the box and the
@@ -301,16 +303,18 @@
     if (!raw) return;
     let stop: Omit<StagedStop, 'id' | 'order' | 'isNew'>;
     try { stop = JSON.parse(raw); } catch { return; }
-    const current = plan;
+    const routeId = data.id;
+    adding = true;
     const opts = { startStation: draft.itinerary.start_station };
     void api<{ lines: Line[] }>(`/api/metra/stations?date=${encodeURIComponent(draft.itinerary.event_date)}`)
-      .then(({ lines }) => {
-        const at = insertionIndex(plannerStations(lines), current.stops, stop.station_id, stop.direction === 'back' ? 'back' : 'out');
-        return addStopIntent(current, stop, at, opts);
-      })
-      .catch(() => addStopIntent(current, stop, current.stops.length, opts))
-      // The view names what the add did: places it left with no time, or a refusal.
-      .then(({ plan: next, result }) => { plan = next; void tick().then(() => view?.announce(result)); });
+      .catch(() => null)
+      .then((response) => {
+        if (!plan || data.id !== routeId) return;
+        const at = response ? insertionIndex(plannerStations(response.lines), plan.stops, stop.station_id, stop.direction === 'back' ? 'back' : 'out') : plan.stops.length;
+        const { plan: next, result } = addStopIntent(plan, stop, at, opts);
+        plan = next;
+        void tick().then(() => view?.announce(result));
+      }).finally(() => { if (data.id === routeId) adding = false; });
   });
 
   /** The Save button: drafts the Bulletin from what actually changed and opens the sheet. The
@@ -339,7 +343,7 @@
     // A rename refused earlier, whose error is still showing under the box, is not covered by
     // `renaming` any more (it cleared once the check settled) — see `renameRefused`'s comment.
     if (renameRefused) return;
-    if (!plan || !before || blockers.length || simBlocked || saving || pending) return;
+    if (!plan || !before || blockers.length || adding || simBlocked || saving || pending) return;
     const changes = planDiff(before, snapshot(plan, previewLegs, plan.picked));
     // The id is minted here, once, so a retried save cannot post the same Bulletin twice.
     pending = { id: newRecordId(), text: bulletinText(changes), kind: bulletinKind(changes) };
@@ -452,7 +456,7 @@
             {#each blockers as blocker (blocker.message)}<li>{blocker.message}</li>{/each}
           </ul>
         {/if}
-        <button type="button" onclick={() => void askToTell()} disabled={!!blockers.length || simBlocked || saving || !!pending || renameRefused}
+        <button type="button" onclick={() => void askToTell()} disabled={!!blockers.length || adding || simBlocked || saving || !!pending || renameRefused}
           aria-disabled={renaming || previewPending ? 'true' : undefined} data-testid="save-plan">
           {saving ? copy.saving : copy.savePlan}
         </button>

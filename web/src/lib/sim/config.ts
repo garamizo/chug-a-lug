@@ -31,7 +31,7 @@ export function buildSimConfig(input: {
   }
   function port(key: string, fallback: number) {
     const text = settings[key] ?? String(fallback), value = Number(text);
-    if (!/^\d+$/.test(text) || value < 1024 || value > 65535 || [3000, 8090, 15173, 18093, 18090, 18095].includes(value)) invalid(key);
+    if (!/^\d+$/.test(text) || value < 1024 || value > 65535 || [3000, 3100, 5173, 8090, 8190, 12525, 12526, 15173, 15175, 18089, 18090, 18091, 18092, 18093, 18095, 18097].includes(value)) invalid(key);
     return value;
   }
   const webPort = port('WEB_PORT', 15174), pbPort = port('PB_PORT', 18094);

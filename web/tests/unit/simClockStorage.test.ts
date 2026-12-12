@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ env: { SIM: '1', SIM_RUN_ID: 'storage-run' } as Record<string, string>, getOne: vi.fn(), update: vi.fn(), adminPb: vi.fn() }));
-vi.mock('$env/dynamic/private', () => ({ env: mocks.env }));
+vi.mock('$app/env/private', () => mocks.env);
 vi.mock('$lib/server/pb', () => ({ adminPb: mocks.adminPb }));
 const { simulationClock } = await import('$lib/server/sim/clock');
 const row = {
@@ -10,7 +10,7 @@ const row = {
   window_start: '2026-12-26 06:00:00.000Z', window_end: '2026-12-27 04:00:00.000Z'
 };
 beforeEach(() => {
-  vi.clearAllMocks(); mocks.env.SIM = '1';
+  vi.clearAllMocks(); mocks.env.SIM = '1'; mocks.env.CLOCK = '0';
   mocks.getOne.mockResolvedValue(row);
   mocks.update.mockResolvedValue({});
   mocks.adminPb.mockResolvedValue({ collection: (name: string) => {

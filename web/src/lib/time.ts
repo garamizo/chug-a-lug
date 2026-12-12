@@ -41,7 +41,8 @@ export function localToUtc(date: string, minutes: number): Date {
  */
 export function minutesOfDay(date: string, iso: string | Date): number {
   const midnight = localToUtc(date, 0).getTime();
-  return Math.round((new Date(iso).getTime() - midnight) / 60_000);
+  const at = new Date(iso).getTime();
+  return Math.round((at - midnight) / 60_000) + offsetMinutes(at) - offsetMinutes(midnight);
 }
 
 export function parseHm(hm: string): number {

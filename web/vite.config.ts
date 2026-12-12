@@ -1,5 +1,6 @@
-import { sveltekit } from '@sveltejs/kit/vite';
-import { SvelteKitPWA } from '@vite-pwa/sveltekit';
+import adapter from '@sveltejs/adapter-node';
+import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
+import { withPwa } from '@vite-pwa/sveltekit';
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
@@ -9,14 +10,27 @@ export default defineConfig({
     warmup: { clientFiles: ['./src/routes/**/+page.svelte', './src/routes/**/+layout.svelte'] }
   },
   plugins: [
-    sveltekit(),
-    SvelteKitPWA({
-      registerType: 'autoUpdate',
+    {
+      name: 'local-pocketbase-only',
+      configureServer(server) {
+        if (process.env.VITEST) return;
+        const { PB_URL, PUBLIC_PB_URL } = process.env;
+        if (!PB_URL || !['18089', '18093', '18097'].some(port => PB_URL === 'http://127.0.0.1:' + port)
+          || PUBLIC_PB_URL !== PB_URL || [3000, 3100, 8090, 8190].includes(server.config.server.port ?? 0)) {
+          throw new Error('Use npm run dev with an isolated local PocketBase.');
+        }
+      }
+    },
+    withPwa({ alias: { '$lib': 'src/lib' }, adapter: adapter({ out: 'build' }), preprocess: vitePreprocess() }, {
+      // The layout requests activation on the next safe navigation after any sends finish.
+      registerType: 'prompt',
       injectRegister: false,
       // SSR is off and adapter-node serves the shell at /. Include that HTML with the build's
       // revision as well as the bundles, so a navigation in a tunnel can boot the application.
       kit: { spa: true, adapterFallback: '/' },
-      workbox: {
+      generateSW: {
+        // The Kit plugin always adds a prerendered HTML glob. This SPA has no prerendered pages.
+        globStrict: false,
         globPatterns: ['client/**/*.{js,css,ico,png,svg,webp,woff,woff2}'],
         runtimeCaching: [
           {

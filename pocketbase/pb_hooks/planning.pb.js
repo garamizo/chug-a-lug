@@ -8,6 +8,7 @@ onRecordCreateRequest((e) => {
   const r = e.record
   const isCrew = !!e.auth && !e.auth.isSuperuser()
   r.set('status', 'draft')
+  r.set('plan_revision', '')
   r.set('vote_open', false)
   r.set('locked_at', '')
   if (isCrew) r.set('created_by', e.auth.id)
@@ -33,6 +34,9 @@ onRecordUpdateRequest((e) => {
   const isCrew = !!e.auth && !e.auth.isSuperuser()
   const body = e.requestInfo().body
   const original = e.record.original()
+  // Only the server's transactional publication may supply the revision and note author.
+  const publication = e.auth?.isSuperuser() && typeof body.plan_base === 'string'
+  if (!publication) e.record.set('plan_revision', original.getString('plan_revision'))
   if (!isAdmin) {
     for (const f of ['status', 'vote_open', 'locked_at']) {
       if (Object.prototype.hasOwnProperty.call(body, f) && String(body[f]) !== String(original.get(f))) {
@@ -83,12 +87,20 @@ onRecordUpdateRequest((e) => {
   try {
     app.runInTransaction((tx) => {
       e.app = tx
+      if (publication) {
+        const current = tx.findRecordById('itineraries', e.record.id)
+        if (current.getString('status') !== 'locked' || current.getString('plan_revision') !== body.plan_base)
+          throw new BadRequestError('route_stale')
+        if (!tx.findRecordById('users', body.plan_actor).getBool('is_admin')) throw new ForbiddenError()
+      } else if (original.getString('status') === 'locked' && (scheduleChanged || renamed || e.record.getString('status') !== 'locked')) {
+        e.record.set('plan_revision', $security.randomString(32))
+      }
       if (nameChanged && titles.taken(tx, name.key, e.record.id)) throw new BadRequestError('title_taken')
       e.next()
       // The rename and its note land together: a title never changes without its history.
-      if (renamed && isCrew) {
+      if (renamed && (isCrew || publication)) {
         const note = new Record(tx.findCollectionByNameOrId('comments'))
-        note.set('user', e.auth.id)
+        note.set('user', publication ? body.plan_actor : e.auth.id)
         note.set('target_collection', 'itineraries')
         note.set('target_id', e.record.id)
         note.set('kind', 'renamed')

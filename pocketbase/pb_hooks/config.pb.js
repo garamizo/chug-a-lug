@@ -27,3 +27,8 @@ onBootstrap((e) => {
   require(`${__hooks}/crew.js`).ensureConductor($app, env('CONDUCTOR_EMAIL'))
   require(`${__hooks}/stagingClock.js`).ensureLiveClock($app)
 })
+
+// Read the running binary's version for backup manifests, including during a rolling upgrade.
+routerAdd('GET', '/api/crawl/backup-version', (e) => {
+  return e.json(200, { version: $os.getenv('PB_RUNTIME_VERSION').replace(/^pocketbase version /, '') })
+}, $apis.requireAuth('_superusers'))

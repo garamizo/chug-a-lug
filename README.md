@@ -89,17 +89,23 @@ straight from GTFS.
 
 ## Getting started
 
+Use Node 22.18 or newer in the 22.x line and run `cd web && npm install` in each worktree.
+The development commands generate credentials separate from production. See
+[local setup](docs/OPERATIONS.md) for the dashboard login and optional development keys.
+
 ```bash
 just pb-download          # once: pinned PocketBase binary
-just pb                   # terminal 1: PocketBase with --dev on ~/.chug-a-lug/pb_dev
-just web                  # terminal 2: vite dev on http://localhost:5173
+just pb                   # terminal 1: PocketBase with --dev on ~/.chug-a-lug-dev/pb_data
+just web                  # terminal 2: vite dev on http://127.0.0.1:5173
 ```
 
 The full gate, one run at a time across all worktrees (the harnesses bind fixed ports):
 
 ```bash
-cd web && npm test && npm run check && npm run test:e2e
+(cd web && npm test && npm run check && npm run test:e2e && npm run test:clock)
 bash scripts/test-hooks.sh
+python3 -m unittest discover -s scripts -p 'test_*.py'
+bash scripts/check-compose.sh
 ```
 
 Deploy with `just up` (`docker compose up -d --build`) from the checkout you want live. Everything else,

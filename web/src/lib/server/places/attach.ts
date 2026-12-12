@@ -5,7 +5,7 @@ import { error } from '@sveltejs/kit';
 import { serverEnv } from '$lib/server/env';
 import { adminPb } from '$lib/server/pb';
 import { metra } from '$lib/server/metra';
-import { consumeBudget } from './budget';
+import { consumeBudget, SEARCH_LIMIT } from './budget';
 import { photoBytes, placeDetails, searchText } from './google';
 import { findPlace } from './store';
 import type PocketBase from 'pocketbase';
@@ -140,6 +140,7 @@ async function doAttachPlace(stopId: string, caller?: AttachCaller): Promise<Att
       const s = await metra.getSchedule();
       const station = s.stations.get(stop.station_id);
       const bias = { lat: stop.lat || station?.lat || 41.88, lon: stop.lon || station?.lon || -87.64, radiusM: 1500 };
+      if (!(await consumeBudget(serverEnv.dataDir, 'search', SEARCH_LIMIT))) return fail('Monthly Google budget reached.');
       const hit = (await searchText(cfg, `${stop.name} ${stop.station_name || station?.name || ''}`.trim(), bias))[0];
       if (!hit) return fail('Google has no match for this name near the station.');
       placeId = hit.id;

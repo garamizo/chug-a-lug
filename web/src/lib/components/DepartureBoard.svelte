@@ -9,11 +9,11 @@
   import { boardTone, compactLine, leadLine } from '$lib/live/present';
   import type { FeedMode, NextTrip } from '$lib/types';
 
-  let { station, stopName, nextStation, trip, walkMin, now, mode, rtFetchedAt, compact = false, ridingHome }: {
+  let { station, stopName, nextStation, trip, walkMin, now, mode, rtFetchedAt, compact = false, notice = '', ridingHome }: {
     station: string; stopName: string; nextStation: string;
     trip: NextTrip | null; walkMin: number; now: Date;
     mode: FeedMode; rtFetchedAt: string | null;
-    compact?: boolean;
+    compact?: boolean; notice?: string;
     /** On the train home: show its arrival instead of a countdown. */
     ridingHome?: { arriveAt: string; toName: string };
   } = $props();
@@ -30,7 +30,7 @@
 <div class="wrap">
   {#if compact}
     <div class="strip {tone}" data-testid="board-compact">
-      <span class="line">{compactLine(stopName, walkMin, trip, now, ridingHome)}</span>
+      <span class="line">{!ridingHome && notice ? notice : compactLine(stopName, walkMin, trip, now, ridingHome)}</span>
       {#if !ridingHome && trip && departIso}<span class="at">{fmtTime(departIso)}</span>{/if}
     </div>
   {:else}
@@ -75,7 +75,7 @@
       </div>
     {:else}
       <h2 class="station"><a href={stationUrl(station)} target="_blank" rel="noopener" data-testid="station-walk">{station}</a></h2>
-      <p class="lead"><span class="big">{copy.noTrainLeft}</span></p>
+      <p class="lead"><span class="big">{notice || copy.noTrainLeft}</span></p>
     {/if}
   </div>
   {/if}

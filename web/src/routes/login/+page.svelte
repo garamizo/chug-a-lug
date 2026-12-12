@@ -1,6 +1,6 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
-  import { env } from '$env/dynamic/public';
+  import * as env from '$app/env/public';
   import { ClientResponseError } from 'pocketbase';
   import { auth, rehearsalLogin, signInWithPassword } from '$lib/pb';
   import { authCopy, copy } from '$lib/labels';

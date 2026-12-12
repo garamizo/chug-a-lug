@@ -34,12 +34,13 @@
   $effect(() => {
     if (!$auth.user || offDay) { alertsUnread = 0; return; }
     if (clientClock.enabled) { alertsUnread = unseenCount(liveDay.alerts, readSeen()); return; }
+    let active = true;
     const check = () => void fetchAlerts()
-      .then((r) => { alertsUnread = unseenCount(r.alerts, readSeen()); })
-      .catch(() => { alertsUnread = 0; });
+      .then((r) => { if (active) alertsUnread = unseenCount(r.alerts, readSeen()); })
+      .catch(() => { if (active) alertsUnread = 0; });
     check();
     const timer = setInterval(check, 60_000);
-    return () => clearInterval(timer);
+    return () => { active = false; clearInterval(timer); };
   });
   // The Metra credit's date, one watcher per signed-in user. Keyed on the id, and started untracked
   // because `fetchStatus` reads the simulation clock's revision synchronously: token renewals, renames

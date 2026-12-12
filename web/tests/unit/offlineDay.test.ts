@@ -3,7 +3,7 @@ import type { Itinerary, Leg, Stop } from '../../src/lib/types';
 
 const mocks = vi.hoisted(() => ({ list: vi.fn(), read: vi.fn(), save: vi.fn(), clear: vi.fn(), subscribe: vi.fn(() => () => {}) }));
 vi.mock('$lib/pb', () => ({
-  pb: { collection: (name: string) => ({ getFullList: (options: unknown) => mocks.list(name, options) }), filter: (s: string) => s },
+  pb: { collection: (name: string) => ({ getOne: async () => { throw { status: 404 }; }, getFullList: (options: unknown) => mocks.list(name, options) }), filter: (s: string) => s },
   subscribe: mocks.subscribe
 }));
 vi.mock('$lib/offline', async (original) => ({
@@ -36,6 +36,17 @@ describe('live route mirror', () => {
     for (const [, options] of routeReads) expect(options).toMatchObject({ cache: 'no-store' });
     expect(day.fromMirror).toBe(false);
     expect(day.mirrorSavedAt).toBeNull();
+  });
+
+  it('retains the last good mirror when a pair of stops is missing its leg', async () => {
+    const day = new LiveDay();
+    mocks.list.mockImplementation(async (name: string) => ({
+      itineraries: [itinerary], stops: [stops[0], { ...stops[0], id: 'b', order: 2 }], legs: []
+    })[name]);
+    await day.loadRoute();
+    expect(day.fromMirror).toBe(true);
+    expect(day.legs).toEqual(legs);
+    expect(mocks.save).not.toHaveBeenCalled();
   });
 
   it.each(['itineraries', 'stops', 'legs'])('restores the entire mirror when %s fails without saving a partial route', async (failed) => {

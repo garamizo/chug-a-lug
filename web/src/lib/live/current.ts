@@ -22,7 +22,7 @@ export type Current = {
 export type CrawlEnd = { at: Date; reason?: undefined } | { at: null; reason: 'no_run_home' };
 
 const lastStop = (stops: Stop[]): Stop | null =>
-  stops.reduce<Stop | null>((m, s) => (m === null || s.order > m.order ? s : m), null);
+  stops.reduce<Stop | null>((m, s) => (m === null || s.order >= m.order ? s : m), null);
 
 /** The run home: from the last stop, to nowhere (`to_stop` empty), heading for "Board at". */
 export function closingLeg(stops: Stop[], legs: Leg[]): Leg | null {
