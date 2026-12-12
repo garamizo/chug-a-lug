@@ -2,9 +2,11 @@
 
 **December 12, 2026** · Snapshot `1c0088fb32f1c3622f0e4233836603c370feb640` · Branch `audit/repo-review`
 
+*Revised the same day after an independent check of every finding against the source. The ratings, impacts and Where lists below include those corrections. [Verification of this report](#verification-of-this-report) lists what changed.*
+
 ## Decision summary
 
-**Fix the route-save path before relying on it during the crawl.** A failed edit can leave an existing stop deleted. A second tab can silently roll back a train change. A separate draft ordering bug can prevent the night from sealing. The most important privacy issue is that links to private crew uploads can keep working outside the app.
+**Separate development from production first.** The documented `just web` command points both the dev browser and the dev server at production, with the admin credentials in `.env` (O1). **Then fix the route-save path before relying on it during the crawl.** A failed edit can leave a half-applied route live. A draft ordering bug can prevent the night from sealing. A second tab can silently roll back a train change. The most important privacy issue is that links to private crew uploads can keep working outside the app.
 
 | When | Work to prioritize | Findings |
 | --- | --- | --- |
@@ -13,7 +15,7 @@
 | Before the final rehearsal | Preserve good timetables, distinguish failed train lookups from end of service, keep the selected route and protect the offline copy | L1–L4 |
 | Before another staging refresh | Retire copied signup state, stop before rollback, preserve usage counts and verify health | S3, O2–O3 |
 
-**24 findings** across five areas, with 7 high, 13 medium and 4 low priorities. These counts exclude the three existing debts and the test-suite observations. Dependency alerts are grouped by risk.
+**24 findings** across five areas, with 5 high, 10 medium and 9 low priorities. These counts exclude the three existing debts and the test-suite observations. Dependency alerts are grouped by risk.
 
 Priorities reflect impact on a private family app with one operator and a time-sensitive event. **High** means a material risk to privacy, data integrity or the day’s operation. **Medium** covers a narrower failure or a control that needs strengthening. **Low** covers limited edge cases or documentation. Package scanner ratings are listed separately.
 
@@ -51,21 +53,35 @@ The extra production-build simulation suite failed three of four checks. The sta
 | Offline startup | `web/tests/sim/offline.spec.ts:6,18–19,24` checks text for synchronization. Online, the component displays a time and puts synchronization in `data-status`. With no sample it omits the time element entirely (`web/src/lib/components/SimulationStatus.svelte:11–20`). A temporary check using the current markup verified that the saved route opened offline, no fabricated clock or train banner appeared, reconnection worked and the excluded APIs stayed out of the cache. The explicit clock-unavailable notice promised in `docs/OPERATIONS.md:415–418` is still missing from the header. Restore an accessible notice and update both assertions. |
 | Version switch | The first waiting-worker test passed. The three-deploy test timed out on the second handoff after a held chat send (`web/tests/sim/update.spec.ts:117–124`). The first trace showed the Crew navigation begin about three seconds after the click, with no completed navigation by the five-second assertion. The watcher allows three seconds for activation (`web/src/lib/update.ts:168–178`). The unchanged three-deploy test passed on retry. Treat this as a timing-sensitive test failure with an unresolved cause. No lost message was established. Track worker activation and navigation completion separately and verify each held message after switching. |
 
+### Verification of this report
+
+Four read-only reviewers checked every finding against the source at this snapshot, which is unchanged at `0b1725b`. The lead checked the key claims again directly. The reviewers read code, ran pure-logic scratch scripts (L5's daylight-saving values, P3's order sequence and O1's environment precedence) and reran `npm audit`, which returned the same 22 and 4 entries. They ran no servers or suites, so the browser reproductions and run timings above were not repeated. Every finding describes real behavior and every citation matches the code, apart from small line offsets now corrected.
+
+| Correction | Findings |
+| --- | --- |
+| Lowered from High to Medium | P2 (one Conductor), S1 (needs a leaked full URL) |
+| Lowered from Medium to Low | P5, S4, A2, O2, O3 |
+| Impact restated | P1 (a half-applied route rather than lost history), L3 (watcher harm), S3 (staging holds production data) |
+| Wider than first stated | O1 (always under `just web`), S2 (last GitHub release), A4 (every off-day cold open) |
+| Evidence, trigger or mitigation added | P1, P3, P4, P5, L1, L2, L3, L4, S1, A1, O4 |
+
 ## Route editing and data integrity
 
-### P1 · High · A failed Save can delete existing stops and their history
+### P1 · High · A failed Save can leave a half-applied route live
 
 **Browser and fixture checks.** On a locked route with three stops, remove the middle venue and add a distant search result at the final station. A synthetic search result produced a 135-minute walk. PocketBase rejected the create with HTTP 400, the Save request returned HTTP 500 and the persisted route contained only the two surviving stops. The server accepts finite walking minutes, but PocketBase limits them to 120. A name search biases the location without enforcing a maximum distance. The server has already issued deletes and updates when the create fails. Identical retries cannot repair a permanently invalid row.
 
-**Impact.** A stop deletion also cascades to drinks and their linked proof photos. That consequence follows from the schema and delete hook. The browser test checked the lost stop and used no real photos. The UI can report failure after the underlying route has changed.
+**Impact.** The stop that disappears is the one the Conductor chose to remove. Its drinks and linked proof photos cascade through the schema and delete hook on a successful Save as well. What the failure adds is a half-applied route. The stop hooks recompute legs after each delete and update (`pocketbase/pb_hooks/planning.pb.js:132–145`), so the crew sees the partial route with no Bulletin while the UI reports failure. The browser test checked the lost stop and used no real photos.
+
+**Likeliest trigger.** P4 produces exactly this input. A Union Station venue saved under La Grange is about 20 km away, roughly 250 walking minutes. `readStops` also skips the schema's other limits: name up to 120 characters, station name 80, address 200, phone 40, website 300, dwell up to 600 minutes, and integer-only fields.
 
 **Where.** `web/src/routes/(app)/plan/[id]/add/+page.svelte:89–96`, `web/src/lib/geo.ts:11–14`, `web/src/lib/server/places/google.ts:37–46`, `web/src/lib/server/plan.ts:29–45`, `web/src/routes/api/plan/commit/+server.ts:170–205`, `pocketbase/pb_migrations/1758400000_planning.js:56–57`, `1758700000_live.js:56`, `pocketbase/pb_hooks/live.pb.js:102–119`.
 
 **Fix and acceptance check.** Validate all persisted fields against the schema before the first write. Publish the route in a PocketBase transaction with a recoverable, idempotent commit identity. Keep the shared planner and clock ordering rules. Reject a 121-minute walk and an overlong address without changing any title, stop, drink, proof, leg or Bulletin. Inject a late write failure to verify rollback beyond input validation.
 
-### P2 · High · A stale editor can silently revert another tab’s train
+### P2 · Medium · A stale editor can silently revert another tab’s train
 
-**Browser check.** Two Conductor tabs opened the same locked plan with a 135-minute station stay. The first saved a 15-minute stay. The second changed only the title, then saved. The stored stay went back to 135 minutes. A reader of the new title can miss the changed departure.
+**Browser check.** Two Conductor tabs opened the same locked plan with a 135-minute station stay. The first saved a 15-minute stay. The second changed only the title, then saved. The stored stay went back to 135 minutes. A reader of the new title can miss the changed departure. There is one Conductor (`pocketbase/pb_hooks/crew.js:78–80`), so this needs the same person with two tabs or devices, or a long-open editor.
 
 **Where.** `web/src/routes/(app)/plan/[id]/edit/+page.svelte:118–129,354–355` preserves staged state during reload. `web/src/lib/live/staged.ts:130–134` sends every stop. `web/src/routes/api/plan/commit/+server.ts:118–129,190` compares membership and rewrites fields. The clock revision in `web/src/lib/server/sim/service.ts:69–81` covers time, not the underlying plan.
 
@@ -73,21 +89,23 @@ The extra production-build simulation suite failed three of four checks. The sta
 
 ### P3 · High · Removing then appending a draft stop can break Closing Time
 
-**Browser and fixture checks.** Removing the first of three stops left orders 2 and 3. Appending another saved 2, 3, 3. The planner uses the last row in order, while the closing lookup uses the first maximum. A separate fixture with a tied final order produced a valid train home, yet the closing check returned no closing instant even the following day. Normalizing the order restored the correct instant. Live can end early and the reel may never seal.
+**Browser and fixture checks.** Removing the first of three stops left orders 2 and 3. Appending another saved 2, 3, 3. The planner uses the last row in order, while the closing lookup uses the first maximum. A separate fixture with a tied final order produced a valid train home, yet the closing check returned no closing instant even the following day. Normalizing the order restored the correct instant. Live can end early and the reel may never seal. A middle insert also duplicates (2, 2, 3), which is harmless for Closing Time.
 
-**Where.** `web/src/lib/dwell.ts:124–130`, `web/src/lib/planActions.ts:65–79`, `web/src/routes/(app)/plan/[id]/add/+page.svelte:113–136`, `web/src/lib/metra/plan.ts:233,259–263,322–323`, `web/src/lib/live/current.ts:24–47`, `web/src/lib/live/closingTime.ts:17–20`.
+**Existing mitigation.** Any draft move renumbers the stops (`web/src/lib/dwell.ts:139`), and so does any locked-route Save (`web/src/lib/live/staged.ts:43,48`). Locking does not (`web/src/lib/components/ApprovalPanel.svelte:44`). Until the fix lands, moving any stop once before locking clears the duplicates.
+
+**Where.** `web/src/lib/dwell.ts:126–132`, `web/src/lib/planActions.ts:65–79`, `web/src/routes/(app)/plan/[id]/add/+page.svelte:113–136`, `web/src/lib/metra/plan.ts:233,259–263,322–323`, `web/src/lib/live/current.ts:24–47`, `web/src/lib/live/closingTime.ts:17–20`.
 
 **Fix and acceptance check.** Assign consecutive orders to the whole resulting sequence in the draft batch. Use one deterministic tie policy for existing rows. Verify remove → append → lock → Live → seal with a real run home, including removal of multiple earlier stops.
 
 ### P4 · Medium · A late venue list can belong to the wrong station
 
-**Browser check.** Delay Union Station’s nearby results. Change to La Grange, wait for its results, then release Union’s response. Union venues appear beneath the La Grange heading. Selecting one uses the current station with the old venue coordinates.
+**Browser check.** Delay Union Station’s nearby results. Change to La Grange, wait for its results, then release Union’s response. Union venues appear beneath the La Grange heading. Selecting one uses the current station with the old venue coordinates. On a locked route that walk can exceed 120 minutes and trigger P1.
 
 **Where and fix.** `web/src/routes/(app)/plan/[id]/add/+page.svelte:68–96,184–201`. Invalidate both search and nearby requests whenever the station changes. Apply an answer only to the selection and query that initiated it. Reverse response order in a browser test and check the saved station and walk.
 
-### P5 · Medium · A pending staged addition can discard newer edits
+### P5 · Low · A pending staged addition can discard newer edits
 
-**Static trace.** The editor consumes the parked venue and captures the plan before awaiting the station list. On return, it assigns a plan based on that earlier copy. Changes made during the wait can disappear, or Save can proceed without the pending venue. A failed lookup silently appends the venue.
+**Static trace.** The editor consumes the parked venue and captures the plan before awaiting the station list. On return, it assigns a plan based on that earlier copy. Changes made during the wait can disappear, or Save can proceed without the pending venue. A failed lookup silently appends the venue at the end rather than at its insertion point. The window is one `/api/metra/stations` fetch. Switching routes during it can also write route A's plan into route B's editor, which the commit's stale check then refuses with a 409.
 
 **Where and fix.** `web/src/routes/(app)/plan/[id]/edit/+page.svelte:296–313,326–345,428–456`. Guard the lookup by route identity, apply it to the latest plan, wait before Save, and keep failed additions available for retry. Test a delayed station list with an intervening pick and Save.
 
@@ -95,15 +113,15 @@ The extra production-build simulation suite failed three of four checks. The sta
 
 ### L1 · Medium · A bad timetable download can survive a restart
 
-**Fixture check.** Start with a good v1 timetable, return malformed ZIP bytes with HTTP 200 for v2, then restore valid bytes while leaving the published marker at v2. The running loader retained v1 in memory. After restart the loader failed before retrying the ZIP download. The cache was written before validation, and the matching marker sent the cold loader directly to the corrupt file. This can take planning and departure lookups offline together.
+**Fixture check.** Start with a good v1 timetable, return malformed ZIP bytes with HTTP 200 for v2, then restore valid bytes while leaving the published marker at v2. The running loader retained v1 in memory. After restart the loader failed before retrying the ZIP download. The cache was written before validation, and the matching marker sent the cold loader directly to the corrupt file. This can take planning and departure lookups offline together. Separately, `buildSchedule` (`web/src/lib/metra/gtfs.ts:62–74`) does not throw on a ZIP that opens but lacks the expected files, so a warm loader can also replace v1 with an empty schedule.
 
 **Where.** `web/src/lib/server/metra/static.ts:51–65`, `web/src/lib/server/metra/index.ts:8–12`. The network-exception case in `web/tests/unit/static.test.ts:64–87` leaves the old file intact.
 
-**Fix and acceptance check.** Parse and validate the schedule before publication. Atomically publish a complete version, preserve the previous good version and treat an invalid matching cache as a miss. Repeat the sequence above with both a cold and a warm loader.
+**Fix and acceptance check.** Parse and validate the schedule before publication, including its content, for example a nonzero trip count. Atomically publish a complete version, preserve the previous good version and treat an invalid matching cache as a miss. Repeat the sequence above with both a cold and a warm loader.
 
 ### L2 · High · A failed lookup looks like the last train has gone
 
-**Browser check.** During the event with a valid saved route, the next-train service returned 503. The Departure Board displayed “No train left today. Ask the Conductor.” A failed fetch and a successful empty timetable both produce the same empty array. Separately, when the next leg changes within the same route, the old results can remain visible until the new lookup settles.
+**Browser check.** During the event with a valid saved route, the next-train service returned 503. The Departure Board displayed “No train left today. Ask the Conductor.” A failed fetch and a successful empty timetable both produce the same empty array. Separately, when the next leg changes within the same route, the old results can remain visible until the new lookup settles. Offline, Workbox's NetworkFirst rule for `/api/metra/` (`web/vite.config.ts:23–25`) keys on the full URL including `after=`, so it rarely finds a cached answer and a tunnel ends in the same message.
 
 **Where.** `web/src/lib/live/feed.ts:8–11,22–23`, `day.svelte.ts:441–466`, `present.ts:21–23`, `web/src/lib/components/DepartureBoard.svelte:76–78`. The existing tunnel test stubs successful train responses throughout the outage (`web/tests/e2e/offline.spec.ts:20–24`).
 
@@ -111,17 +129,17 @@ The extra production-build simulation suite failed three of four checks. The sta
 
 ### L3 · Medium · A transient settings failure can switch routes
 
-**Fixture check.** With route A selected and B locked more recently, the client and server both returned A. When just the settings read returned 503, both returned B. The client can overwrite A’s cached plan with B and the closing watcher can evaluate the wrong night. The route selected by the Conductor has not changed.
+**Fixture check.** With route A selected and B locked more recently, the client and server both returned A. When just the settings read returned 503, both returned B. The client can overwrite A’s cached plan with B and the closing watcher can evaluate the wrong night. The route selected by the Conductor has not changed. The watcher harm is small: `precheck` (`web/src/lib/server/closing/seal.ts:56–74`) returns not-yet unless B's own closing time has passed, so A's seal usually slips one 30-second tick. The finding needs a second, more recently locked route. Production was not checked for one.
 
-**Where.** `web/src/lib/live/route.ts:9–21`, `web/src/lib/server/currentRoute.ts:7–14`, `web/src/lib/live/day.svelte.ts:341–356`, `web/src/lib/server/closing/watcher.ts:25–29`.
+**Where.** `web/src/lib/live/route.ts:9–21`, `web/src/lib/server/currentRoute.ts:7–14`, `web/src/lib/live/day.svelte.ts:341–356`, `web/src/lib/server/closing/watcher.ts:25–29`. `pocketbase/pb_hooks/current.js:4–7` also swallows every error.
 
-**Fix and acceptance check.** Only fall back on verified absence or an unusable selection. Propagate transient failures to the existing mirror path and skip the watcher tick. Retain tests for genuinely archived or missing choices, and cover independent 429 and 503 responses.
+**Fix and acceptance check.** Only fall back on verified absence or an unusable selection, in all three resolvers, which CLAUDE.md requires to agree. Propagate transient failures to the existing mirror path and skip the watcher tick. Retain tests for genuinely archived or missing choices, and cover independent 429 and 503 responses.
 
 ### L4 · Medium · Recomputing legs can replace a good offline plan with a partial one
 
-**Fixture plus static trace.** With a two-stop plan and no legs, the position helper reported the crawl over one minute after start. Recompute deletes old legs individually, then creates replacements individually. Its queue serializes recomputations but readers fetch stops and legs independently. The client saves any successful pair of reads, even during an incomplete rewrite. A later refresh can correct this, unless the phone has lost signal. The timing of a real interruption was not measured.
+**Fixture plus static trace.** With a two-stop plan and no legs, the position helper reported the crawl over one minute after start. Recompute deletes old legs individually, then creates replacements individually. Its queue serializes recomputations but readers fetch stops and legs independently. The client saves any successful pair of reads, even during an incomplete rewrite. A later refresh can correct this, unless the phone has lost signal. The timing of a real interruption was not measured. If a create fails partway through, the partial leg set also stays in the database until the next recompute.
 
-**Where.** `web/src/lib/server/recompute.ts:57–71`, `web/src/lib/live/day.svelte.ts:299–310,341–347,500–507`, `web/src/lib/offline.ts:64–74`, `web/src/lib/live/current.ts:44–47,57–66,88–100`.
+**Where.** `web/src/lib/server/recompute.ts:57–71`, `web/src/lib/live/day.svelte.ts:299–310,341–347,500–507`, `web/src/lib/offline.ts:64–78`, `web/src/lib/live/current.ts:44–47,57–66,88–100`.
 
 **Fix and acceptance check.** Publish a complete route revision atomically. Keep the last consistent local revision until the new one is complete. Pause leg replacement, open Live, take the browser offline and verify the earlier complete plan survives. Preserve valid legacy routes without a closing leg.
 
@@ -133,17 +151,17 @@ The extra production-build simulation suite failed three of four checks. The sta
 
 ## Privacy and security
 
-### S1 · High · Crew uploads are accessible by link
+### S1 · Medium · Crew uploads are accessible by link
 
 **Evidence.** The file fields for chat and Tab media and for comment attachments omit file protection. The UI uses ordinary full-size and thumbnail URLs. In contrast, the sealed reel explicitly protects its copies. [PocketBase’s file model](https://pocketbase.io/docs/files-handling/#protected-files) allows anyone who knows an unprotected file’s full URL to read it. Random filenames reduce guessability. A forwarded or retained link can outlive crew membership. This is a configuration finding. There is no evidence here that anyone outside the crew saw a file.
 
-**Where.** `pocketbase/pb_migrations/1758700000_live.js:65–80`, `1758860001_comment_media.js:5–8`, `1759900000_closing_snapshots.js:23`, `web/src/lib/components/CrewChat.svelte:40,128`, `Comments.svelte:66,92`. The server already passes a file token in `web/src/lib/server/closing/seal.ts:164–171`.
+**Where.** `pocketbase/pb_migrations/1758700000_live.js:65–80`, `1758860001_comment_media.js:5–8`, `1759900000_closing_snapshots.js:23`, `web/src/lib/components/CrewChat.svelte:40,128`, `Comments.svelte:66,92`, `FreightStrip.svelte:9–11`, `StopSheet.svelte:27–28`. Stop photos (`1758400000_planning.js:78`) and Google place photos (`1758500000_places.js:35`) are unprotected as well. The server already passes a file token in `web/src/lib/server/closing/seal.ts:164–171`.
 
-**Fix and acceptance check.** Add a forward migration for existing private file fields. Use short-lived tokens for originals and thumbnails, renewing them for long-open galleries. Include older user-contributed stop photos in the policy decision. Verify authorized viewing, signed-out denial with a known synthetic URL, revocation, thumbnail refresh, and the reel. Add allowed media types to the live upload field as already done for comments.
+**Fix and acceptance check.** Add a forward migration for existing private file fields. Use short-lived tokens for originals and thumbnails, renewing them for long-open galleries. Include `stop_photos.file` and `places.photos` in the policy decision. Verify authorized viewing, signed-out denial with a known synthetic URL, revocation, thumbnail refresh, and the reel. Add allowed media types to the live upload field as already done for comments.
 
 ### S2 · High · The PocketBase pin predates recommended security updates
 
-**Evidence.** Both the image build and developer download pin 0.40.4, also the version used in this audit. [PocketBase 0.40.5](https://github.com/pocketbase/pocketbase/releases/tag/v0.40.5) recommends upgrading for Go HTTP security fixes that include a possible denial of service. [0.40.6](https://github.com/pocketbase/pocketbase/releases/tag/v0.40.6) adds a thumbnail pixel cap and another Go security update. The app generates thumbnails from uploads. This is an update priority based on vendor guidance. The running image and its exposure were outside the audit.
+**Evidence.** Both the image build and developer download pin 0.40.4, also the version used in this audit. [PocketBase 0.40.5](https://github.com/pocketbase/pocketbase/releases/tag/v0.40.5) recommends upgrading for Go HTTP security fixes that include a possible denial of service. [0.40.6](https://github.com/pocketbase/pocketbase/releases/tag/v0.40.6) adds a thumbnail pixel cap and another Go security update. The app generates thumbnails from uploads. This is an update priority based on vendor guidance. The running image and its exposure were outside the audit. The 0.40.6 notes also say it is likely the last release published on GitHub, with later updates coming from another host. `pocketbase/Dockerfile` and `scripts/pb-download.sh` download binaries and checksums from GitHub releases, so an upgrade past 0.40.6 needs a new source and verification step.
 
 **Where.** `pocketbase/Dockerfile:2–12`, `scripts/pb-download.sh:3`, `scripts/backup.py:81`.
 
@@ -151,15 +169,15 @@ The extra production-build simulation suite failed three of four checks. The sta
 
 ### S3 · Medium · A staging refresh copies outstanding invitations
 
-**Evidence.** Restoration extracts the whole database. The staging clock initialization rotates PocketBase token secrets, but invitation and signup records use separate stored hashes. The same signup handlers and mail service are present in staging. A link active at snapshot time can remain active there even after production revokes it. This matters when staging is reachable and the invitation has remaining seats. It does not issue production sessions.
+**Evidence.** Restoration extracts the whole database. The staging clock initialization rotates PocketBase token secrets, but invitation and signup records use separate stored hashes. The same signup handlers and mail service are present in staging. A link active at snapshot time can remain active there even after production revokes it. This matters when staging is reachable and the invitation has remaining seats. It does not issue production sessions, but a staging account can read the full copy of production data: chat, photos, people and email addresses. SMTP is configured on staging (`compose.staging.yml:25–30`, `pocketbase/pb_hooks/config.pb.js:14–19`), so verification codes are delivered.
 
 **Where.** `scripts/staging_from_prod.py:38–50`, `pocketbase/pb_hooks/stagingClock.js:10–25`, `links.js:9–19`, `join.js:51–62,149–163`, `join.pb.js:3–6`, `compose.staging.yml:21–31`, `docs/OPERATIONS.md:476–485`.
 
 **Fix and acceptance check.** On a new import, retire copied invitations and clear signup state before staging serves requests, or disable signup on staging. Test that a copied active invitation is unusable and that ordinary staging restarts preserve intentionally issued staging state.
 
-### S4 · Medium · Production services receive the entire environment file
+### S4 · Low · Production services receive the entire environment file
 
-**Evidence.** Both production app containers import the whole root environment file, including values intended for the tunnel or staging if configured as documented. This increases the impact of a single service failure or accidental environment dump. The staging configuration already demonstrates a narrower pattern. No secret values were inspected for this finding.
+**Evidence.** Both production app containers import the whole root environment file, including values intended for the tunnel or staging if configured as documented. This increases the impact of a single service failure or accidental environment dump. The staging configuration already demonstrates a narrower pattern. No secret values were inspected for this finding. This is defense in depth on a single host.
 
 **Where.** `compose.yml:7,34`, `compose.staging.yml:8–13,20–31,54–67`, `scripts/check-compose.sh:5–22`.
 
@@ -184,15 +202,15 @@ The remaining full-tree entries include test, mail, build and serialization tool
 
 ### A1 · Medium · A second tab can restore a signed-out session
 
-**Browser check.** In a shared browser context, delay the second tab’s session check. Log out of the first tab and confirm its cookie is gone. Complete the delayed check, then reopen the first tab. The saved identity returns. The cookie store reads shared cookies at initialization, but later responses compare only the token in that tab’s memory. This is particularly relevant on shared devices.
+**Browser check.** In a shared browser context, delay the second tab’s session check. Log out of the first tab and confirm its cookie is gone. Complete the delayed check, then reopen the first tab. The saved identity returns. The cookie store reads shared cookies at initialization, but later responses compare only the token in that tab’s memory. This is particularly relevant on shared devices. Any other `authStore.save` in the stale tab, such as a rename (`web/src/routes/(app)/account/+page.svelte:9`), also re-persists the session without any delay. Logout is client-only, so the token stays valid on the server until it expires.
 
 **Where.** `web/src/lib/pb.ts:13–35,109–135`, `web/src/routes/(app)/+layout.svelte:34–42`. The existing test at `web/tests/unit/refreshSession.test.ts:71–89` changes one in-memory store.
 
 **Fix and acceptance check.** Propagate session changes across tabs, recheck the current shared session before persisting a pending result and reconcile on page restore. Cover both logout and a switch to a second user, with and without a delayed response. Neither tab should restore the previous identity.
 
-### A2 · Medium · Live acknowledgements and late profile edits can follow the wrong user
+### A2 · Low · Live acknowledgements and late profile edits can follow the wrong user
 
-**Static trace.** The Live singleton scopes activity to route and day. Teardown stops timers but retains acknowledgement lists and pending actions. On a same-document switch to another account, an earlier “Got it” can suppress that person’s Bulletin while reload is pending or fails. Independently, two rename controls pair a completed update’s old profile with whichever token is current at return time. This can show the wrong identity or controls. Server authorization still uses the token.
+**Static trace.** The Live singleton scopes activity to route and day. Teardown stops timers but retains acknowledgement lists and pending actions. On a same-document switch to another account, an earlier “Got it” can suppress that person’s Bulletin while reload is pending or fails. Independently, two rename controls pair a completed update’s old profile with whichever token is current at return time. This can show the wrong identity or controls. Server authorization still uses the token. Both need a same-document account switch during an in-flight request or a failed read, so the effect is on screen and temporary.
 
 **Where.** `web/src/lib/live/day.svelte.ts:232–249,268–280,365–379,541–549`, `web/src/routes/(app)/+layout.svelte:19–32`, `web/src/routes/(app)/account/+page.svelte:9`, `web/src/lib/components/PersonWindow.svelte:48–51`.
 
@@ -206,7 +224,7 @@ The remaining full-tree entries include test, mail, build and serialization tool
 
 ### A4 · Low · An unread alert can return on an off-day
 
-**Static trace.** The top-level alert poll clears its timer and badge when the route turns out to be for another day. A preceding fetch can still assign its result after that cleanup. No new off-day poll is scheduled to correct the dot.
+**Static trace.** The top-level alert poll clears its timer and badge when the route turns out to be for another day. A preceding fetch can still assign its result after that cleanup. No new off-day poll is scheduled to correct the dot. `offDay` starts false because no route is known at mount, so the first fetch begins before the route resolves. Every cold open on an off-day where alerts answer after the route hits this race.
 
 **Where and fix.** `web/src/routes/+layout.svelte:28–42`. Discard stale results on cleanup. Resolve an in-flight alert after discovering the off-day and assert the badge stays clear.
 
@@ -216,21 +234,23 @@ The remaining full-tree entries include test, mail, build and serialization tool
 
 **Static trace.** The development database defaults to separate storage but binds the same host port 8090 as production. If production occupies that port, local PocketBase cannot start there. The documented web command can still reach production, and the environment file can supply working admin credentials. The web watcher asks to seal an eligible route every 30 seconds even without a browser edit. There is no claim this has occurred.
 
+**Stronger than the port conflict.** `justfile:1` sets `dotenv-load`, so `just web` exports the root `.env`, including the production `PUBLIC_PB_URL`, into the process environment. Vite lets the process environment override every `.env` file, `.env.local` included (`web/node_modules/vite/dist/node/chunks/node.js:5730`). The override described in `docs/OPERATIONS.md:32–34` therefore never applies under `just web`. The browser and the server both point at production whatever holds port 8090. The watcher starts on the first page request and then ticks every 30 seconds.
+
 **Where.** `justfile:1,10–14`, `.env.example:3–8`, `scripts/pb-dev.sh:13–15`, `compose.yml:26`, `docs/OPERATIONS.md:26–35`, `web/src/lib/server/env.ts:10–12`, `web/src/lib/pb.ts:39`, `web/src/hooks.server.ts:8–9`, `web/src/lib/server/closing/watcher.ts:25–29`.
 
-**Fix and acceptance check.** Give development its own port, data root, credentials and internal secret. Set both PocketBase URLs explicitly and refuse live and staging destinations before startup. Disable automatic sealing in development unless explicitly enabled. Test configuration resolution with production-like sentinel values, without connecting to any real stack.
+**Fix and acceptance check.** Stop `just web` from exporting production values. Give development its own port, data root, credentials and internal secret. Set both PocketBase URLs explicitly and refuse live and staging destinations before startup. Disable automatic sealing in development unless explicitly enabled. Test configuration resolution with production-like sentinel values, without connecting to any real stack.
 
-### O2 · Medium · Staging can accept a broken refresh or roll it back in the wrong order
+### O2 · Low · Staging can accept a broken refresh or roll it back in the wrong order
 
-**Fixture check.** A mocked 404 for each health endpoint was accepted as healthy. A failed refresh with mocked Compose calls showed the old files already restored when the second stop was requested. A partially running container could still be using the new files when they are removed. A false success also discards the previous directories, although a separate backup may still exist.
+**Fixture check.** A mocked 404 for each health endpoint was accepted as healthy. A failed refresh with mocked Compose calls showed the old files already restored when the second stop was requested. A partially running container could still be using the new files when they are removed. A false success also discards the previous directories, although a separate backup may still exist. Each staging data folder is bind-mounted separately (`compose.staging.yml:39,69–71`), so a running container keeps the old, removed folder and does not touch the restored one. The wrong order is mostly cosmetic. The accepted 404 is the material part.
 
 **Where.** `scripts/staging_from_prod.py:57–85,103–119`. Tests in `scripts/test_staging_from_prod.py:100–134` check final contents and call order separately.
 
 **Fix and acceptance check.** Require expected success responses, stop both services before changing any mounted files on rollback, preserve both copies if stopping fails, and verify health again after restoring. Record directory contents at each mocked Compose call. Cover both 404 and partial startup.
 
-### O3 · Medium · The Places budget can lose usage and skips text searches
+### O3 · Low · The Places budget can lose usage and skips text searches
 
-**Fixture and static checks.** Staging replaces its counters with the snapshot’s when it swaps `places/`. A synthetic count of 90 became 4. A truncated counter file was read as a new month and allowed another call after exhausting a one-call limit. Text search from the picker and automatic venue matching use no local counter. Production and staging share a key. External console quotas may cap usage independently and were not inspected. No actual charge is inferred.
+**Fixture and static checks.** Staging replaces its counters with the snapshot’s when it swaps `places/`. A synthetic count of 90 became 4. A truncated counter file was read as a new month and allowed another call after exhausting a one-call limit. Text search from the picker and automatic venue matching use no local counter. Production and staging share a key. External console quotas may cap usage independently and were not inspected. No actual charge is inferred. A truncated counter needs a crash during the non-atomic write (`cache.ts:10`).
 
 **Where.** `scripts/staging_from_prod.py:14,44–50,71–76`, `compose.staging.yml:62`, `web/src/lib/server/places/budget.ts:5,20–28`, `cache.ts:4–10`, `attach.ts:143`, `web/src/routes/api/places/search/+server.ts:18`.
 
@@ -238,7 +258,7 @@ The remaining full-tree entries include test, mail, build and serialization tool
 
 ### O4 · Medium · The rehearsal launcher looks in the old recording location
 
-**Static trace.** Capture and indexing use the external data home. Named sources in the launcher still resolve inside checkout-relative `data/recordings`. The fixture path is separate, so a green simulation suite can miss a failure with a real recording. The existing test explicitly creates the obsolete directory.
+**Static trace.** Capture and indexing use the external data home. Named sources in the launcher still resolve inside checkout-relative `data/recordings`. The fixture path is separate, so a green simulation suite can miss a failure with a real recording. The existing test explicitly creates the obsolete directory. The launcher's usage text still says "an ID under data/recordings" (`web/src/lib/labels.ts:509`).
 
 **Where.** `web/scripts/record.mjs:32`, `web/scripts/index-recording.mjs:14`, `web/scripts/sim.mjs:14,65`, `web/src/lib/server/sim/source.ts:25–28`, `web/tests/unit/simSource.test.ts:21–28`.
 
