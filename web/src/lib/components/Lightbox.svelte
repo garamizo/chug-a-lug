@@ -5,6 +5,8 @@
   import { copy } from '$lib/labels';
   import { closeLightbox } from '$lib/nav';
   import { privateUrl } from '$lib/files.svelte';
+  import { untrack } from 'svelte';
+  import type { LightboxItem } from '$lib/types';
   const box = $derived(page.state.lightbox);
   let dialog = $state<HTMLDialogElement>();
   let track = $state<HTMLDivElement>();
@@ -14,6 +16,16 @@
     else if (!box && dialog.open) dialog.close();
   });
   $effect(() => { if (box && track) track.scrollTo({ left: track.clientWidth * box.index }); });
+  // A URL holds steady once shown: a token renewal (every pageshow, online and ~45 minutes) would
+  // otherwise restart a playing video and refetch every picture. It follows the token only before
+  // the first one arrives, and takes a fresh one when loading fails (an expired token).
+  let reloads = $state<Record<string, number>>({});
+  function src(item: LightboxItem, thumb?: string): string {
+    void reloads[item.record.id + '/' + item.file];
+    const options = thumb ? { thumb } : {};
+    return untrack(() => privateUrl(item.record, item.file, options)) || privateUrl(item.record, item.file, options);
+  }
+  const reload = (item: LightboxItem) => { const key = item.record.id + '/' + item.file; reloads[key] = (reloads[key] ?? 0) + 1; };
 </script>
 
 <!-- A native modal dialog: opened after the stop sheet's own showModal(), it stacks above it in the
@@ -24,11 +36,11 @@
     <button type="button" class="close" onclick={closeLightbox} aria-label={copy.closeViewer} data-testid="lightbox-close">✕</button>
     <div class="track" bind:this={track}>
       {#each box.items as item, i (i)}
-        <!-- URLs follow the current file token, so a long-open viewer keeps loading. -->
-        {@const full = privateUrl(item.record, item.file)}
+        <!-- URLs come from src(): steady while shown, renewed after a failed load. -->
+        {@const full = src(item)}
         <figure>
-          {#if item.kind === 'video'}<!-- svelte-ignore a11y_media_has_caption --><video src={full} controls playsinline preload={i === box.index ? 'metadata' : 'none'}></video>
-          {:else}<img src={privateUrl(item.record, item.file, { thumb: item.thumb })} alt="" loading="lazy" decoding="async" />{/if}
+          {#if item.kind === 'video'}<!-- svelte-ignore a11y_media_has_caption --><video src={full} controls playsinline preload={i === box.index ? 'metadata' : 'none'} onerror={() => reload(item)}></video>
+          {:else}<img src={src(item, item.thumb)} alt="" loading="lazy" decoding="async" onerror={() => reload(item)} />{/if}
           <figcaption>{#if item.caption}{item.caption} · {/if}<a href={full} target="_blank" rel="noopener" download>{copy.downloadOriginal}</a></figcaption>
         </figure>
       {/each}

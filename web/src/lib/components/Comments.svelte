@@ -64,7 +64,7 @@
   }
   // A note is the server's record of a clone or rename: only the admin may clear one away.
   const canDelete = (c: Comment) => c.kind ? !!$auth.user?.is_admin : c.user === me || !!$auth.user?.is_admin;
-  const isVideo = (c: Comment) => /\.(mp4|mov|webm)$/i.test(c.file ?? '');
+  const isVideo = (c: Comment) => /\.(mp4|mov|webm|3gpp?)$/i.test(c.file ?? '');
   const withFiles = $derived(comments.filter((c) => c.file));
   const viewer = $derived<LightboxItem[]>(withFiles.map((c) => fileItem(c, c.file!, '1200x0', isVideo(c) ? 'video' : 'image', c.expand?.user?.name ?? '')));
 </script>

@@ -1,5 +1,6 @@
 import io
 import os
+import shutil
 import tempfile
 import unittest
 from unittest import mock
@@ -92,6 +93,18 @@ class Replace(Base):
         with self.assertRaises(RuntimeError):
             self.replace(health)
         self.assertEqual((self.staging / 'places/budget.json').read_text(), 'local plus one')
+
+    def test_first_rollback_keeps_calls_the_failed_run_made(self):
+        shutil.rmtree(self.staging / 'places', ignore_errors=True)
+        checks = []
+        def health():
+            if not checks:
+                write(self.staging / 'places/budget.json', 'one call')
+            checks.append(1)
+            return len(checks) > 1
+        with self.assertRaises(RuntimeError):
+            self.replace(health)
+        self.assertEqual((self.staging / 'places/budget.json').read_text(), 'one call')
 
     def test_rollback_stops_before_moving_data_and_rechecks(self):
         snapshots = []

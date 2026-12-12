@@ -261,7 +261,7 @@
     move: (stopId, dir) => { const r = stageStation({ kind: 'move', stopId, dir }); if (!r.ok) error = r.message; },
     remove: (stopId) => { const r = stageStation({ kind: 'remove', stopId }); if (!r.ok) error = r.message; },
     add: (stationId, side) => {
-      if (adding) return;
+      if (adding || failedAdd) return;
       // A rename in flight from the name box (its blur can land right before this click) has to
       // land before the plan is parked, or a slow "ok" answer only updates the departed editor's
       // state — see `renaming`'s comment. A refused rename leaves its error under the box and the
@@ -322,7 +322,8 @@
         const { plan: next, result } = addStopIntent(plan, stop, at, opts);
         plan = next;
         void tick().then(() => view?.announce(result));
-      }, () => { if (data.id === routeId) failedAdd = stop; })
+      })
+      .catch(() => { if (data.id === routeId) failedAdd = stop; })
       .finally(() => { if (data.id === routeId) adding = false; });
   }
 
@@ -358,18 +359,27 @@
     pending = { id: newRecordId(), text: bulletinText(changes), kind: bulletinKind(changes) };
   }
 
+  // The wording each Bulletin id was first sent with: a retry that finds its Save already landed
+  // published that wording, not any edit made since.
+  const firstSent = new Map<string, string>();
   async function commit(bulletin: { id: string; kind: BulletinKind; body: string } | null) {
     if (!plan) return;
     pending = null; saving = true; saveError = '';
+    if (bulletin && !firstSent.has(bulletin.id)) firstSent.set(bulletin.id, bulletin.body);
     try {
       await clientClock.ready();
       if (clientClock.enabled && (previewPending || previewFailed || previewRevision !== clientClock.revision)) throw new Error(copy.simClockConflict);
-      const res = await api<{ ok: boolean; impossible: number }>('/api/plan/commit', {
+      const res = await api<{ ok: boolean; impossible: number; already?: boolean }>('/api/plan/commit', {
         method: 'POST', json: { ...commitPayload(plan, data.id), bulletin, ...(clientClock.enabled ? { clockRevision: previewRevision } : {}) }
       });
       // The write landed either way: a leftover park from an abandoned trip to the picker has no
       // reason to survive a save that superseded it.
       clearParked();
+      // A retry of a Save that had landed: whatever was edited in the Bulletin since did not go out.
+      if (res.already && bulletin && firstSent.get(bulletin.id) !== bulletin.body) {
+        saveError = copy.savedEarlier;
+        return;
+      }
       if (res.impossible > 0) {
         // Saved, but a later leg has no train: stay on the editor so the Conductor can fix it and
         // save again, rather than navigating away as though this were a plain success.

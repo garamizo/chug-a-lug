@@ -32,15 +32,15 @@ A second review of the remediation, by Claude and Codex, found gaps that the ori
 | --- | --- |
 | P2 | The route editor reads past the service worker's record cache, and checks that its stops and legs belong to the revision it loaded. A stop write outside Save on a locked route now advances that revision. |
 | P1, L4 | The batch limit rises to 200 operations, so Save and recompute no longer fail near 23 stops. |
-| A1, A2 | Saving a record for the current token defers to the shared cookie, so the SDK's automatic save after a profile update cannot restore a signed-out session. Pages remount when the signed-in account changes, and a comment upload stays with the account that started it. |
-| S1 | The photo viewer stores file identities and builds each URL from the current token. Galleries are keyed by file name. File tokens last one hour. Closing Time mints a token for each picture it copies. Chat and the Tab also accept 3GPP video. |
-| L1 | A timetable is accepted only when one of the planner's routes has a trip that runs on at least one day. |
-| L2 | Train lookups bypass the service worker cache. When there is nothing left to look up, the Departure Board no longer shows that it is still working out the trains. |
-| P4, P5 | Search results must match the query that is still showing. If the station list cannot be loaded, the new stop waits for a retry and Save stays disabled. The stop is no longer appended after the return stops. |
-| Save retry | A retry recognises an already-published edit before checking the simulation clock, even if the Bulletin wording changed. |
-| O1, O3, O4 | `npm run preview` has the same local-only guard as `npm run dev`. A staging rollback keeps the Places calls made by the failed run. Capture, indexing and rehearsal read the data home from the checkout's `.env` in the same way. |
+| A1, A2 | Saving a record for the current token defers to the shared cookie, so the SDK's automatic save after a profile update cannot restore a signed-out session. Pages remount and an unsent Bulletin is dropped when the signed-in account changes, and a comment upload stays with the account that started it. |
+| S1 | The photo viewer stores file identities and builds each URL from the current token. Galleries are keyed by file name. File tokens last one hour. An open viewer keeps each URL until loading fails, so a token renewal does not restart a video. Closing Time mints a token for each picture it copies. Crew chat and planner comments also accept 3GPP video; Tab proofs stay images. |
+| L1 | A timetable is accepted only when one of the planner's routes has a trip that runs on at least one real date, after cancellations. |
+| L2 | Train lookups bypass the service worker cache. When there is no train left to catch, the Departure Board says so instead of “No train left today” or a perpetual lookup. |
+| P4, P5 | Search results show only while they match the query in the box. If the station list cannot be loaded, the new stop waits for a retry, no other stop can be added, and Save stays disabled. The stop is no longer appended after the return stops. |
+| Save retry | A retry recognises an already-published edit before checking the simulation clock. If the Bulletin wording changed, the editor says it went out as first written. |
+| O1, O3, O4 | `npm run preview` has the same local-only guard as `npm run dev` and uses its port, where the local PocketBase sends recomputes. A staging rollback keeps the Places calls made by the failed run, including on a first refresh. Capture, indexing and rehearsal read the data home from the checkout's `.env` in the same way. |
 
-Verification on the follow-up: 1,274 unit tests and Svelte check with zero errors or warnings; 253 browser tests; 5 clock tests; 12 simulation and 4 production offline tests; 237 hook and migration tests; 24 Python tests; 19 Compose checks.
+Verification on the follow-up: 1,275 unit tests and Svelte check with zero errors or warnings; 255 browser tests; 5 clock tests; 12 simulation and 4 production offline tests; 237 hook and migration tests; 25 Python tests; 19 Compose checks.
 
 ### Verification after fixes
 

@@ -83,7 +83,7 @@ export const POST: RequestHandler = async ({ request }) => {
       const base = itinerary.plan_revision ?? '';
       if (base === revision) {
         const saved = await pb.collection('legs').getFullList({ filter: pb.filter('itinerary = {:id}', { id }) });
-        return json({ ok: true, legs: saved.length, impossible: 0, broadcast });
+        return json({ ok: true, already: true, legs: saved.length, impossible: 0, broadcast });
       }
       const context = await simulationClock.readContext();
       if (context.enabled && body.clockRevision !== context.revision) throw new ClockServiceError(409, 'simClockConflict', context);

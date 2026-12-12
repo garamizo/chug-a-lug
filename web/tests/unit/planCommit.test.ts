@@ -393,6 +393,8 @@ describe('POST /api/plan/commit', () => {
     state.writes = [];
     const again = await call({ ...rideable, bulletin: { ...bulletin, body: 'Holding a little longer.' } });
     expect(again.status).toBe(200);
+    // The editor must say the Bulletin already went out as first written.
+    expect(await again.json()).toMatchObject({ ok: true, already: true });
     expect(state.writes).toEqual([]);
   });
 

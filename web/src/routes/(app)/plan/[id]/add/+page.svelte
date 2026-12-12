@@ -74,6 +74,9 @@
   }
 
   let searchSeq = 0;
+  // Results stay on screen only while the box still holds the words they answer.
+  let resultsFor = $state('');
+  const shownResults = $derived(results && query.trim() === resultsFor ? results : null);
   async function search(event: SubmitEvent) {
     event.preventDefault();
     if (!station || query.trim().length < 2) return;
@@ -81,8 +84,8 @@
     const selected = selection, ticket = ++searchSeq, q = query.trim();
     const mine = () => selection === selected && ticket === searchSeq;
     busy = 'search'; error = '';
-    try { const rows = (await api<{ venues: Venue[] }>(`/api/places/search?q=${encodeURIComponent(q)}&station=${encodeURIComponent(station.id)}`)).venues; if (mine() && query.trim() === q) results = rows; }
-    catch (err) { if (!mine()) return; results = null; error = (err as Error).message; }
+    try { const rows = (await api<{ venues: Venue[] }>(`/api/places/search?q=${encodeURIComponent(q)}&station=${encodeURIComponent(station.id)}`)).venues; if (mine() && query.trim() === q) { results = rows; resultsFor = q; } }
+    catch (err) { if (!mine() || query.trim() !== q) return; results = null; error = (err as Error).message; }
     finally { if (mine()) busy = ''; }
   }
 
@@ -167,7 +170,7 @@
 
   const tid = (v: Venue) => `venue-${v.id.replace(/\//g, '-') || 'manual'}`;
   // A tapped venue opens its sheet first; Add stop there is what adds it.
-  const openVenueObj = $derived([...(nearby ?? []), ...(results ?? [])].find((v) => tid(v) === sheetVenueId()) ?? null);
+  const openVenueObj = $derived([...(nearby ?? []), ...(shownResults ?? [])].find((v) => tid(v) === sheetVenueId()) ?? null);
   // Nearby row text drops the kind (the group heading says it): rating first when there is one,
   // then distance, then address.
   const venueSummary = (v: Venue) => {
@@ -219,16 +222,16 @@
     <input bind:value={query} placeholder={copy.searchPlaceholder} minlength="2" data-testid="search-input" />
     <button type="submit" disabled={!!busy} data-testid="search-button">{busy === 'search' ? copy.searching : copy.search}</button>
   </form>
-  {#if results}
-    {#if results.length === 0}<p>{copy.noSearchResults}</p>{/if}
+  {#if shownResults}
+    {#if shownResults.length === 0}<p>{copy.noSearchResults}</p>{/if}
     <ul class="venues">
-      {#each results as v (v.id)}
+      {#each shownResults as v (v.id)}
         <li><button type="button" onclick={() => openVenue(tid(v))} disabled={!!busy} data-testid={tid(v)}>
           <strong>{v.name}</strong><span>{copy[`kind_${v.kind}`]}{v.address ? ` · ${v.address}` : ''}</span>
         </button></li>
       {/each}
     </ul>
-    {#if results.length}<p class="attribution">{copy.googleAttribution}</p>{/if}
+    {#if shownResults.length}<p class="attribution">{copy.googleAttribution}</p>{/if}
   {/if}
 
   <h2>{copy.manualAdd}</h2>

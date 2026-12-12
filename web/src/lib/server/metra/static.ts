@@ -3,10 +3,30 @@
 import { mkdir, readFile, writeFile, rename, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildSchedule, ROUTE_IDS, unzipGtfs, type Schedule } from '$lib/metra/gtfs';
+import { buildSchedule, ROUTE_IDS, servicesOn, unzipGtfs, type Schedule } from '$lib/metra/gtfs';
 
 export type StaticConfig = { url: string; publishedUrl: string; dataDir: string; fetchImpl?: typeof fetch; refreshMs?: number };
 export type StaticStatus = { publishedAt: string; loadedAt: string; source: 'file' | 'download' | 'cache' | 'none' };
+
+/** Usable: on at least one real date, after cancellations, a planner line has a trip that runs. */
+export function runsSomeDay(s: Schedule): boolean {
+  const lines = new Set<string>(ROUTE_IDS);
+  const planner = new Set(s.trips.filter((t) => t.stops.length > 1 && lines.has(t.routeId)).map((t) => t.serviceId));
+  const dates = new Set<string>();
+  for (const [id, svc] of s.services) {
+    if (!planner.has(id) || !/^\d{8}$/.test(svc.start) || !/^\d{8}$/.test(svc.end)) continue;
+    const day = new Date(Date.UTC(+svc.start.slice(0, 4), +svc.start.slice(4, 6) - 1, +svc.start.slice(6, 8)));
+    // A published calendar spans months, not years; the cap only bounds a malformed one.
+    for (let i = 0; i < 800; i++, day.setUTCDate(day.getUTCDate() + 1)) {
+      const ymd = day.toISOString().slice(0, 10).replace(/-/g, '');
+      if (ymd > svc.end) break;
+      dates.add(ymd);
+    }
+  }
+  for (const [id, byDate] of s.exceptions) if (planner.has(id)) for (const ymd of byDate.keys()) dates.add(ymd);
+  for (const ymd of dates) for (const id of servicesOn(s, ymd)) if (planner.has(id)) return true;
+  return false;
+}
 
 export function createStaticLoader(cfg: StaticConfig) {
   const fetchImpl = cfg.fetchImpl ?? fetch;
@@ -21,13 +41,7 @@ export function createStaticLoader(cfg: StaticConfig) {
 
   const parse = (bytes: Uint8Array, publishedAt: string) => {
     const result = buildSchedule(unzipGtfs(bytes), publishedAt);
-    // Usable means a planner line has a trip that runs on some day: by weekday pattern or added date.
-    const runs = (serviceId: string) => result.services.get(serviceId)?.days.some(Boolean) ||
-      [...(result.exceptions.get(serviceId)?.values() ?? [])].includes(1);
-    const lines = new Set<string>(ROUTE_IDS);
-    if (!result.stations.size || !result.trips.some(t => t.stops.length > 1 && lines.has(t.routeId) && runs(t.serviceId))) {
-      throw new Error('GTFS schedule has no running service');
-    }
+    if (!result.stations.size || !runsSomeDay(result)) throw new Error('GTFS schedule has no running service');
     return result;
   };
   const build = (bytes: Uint8Array, publishedAt: string, source: StaticStatus['source']) => {

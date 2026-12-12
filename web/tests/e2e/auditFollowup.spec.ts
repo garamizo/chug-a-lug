@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { clearRoutes, login, seedLockedCrawl } from './helpers';
+import { copy } from '../../src/lib/labels';
 
 const ADMIN = process.env.ADMIN_PASSWORD ?? 'admin-test-password';
 const CREW = process.env.CREW_PASSWORD ?? 'crew-test-password';
@@ -63,4 +64,34 @@ test('a late search answer does not appear under a different query', async ({ pa
   await answered;
   await expect(page.getByText('first Tap')).toHaveCount(0);
   await expect(page.getByTestId('search-button')).toBeEnabled();
+});
+
+test('results already shown disappear when the query changes', async ({ page }) => {
+  const { itineraryId: id } = await openEditor(page, 'Search Shown');
+  await page.route('**/api/places/nearby**', route => route.fulfill({ json: { venues: [] } }));
+  await page.route('**/api/places/search**', route => route.fulfill({ json: { venues: [{ source: 'google', name: 'First Tap', id: 'found', kind: 'bar', lat: 41.87, lon: -87.638 }] } }));
+  await page.goto('/plan/' + id + '/add');
+  await page.getByTestId('station-select').selectOption('CUS');
+  await page.getByTestId('search-input').fill('first');
+  await page.getByTestId('search-button').click();
+  await expect(page.getByText('First Tap')).toBeVisible();
+  await page.getByTestId('search-input').fill('second');
+  await expect(page.getByText('First Tap')).toHaveCount(0);
+});
+
+test('a retry with an edited Bulletin says the first wording went out', async ({ page }) => {
+  const seeded = await openEditor(page, 'Edited Retry');
+  await page.route('**/api/plan/commit', async (route) => {
+    const response = await route.fetch();
+    expect(response.ok()).toBe(true);
+    await route.abort('failed');
+  }, { times: 1 });
+  await page.getByTestId('save-plan').click();
+  await page.getByTestId('bulletin-body').fill('Meet at 5:15.');
+  await page.getByTestId('bulletin-send').click();
+  await expect(page.locator('.savebar').getByRole('alert')).toBeVisible();
+  await page.getByTestId('bulletin-body').fill('Meet at 5:45.');
+  await page.getByTestId('bulletin-send').click();
+  await expect(page.locator('.savebar').getByRole('alert')).toHaveText(copy.savedEarlier);
+  await expect(page).toHaveURL(new RegExp(`/plan/${seeded.itineraryId}/edit$`));
 });

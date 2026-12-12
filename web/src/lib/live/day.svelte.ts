@@ -473,8 +473,9 @@ export class LiveDay {
 
   get trainNotice(): string {
     const journey = this.journey;
-    // No journey: nothing left to ask (riding home, or the night is over). Only a pending ask is "working".
-    if (!journey) return '';
+    // No journey: nothing left to ride from here (riding home, home is a walk away, the night is
+    // over). Not "no train left", which means a train was wanted and none runs.
+    if (!journey) return copy.noTrainNeeded;
     if (this.trainKey !== journey.key) return copy.computing;
     if (!this.trainFailed) return '';
     // Several venues can share one station. A walk to the next venue is not a train departure.
@@ -580,7 +581,7 @@ export class LiveDay {
       ...['drink_entries', 'media', 'chat_messages', 'reactions', 'users'].map((name) => subscribe(name, '', () => void this.loadFeed()))
     ];
     return () => {
-      this.session++; this.enterScope(false);
+      this.session++; this.enterScope(false); this.composing = false;
       stopped = true; this.resetSnapshotAsk(true); this.routeRead++; this.feedRead++; this.bulletinRead++; revisionRefresh(); this.trainRead++; this.alertRead++; clearInterval(replayPoll); clearTimeout(refreshTimer);
       clearInterval(tick); clearInterval(poll); unsubs.forEach((u) => u());
       if (typeof window !== 'undefined') window.removeEventListener('online', online);

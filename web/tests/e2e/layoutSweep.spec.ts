@@ -193,7 +193,14 @@ test('Conductor pages', async ({ page }) => {
     { name: 'crew access', open: async (p) => { await p.unroute('**/api/places/nearby**'); await p.goto('/crew/access'); }, ready: (p) => p.getByTestId('manifest-person') },
     { name: 'manifest edit window', open: async (p) => { await p.goto('/crew/access'); await p.getByTestId('edit-person').first().click(); }, ready: (p) => p.getByTestId('person-window') },
     { name: 'notifications, Conductor', open: (p) => p.goto('/notifications'), ready: (p) => p.getByTestId('action-bulletin') },
-    { name: 'notifications, Bulletin composer', open: (p) => p.getByTestId('action-bulletin').click(), ready: (p) => p.getByTestId('bulletin-sheet') }
+    { name: 'notifications, Bulletin composer', open: (p) => p.getByTestId('action-bulletin').click(), ready: (p) => p.getByTestId('bulletin-sheet') },
+    // No station list on the way back: the new stop is held for a retry.
+    { name: 'locked-route editor, stop held', open: async (p) => {
+        await p.goto(`/plan/${ids.itineraryId}/add?station=NAPERVILLE&side=left`);
+        await p.getByTestId('manual-name').fill('Held For Retry');
+        await p.route('**/api/metra/stations**', (r) => r.fulfill({ status: 503, body: '{}' }));
+        await p.getByTestId('manual-add').click();
+      }, ready: (p) => p.getByTestId('add-failed') }
   ]);
 });
 

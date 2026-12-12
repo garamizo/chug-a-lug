@@ -495,7 +495,7 @@ describe('before the crawl the board waits for the planned train', () => {
     day.realNow = new Date('2026-12-26T19:10:00Z');
     expect(day.here?.stop?.id).toBe('b');
     expect(day.journey).toBeNull();
-    expect(day.trainNotice).toBe('');
+    expect(day.trainNotice).toBe(copy.noTrainNeeded);
   });
 
   it('prefers the planned train even when an earlier one is in the list', async () => {

@@ -57,10 +57,10 @@ def replace_staging(prod_snapshot, staging_home, compose, healthy):
     def roll_back(reason):
         # Keep both versions in place if Compose cannot release the bind mounts.
         compose(["stop"])
-        # The failed run may already have spent paid calls: its counter goes back with the old data.
+        # The failed run may already have spent paid calls: its counter goes back with the old data,
+        # or stays on its own when staging had no places/ before (a first refresh).
         counter = home / "places" / "budget.json"
-        if "places" in placed and counter.is_file() and (home / "places.previous").is_dir():
-            shutil.copy2(counter, home / "places.previous" / "budget.json")
+        spent = counter.read_bytes() if "places" in placed and counter.is_file() else None
         for name in SWAPPED:
             previous = home / f"{name}.previous"
             if previous.exists():  # also catches a swap that died between its two renames
@@ -69,6 +69,9 @@ def replace_staging(prod_snapshot, staging_home, compose, healthy):
             elif name in placed:
                 shutil.rmtree(home / name, ignore_errors=True)
             shutil.rmtree(home / f"{name}.new", ignore_errors=True)
+        if spent is not None:
+            (home / "places").mkdir(exist_ok=True)
+            (home / "places" / "budget.json").write_bytes(spent)
         compose(["up", "-d"])
         if not healthy():
             raise RuntimeError(f"{reason}. Restored staging data but services failed health checks.")

@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "bash ../scripts/dev-env.sh vite dev --host 127.0.0.1 --port 5173 --strictPort",
     "build": "vite build",
-    "preview": "bash ../scripts/dev-env.sh vite preview --host 127.0.0.1 --port 4173 --strictPort",
+    "preview": "bash ../scripts/dev-env.sh vite preview --host 127.0.0.1 --port 5173 --strictPort",
     "prepare": "svelte-kit sync",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "test": "vitest run tests/unit",

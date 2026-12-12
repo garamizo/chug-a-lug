@@ -350,6 +350,8 @@ export const copy = {
   closingCheers: 'Cheers',
   closingRetry: 'Try again',
   addStopFailed: 'The new stop could not be placed on the line.',
+  noTrainNeeded: 'No train to catch from here.',
+  savedEarlier: 'This change was already saved. Its Bulletin went out as first written.',
   addStopRetry: 'Try again',
   addStopDrop: 'Leave it out',
   closingPrevious: 'Previous',

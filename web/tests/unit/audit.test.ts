@@ -109,3 +109,27 @@ it('a timetable whose trips run on no service day does not replace the good one'
   expect(await loader.getSchedule()).toBe(original);
   expect(readFileSync(dataDir + '/gtfs/schedule.zip').equals(good)).toBe(true);
 });
+
+it('a timetable whose only service day is cancelled does not replace the good one', async () => {
+  const { unzipSync, zipSync, strFromU8, strToU8 } = await import('fflate');
+  const dataDir = temporary();
+  const good = readFileSync('tests/fixtures/gtfs.zip');
+  const files = unzipSync(good);
+  const ids = strFromU8(files['calendar.txt']).trim().split('\n').slice(1).map((row) => row.split(',')[0]);
+  const exceptionIds = strFromU8(files['calendar_dates.txt']).trim().split('\n').slice(1).map((row) => row.split(',')[0]);
+  // Monday-only services valid on one Monday, each cancelled on that Monday.
+  files['calendar.txt'] = strToU8('service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\n' +
+    ids.map((id) => `${id},1,0,0,0,0,0,0,20261207,20261207`).join('\n') + '\n');
+  files['calendar_dates.txt'] = strToU8('service_id,date,exception_type\n' +
+    [...new Set([...ids, ...exceptionIds])].map((id) => `${id},20261207,2`).join('\n') + '\n');
+  const cancelled = zipSync(files);
+  let version = 'one';
+  const cfg = {
+    dataDir, refreshMs: 0, url: 'z', publishedUrl: 'v',
+    fetchImpl: async (url: unknown) => new Response(url === 'v' ? version : version === 'one' ? good : cancelled)
+  };
+  const loader = createStaticLoader(cfg);
+  const original = await loader.getSchedule();
+  version = 'two';
+  expect(await loader.getSchedule()).toBe(original);
+});
