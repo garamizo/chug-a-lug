@@ -1,5 +1,5 @@
 // The family guide at /docs: all of its prose and its own controls, in one place. This is the one
-// stated exception to the rule that user-visible strings live in labels.ts (see CLAUDE.md); names of
+// stated exception to the rule that user-visible strings live in labels.ts (see AGENTS.md); names of
 // things in the app still come from labels/copy, so renaming one in the app renames it here.
 // Specs: docs/superpowers/specs/2026-12-05-family-guide-design.md and 2026-12-05-guide-simplify-design.md.
 // It is public: no date, and nothing about what happens when the train home arrives

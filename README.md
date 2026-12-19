@@ -20,7 +20,7 @@ vocabulary is for the UI only and is defined in the [UI glossary](#ui-glossary).
 - [docs/OPERATIONS.md](docs/OPERATIONS.md): deploy, backups, crew access, Cloudflare, recordings, rehearsals.
 - [docs/REFERENCES.md](docs/REFERENCES.md): the open-source survey and verified facts behind the design.
 - [docs/superpowers/](docs/superpowers/): the design spec and implementation plan for every change.
-- [CLAUDE.md](CLAUDE.md): working rules for this repo (worktrees, test ports, traps).
+- [AGENTS.md](AGENTS.md): working rules for this repo (worktrees, test ports, traps).
 
 ## Mission
 
