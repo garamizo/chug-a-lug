@@ -25,7 +25,12 @@ export default defineConfig({
       configureServer(server) { localOnly(server.config.server.port); },
       configurePreviewServer(server) { localOnly(server.config.preview.port); }
     },
-    withPwa({ alias: { '$lib': 'src/lib' }, adapter: adapter({ out: 'build' }), preprocess: vitePreprocess() }, {
+    withPwa({
+      alias: { '$lib': 'src/lib' }, adapter: adapter({ out: 'build' }), preprocess: vitePreprocess(),
+      // The service worker answers every navigation with the `/` shell, so its asset URLs must not
+      // depend on the page's depth: relative ones blank any full load two segments deep (/crew/access).
+      paths: { relative: false }
+    }, {
       // The layout requests activation on the next safe navigation after any sends finish.
       registerType: 'prompt',
       injectRegister: false,
