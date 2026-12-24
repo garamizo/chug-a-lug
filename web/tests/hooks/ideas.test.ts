@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, it } from 'vitest';
 import { ADMIN_LOGIN_PASSWORD, PB, get, loginToken, patch, post, superuserToken } from './setup';
 import { ideaSections } from '../../src/lib/labels';
@@ -34,7 +35,7 @@ it('accepts exactly the published topics and keeps private records out of the pu
   const saved = await send('comment', { topic, body: '  Early please  ', name: 'Imposter' }, user.token);
   expect(saved.status).toBe(200);
   const result = await (await send('thread', { topic })).json();
-  expect(result.comments).toEqual([{ id: expect.any(String), body: 'Early please', name: 'Idea Writer', member: true, created: expect.any(String) }]);
+  expect(result.comments).toEqual([{ id: expect.any(String), body: 'Early please', name: 'Idea Writer', member: true, photo: '', likes: 0, liked: false, mine: false, created: expect.any(String) }]);
   expect(JSON.stringify(result)).not.toContain(user.id);
   expect(JSON.stringify(result)).not.toContain(guest);
   const id = result.comments[0].id;
@@ -80,4 +81,53 @@ it('throttles reads, comments and likes separately per IP, even with rotating gu
     expect((await request()).status).toBe(429);
   }
   expect((await send('read')).status).toBe(200);
+});
+
+it('keeps comment likes private, idempotent, tied to a comment and separate from votes', async () => {
+  const topic = 'seating', user = await loginToken('Reader One');
+  const entry = await (await send('comment', { topic, body: 'Six seats', member: true, photo: 'private.jpg' })).json();
+  const { id } = entry.comments[0];
+  expect(entry.comments[0]).toMatchObject({ name: '', mine: true, photo: '', member: false });
+  const data = { topic, id, liked: true };
+  for (const token of ['', '', user.token]) {
+    expect((await send('cheer', data, token)).status).toBe(200);
+    expect((await get('/api/collections/idea_cheers/records', token)).ok).toBe(false);
+  }
+  expect((await send('cheer', { ...data, topic: 'walk' })).status).toBe(400);
+  // Signing in on this browser retains its guest bubbles. Another browser
+  // sees the account's cheers without gaining ownership of guest comments.
+  const local = await (await send('thread', { topic }, user.token)).json();
+  expect(local.comments[0].mine).toBe(true);
+  const thread = await (await send('thread', { topic, guest: crypto.randomUUID() }, user.token)).json();
+  expect(thread.comments[0]).toMatchObject({ likes: 2, liked: true, mine: false });
+  expect(thread.totals[0]).toMatchObject({ likes: 0, comments: 1 });
+  expect((await (await send('cheer', { ...data, liked: false })).json())).toEqual({ likes: 1, liked: false });
+  const boss = await loginToken('Idea Boss', ADMIN_LOGIN_PASSWORD);
+  expect((await send('remove', { topic, id }, boss.token)).status).toBe(200);
+  expect((await send('cheer', data)).status).toBe(400);
+});
+
+it('only accepts real account photos, never promotes a guest name, and respects mutes', async () => {
+  const topic = 'aurora-9', user = await loginToken('Photo Rider');
+  const bytes = new Uint8Array(await readFile(new URL('../fixtures/proof.jpg', import.meta.url)));
+  const photo = (token: string, file = bytes) => {
+    const body = new FormData();
+    body.set('topic', topic);
+    body.set('photo', new Blob([file], { type: 'image/jpeg' }), 'photo.jpg');
+    return fetch(PB + base + 'photo', { method: 'POST', headers: { Authorization: token }, body });
+  };
+  expect((await photo('')).status).toBe(401);
+  expect((await photo(user.token, new Uint8Array([1, 2, 3]))).status).toBe(400);
+  const saved = await photo(user.token);
+  expect(saved.status).toBe(200);
+  const [item] = (await saved.json()).comments;
+  expect(item).toMatchObject({ name: 'Photo Rider', member: true, mine: true, photo: expect.stringMatching(/\.jpg$/) });
+  expect((await fetch(PB + '/api/files/idea_feedback/' + item.id + '/' + item.photo)).ok).toBe(true);
+  const hidden = await send('comment', { topic, body: 'Sounds good', asGuest: true }, user.token, '192.0.2.99');
+  expect((await hidden.json()).comments[0]).toMatchObject({ member: false, name: '', mine: true });
+  const elsewhere = await send('thread', { topic, guest: crypto.randomUUID() }, user.token);
+  expect((await elsewhere.json()).comments[0].mine).toBe(false);
+  await patch('/api/collections/users/records/' + user.id, { muted: true }, await superuserToken());
+  expect((await photo(user.token)).status).toBe(403);
+  expect((await send('comment', { topic, body: 'oops', asGuest: true }, user.token, '192.0.2.99')).status).toBe(403);
 });

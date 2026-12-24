@@ -97,9 +97,15 @@ in sync with `pocketbase/pb_hooks/ideas.js`. The public API returns counts and p
 For a later review, group the private `idea_feedback` records by topic and kind. The app never
 promotes these suggestions to an itinerary automatically.
 
-Signed-in comments show the current account name at posting. Guests can use a nickname. Each
-account or guest browser gets one reversible like per idea. Clearing browser data resets the guest
-identity. These are informal preferences. Rolling limits per minute are 10 comments, 40 likes
+The circle in the top right opens Comment identity. People can sign in, pick a display name
+or comment anonymously. The choice stays in this browser for this page. Switching to anonymous
+leaves the rest of the app signed in. Only account names appear in bold. Only people using their
+account identity can share photos. These are public, separate from private chat, and the app
+renders a fresh JPEG without the original filename or embedded location data.
+
+Tap 🍻 on a comment or hold the bubble and choose Cheers. Each account or guest browser gets
+one reversible like per idea and one per comment. The Conductor can hold a bubble to remove it.
+Clearing browser data resets the guest identity. These are informal preferences. Rolling limits per minute are 10 comments, 40 likes
 and 90 reads per address, with page-wide caps of 60, 240 and 600 respectively. The web server
 also limits direct page loads to 90 per address and 600 in total per minute.
 

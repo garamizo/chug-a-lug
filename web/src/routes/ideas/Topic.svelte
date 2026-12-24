@@ -2,15 +2,17 @@
   import { venuePhotos } from './venuePhotos';
   import ActionIcon from './ActionIcon.svelte';
   import { tick } from 'svelte';
-  import { auth } from '$lib/pb';
+  import { currentSession, pb } from '$lib/pb';
   import { copy, ideas, type Idea } from '$lib/labels';
-  import { fmtDateTime } from '$lib/time';
-  import { failure, request, type Thread, type Total } from './feedback';
+  import ChatBox from '$lib/components/ChatBox.svelte';
+  import Replies from './Replies.svelte';
+  import { uploadBatch } from '$lib/live/upload';
+  import { failure, identity, request, sharePhoto, type Reply, type Thread, type Total } from './feedback';
 
-  let { item, numeral, message = $bindable(''), guest, total, ready, name = $bindable(), remember, update }: {
+  let { item, numeral, message = $bindable(''), guest, total, ready, update }: {
     item: Idea; numeral?: string; message?: string;
     guest: string; total: Total | undefined; ready: boolean;
-    name: string; remember: (value: string) => void; update: (result: Total[]) => void;
+    update: (result: Total[]) => void;
   } = $props();
   const venue = $derived(item.venue);
   const photo = $derived(venue && venuePhotos[item.id]);
@@ -19,10 +21,10 @@
   let busy = $state(false);
   let pendingLike = $state(false);
   let thread = $state<Thread | null>(null);
-  let posted = $state(false);
+  let uploading = $state(false);
   let error = $state('');
 
-  async function run(action: 'thread' | 'like' | 'comment' | 'remove', id = '') {
+  async function run(action: 'thread' | 'like' | 'comment' | 'remove', value = '') {
     if (busy) return;
     if (action === 'remove' && !confirm(ideas.remove)) return;
     const topic = item.id;
@@ -31,36 +33,62 @@
     error = '';
     try {
       if (action === 'thread') {
-        const page = await request('thread', guest, { topic, before: id });
+        const page = await request('thread', guest, { topic, before: value });
         update(page.totals);
-        thread = id && thread ? { comments: [...thread.comments, ...page.comments], next: page.next } : page;
+        thread = value && thread ? { comments: [...thread.comments, ...page.comments], next: page.next } : page;
       } else if (action === 'like') {
         const result = await request('like', guest, { topic, liked: !total?.liked });
         update(result.totals);
       } else {
         const result = action === 'comment'
-          ? await request('comment', guest, { topic, body: message.trim(), name: $auth.user ? undefined : name })
-          : await request('remove', guest, { topic, id });
-        if (action === 'comment') {
-          if (!$auth.user) remember(name);
-          message = '';
-          posted = true;
-        }
+          ? await request('comment', guest, { topic, body: value, asGuest: !$identity.member, name: $identity.member ? undefined : $identity.name })
+          : await request('remove', guest, { topic, id: value });
         update(result.totals);
         thread = result;
       }
-    } catch (err) { error = failure(err); }
+    } catch (err) {
+      error = failure(err);
+      if (action === 'comment') throw err; // ChatBox restores the draft.
+    }
     finally { busy = false; pendingLike = false; }
+  }
+
+  async function cheer(comment: Reply) {
+    if (busy) return;
+    busy = true;
+    error = '';
+    try {
+      const counts = await request('cheer', guest, { topic: item.id, id: comment.id, liked: !comment.liked });
+      Object.assign(comment, counts);
+    } catch (err) { error = failure(err); }
+    finally { busy = false; }
+  }
+
+  async function files(list: File[]) {
+    if (busy || !$identity.member) return;
+    const token = pb.authStore.token;
+    const topic = item.id;
+    busy = uploading = true;
+    error = '';
+    try {
+      error = await uploadBatch(list, async file => {
+        const result = await sharePhoto(topic, guest, file, () => $identity.member && currentSession(token));
+        update(result.totals);
+        thread = result;
+      }, async () => {});
+    } finally { busy = uploading = false; }
   }
 
   let discussion: HTMLDivElement;
   async function toggle() {
-    posted = false;
     opened = !opened;
     if (opened) {
       void run('thread');
       await tick();
-      if (opened) discussion.scrollIntoView({ block: 'start' });
+      if (opened && discussion?.isConnected) {
+        const target = numeral ? discussion.parentElement : discussion;
+        target?.scrollIntoView({ block: 'start' });
+      }
     }
   }
 </script>
@@ -117,39 +145,22 @@
   {#if error && !opened}<p role="alert" class="error">{error}</p>{/if}
   <div bind:this={discussion} id="discussion-{item.id}" hidden={!opened}>
     {#if opened}
-      <h3>{item.title}</h3>
-      <form onsubmit={e => { e.preventDefault(); if (message.trim()) void run('comment'); }}>
-        {#if $auth.user}
-          <p>{ideas.by($auth.user.name)}</p>
-        {:else}
-          <label>{ideas.nickname}<input placeholder={ideas.placeholder} bind:value={name} disabled={busy} maxlength="32" autocomplete="off" /></label>
-        {/if}
-        <label>{ideas.message}<textarea rows="2" oninput={() => posted = false} maxlength="2000" required bind:value={message} disabled={busy}></textarea></label>
-        {#if error}<p role="alert" class="error">{error}</p>{/if}
-        <button type="submit" disabled={busy || !ready || !message.trim()}>{ideas.send}</button>
-      </form>
-      {#if posted}<p role="status">{ideas.posted}</p>{/if}
+      <div class="compose">
+        <ChatBox bind:text={message} onsend={body => run('comment', body)} photosOnly
+          onfiles={$identity.member ? files : undefined} busy={busy || !ready} sendDisabled={busy || !ready}
+          status={uploading ? copy.uploading : undefined} maxlength={2000} placeholder={copy.commentPlaceholder}
+          inputTestid={'comment-' + item.id} sendTestid={'send-' + item.id}
+          fileTestid={'photo-' + item.id} cameraTestid={'camera-' + item.id} />
+      </div>
+      {#if error}<p role="alert" class="error">{error}</p>{/if}
       {#if thread}
-        {#each thread.comments as comment (comment.id)}
-          <div class="reply">
-            <strong>{comment.name || ideas.anonymous}</strong>
-            {#if comment.name && !comment.member}<small>{ideas.guest}</small>{/if}
-            <time datetime={comment.created}>{fmtDateTime(comment.created)}</time>
-            <p>{comment.body}</p>
-            {#if $auth.user?.is_admin}
-              <button class="link" disabled={busy} onclick={() => run('remove', comment.id)}>{copy.remove}</button>
-            {/if}
-          </div>
-        {:else}
-          <p>{ideas.empty}</p>
-        {/each}
+        <Replies comments={thread.comments} {busy} {cheer} remove={id => run('remove', id)}/>
         {#if thread.next}
           <button class="secondary" disabled={busy} onclick={() => run('thread', thread?.next)}>{ideas.more}</button>
         {/if}
       {:else if busy}
         <p>{ideas.loading}</p>
       {/if}
-      <button class="refresh" disabled={busy} onclick={() => run('thread')}>{ideas.refresh}</button>
     {/if}
   </div>
 </article>
@@ -165,7 +176,7 @@
   .words { display: grid; gap: 6px; padding: 16px; }
   .title { font-size: 20px; letter-spacing: -.02em; line-height: 1.25; }
   .rule { border: 0; background: transparent; }
-  .rule.opened { background: #251f19; box-shadow: 0 0 0 1px #ad8341; }
+  .rule.opened { background: #181818; box-shadow: 0 0 0 1px #ad8341; }
   .rule .topic { display: block; border: 1px solid #ad8341; background: linear-gradient(120deg, #f6dfab, #fff4d9 58%, #f9e5ba); color: #482519;
     border-radius: 15px; }
   .rule .words { grid-template-columns: auto 1fr; align-items: center; gap: 8px 10px; padding: 16px 16px 25px;
@@ -185,9 +196,8 @@
   .links a:last-child { margin-left: auto; color: var(--gold-soft); white-space: nowrap; font-size: 15px; }
   .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 10px auto; }
   .rule .actions { position: relative; width: fit-content; margin: -14px auto 0; }
-  .actions button, .refresh { display: flex; align-items: center; justify-content: center; gap: 6px; background: transparent;
-    color: #eee; margin: 0; padding: 9px 3px; font-size: 16px; }
-  .actions button { position: relative; width: auto; min-height: 28px; padding: 3px 8px; gap: 4px;
+  .actions button { display: flex; align-items: center; justify-content: center; color: #eee;
+    margin: 0; position: relative; width: auto; min-height: 28px; padding: 3px 8px; gap: 4px;
     font-size: 13px; line-height: 18px; border: 1px solid #af935f; background: #251f19; border-radius: 16px; }
   /* Extend the touch area beyond the small visible button. */
   .actions button::after { content: ''; position: absolute; inset: -6px -3px; }
@@ -196,20 +206,9 @@
   .actions [aria-pressed=true] span { background: #0002; }
   .actions [aria-pressed] { color: var(--gold-soft); border-color: #ac8233; }
   .actions [aria-pressed=true] { color: #211606; background: var(--gold-soft); }
-  .actions [aria-expanded=true], .refresh { color: var(--gold-soft); }
-  h3 { font-size: 17px; margin: 4px 0 0; color: #ffe2a0; }
-  [role=status] { color: #9ad8bd; font-weight: bold; }
-  article > div[id], article > .error { padding: 0 16px; }
-  article > div[id] { scroll-margin-top: calc(var(--top-bar, 64px) + 68px); }
-  article:not(.rule) > div[id] { scroll-margin-top: 105px; }
-  form { margin: 0 0 16px; }
-  label:focus-within { outline: none; }
-  label { margin-top: 10px; font-weight: 600; }
-  textarea, input { background: #111; padding: 12px; font: 16px/1.45 system-ui; width: 100%; border: 1px solid #666;
-    border-radius: 9px; color: #fff; margin: 6px 0 0; resize: vertical; }
-  .reply { border-top: 1px solid #444; padding: 14px 0; }
-  small { font-size: 12px; margin-left: 6px; color: #9ad8bd; }
-  time { display: block; font-size: 13px; color: #bbb; margin-top: 3px; }
-  .reply p { white-space: pre-wrap; color: #eee; margin: 6px 0 0; }
-  .refresh { font-size: 15px; }
+  .actions [aria-expanded=true] { color: var(--gold-soft); }
+  article > div[id], article > .error { padding: 0 10px 10px; }
+  article:not(.rule) > div[id] { scroll-margin-top: 60px; }
+  .compose :global(.composer) { margin: 0; background: transparent; position: static; }
+  .error { margin: 4px 0; }
 </style>

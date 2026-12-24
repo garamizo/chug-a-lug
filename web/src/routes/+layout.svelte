@@ -8,6 +8,7 @@
   import { shouldSwitch, watchUpdates, type UpdateWatcher } from '$lib/update';
   import { copy } from '$lib/labels';
   import { auth } from '$lib/pb';
+  import Identity from './ideas/Identity.svelte';
   import AppMenu from '$lib/components/AppMenu.svelte';
   import SimulationStatus from '$lib/components/SimulationStatus.svelte';
   import { fetchAlerts, fetchStatus } from '$lib/live/feed';
@@ -126,6 +127,7 @@
         {#if unread}<span class="dot" data-testid="menu-dot"></span>{/if}
       </button>
     {/if}
+    {#if page.route.id === '/ideas'}<Identity />{/if}
   </div>
 </header>
 <AppMenu open={ui.menuOpen} {unread} onclose={() => (ui.menuOpen = false)} />
@@ -152,7 +154,7 @@
   .brand { display: flex; align-items: center; gap: 12px; font-weight: 750; color: inherit; text-decoration: none; min-width: 0; }
   .brand img { flex: none; }
   .brand span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .menu { flex: none; width: 44px; height: 44px; padding: 0; margin: 0; position: relative;
+  .menu { flex: none; width: 44px; height: 44px; padding: 0; margin: 0 0 0 auto; position: relative;
     display: flex; align-items: center; justify-content: center; }
   .dot { position: absolute; top: 5px; right: 5px; width: 9px; height: 9px; border-radius: 50%;
     background: #ffb400; border: 2px solid #111; }

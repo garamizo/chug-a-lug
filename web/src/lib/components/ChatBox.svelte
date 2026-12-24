@@ -8,7 +8,8 @@
   import { CHAT_EMOJI, composerMode, draftAfterFailedSend, insertAt } from '$lib/chatBox';
   import IconButton from './IconButton.svelte';
 
-  let { onsend, onfiles, onunsaved, busy = false, mediaOff, status, maxlength = 280, placeholder, inputTestid, sendTestid, fileTestid, cameraTestid }: {
+  let { text = $bindable(''), photosOnly = false, sendDisabled = false, onsend, onfiles, onunsaved, busy = false, mediaOff, status, maxlength = 280, placeholder, inputTestid, sendTestid, fileTestid, cameraTestid }: {
+    text?: string; photosOnly?: boolean; sendDisabled?: boolean;
     onsend: (text: string) => Promise<void>; onfiles?: (files: File[]) => Promise<void>; busy?: boolean;
     /** Told whenever the box starts or stops holding something not yet sent: a draft, an open picker, a message in flight. */
     onunsaved?: (unsaved: boolean) => void;
@@ -19,7 +20,7 @@
     inputTestid: string; sendTestid: string; fileTestid?: string; cameraTestid?: string;
   } = $props();
 
-  let text = $state(''), tray = $state(false);
+  let tray = $state(false);
   let input: HTMLInputElement | undefined = $state(), gallery: HTMLInputElement | undefined = $state(), camera: HTMLInputElement | undefined = $state();
   const media = $derived(!!onfiles && !mediaOff);
   const mode = $derived(composerMode(text, media));
@@ -30,7 +31,7 @@
 
   async function send() {
     const body = text.trim();
-    if (!body) return;
+    if (!body || sendDisabled) return;
     // WhatsApp style: the box empties at once and stays usable while the message is in flight.
     // Never clear it on completion — that would eat whatever was typed meanwhile. `onsend` throws
     // on failure, and the text comes back only into an empty box.
@@ -65,8 +66,8 @@
       <label class="sr" for={inputTestid}>{placeholder}</label>
       <input id={inputTestid} bind:this={input} bind:value={text} {maxlength} {placeholder} autocomplete="off" data-testid={inputTestid} />
       {#if media}
-        <IconButton icon="attach" size={34} label={copy.attachMedia} disabled={busy} onclick={() => { picking = true; gallery?.click(); }} testid="attach-media" />
-        <input class="file" bind:this={gallery} type="file" accept="image/*,video/*" multiple disabled={busy}
+        <IconButton icon="attach" size={34} label={photosOnly ? copy.attachPhoto : copy.attachMedia} disabled={busy} onclick={() => { picking = true; gallery?.click(); }} testid="attach-media" />
+        <input class="file" bind:this={gallery} type="file" accept={photosOnly ? 'image/*' : 'image/*,video/*'} multiple disabled={busy}
           onchange={(e) => { void pick(e.currentTarget.files); e.currentTarget.value = ''; }} oncancel={() => (picking = false)} data-testid={fileTestid} />
         <input class="file" bind:this={camera} type="file" accept="image/*" capture="environment" disabled={busy}
           onchange={(e) => { void pick(e.currentTarget.files); e.currentTarget.value = ''; }} oncancel={() => (picking = false)} data-testid={cameraTestid} />
@@ -75,7 +76,7 @@
     {#if mode === 'camera'}
       <IconButton icon="camera" tone="primary" size={48} label={copy.takePhoto} disabled={busy} onclick={() => { picking = true; camera?.click(); }} testid="camera-button" />
     {:else}
-      <IconButton type="submit" icon="send" tone="primary" size={48} label={copy.sendMessage} disabled={!text.trim()} testid={sendTestid} />
+      <IconButton type="submit" icon="send" tone="primary" size={48} label={copy.sendMessage} disabled={sendDisabled || !text.trim()} testid={sendTestid} />
     {/if}
   </div>
   {#if status}<p class="off" role="status">{status}</p>

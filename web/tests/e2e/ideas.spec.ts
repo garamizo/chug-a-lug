@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { login } from './helpers';
+import { login, sessionFor } from './helpers';
 import { ideaSections, ideaStations } from '../../src/lib/labels';
 
 test.beforeEach(async ({ page }) => {
@@ -35,12 +35,13 @@ test('first-time visitors can see how to vote and which rules are up for debate'
   const walk = page.getByTestId('idea-walk');
   await expect(walk.getByRole('button', { name: /Like/ })).toBeInViewport({ ratio: 1 });
   await walk.getByRole('button', { name: /Comment/ }).click();
-  await expect(walk.getByRole('heading', { name: /Thou shalt/ })).toBeInViewport();
-  await walk.locator('textarea').fill('Shorter, please.');
+  await expect(walk.getByRole('heading')).toHaveCount(0);
+  await expect(walk.getByText('5 minutes', { exact: true })).toBeInViewport();
+  await walk.getByRole('textbox').fill('Shorter, please.');
   await walk.getByRole('button', { name: /Close/ }).click();
-  await expect(walk.locator('textarea')).toBeHidden();
+  await expect(walk.getByRole('textbox')).toBeHidden();
   await walk.getByRole('button', { name: /Comment/ }).click();
-  await expect(walk.locator('textarea')).toHaveValue('Shorter, please.');
+  await expect(walk.getByRole('textbox')).toHaveValue('Shorter, please.');
 });
 
 test('the rating and sightseeing votes have separate discussions', async ({ page }) => {
@@ -51,11 +52,12 @@ test('the rating and sightseeing votes have separate discussions', async ({ page
   await expect(rating.getByRole('button', { name: /Liked/ })).toBeVisible();
   await expect(outing.getByRole('button', { name: /^Like/ })).toHaveAttribute('aria-pressed', 'false');
   await outing.getByText('the Bean', { exact: true }).click();
-  await outing.locator('textarea').fill('Group photo at the Bean!');
-  await outing.getByRole('button', { name: 'Post comment' }).click();
+  await outing.getByRole('textbox').fill('Group photo at the Bean!');
+  await outing.getByRole('button', { name: 'Send' }).click();
   await expect(outing.getByText('Group photo at the Bean!')).toBeVisible();
   await rating.getByRole('button', { name: /Comment/ }).click();
-  await expect(rating.getByText('Be the first to comment.')).toBeVisible();
+  await expect(rating.getByRole('feed')).toBeEmpty();
+  await expect(rating.getByText(/Be the first|Refresh comments/)).toHaveCount(0);
 });
 
 test('a family member can vote, discuss one paragraph or venue, and come back without signing in', async ({ page }) => {
@@ -75,10 +77,15 @@ test('a family member can vote, discuss one paragraph or venue, and come back wi
   await expect(like).toHaveAttribute('aria-pressed', 'true');
   await expect(like).toContainText('Liked');
   await walk.getByText('5 minutes', { exact: true }).click();
-  await walk.getByLabel('Name').fill('Pip');
-  await walk.locator('textarea').fill('<b>Short walks!</b>');
-  await walk.getByRole('button', { name: 'Post comment' }).click();
-  await expect(walk.getByRole('status')).toHaveText('Comment posted.');
+  const profile = page.getByTestId('ideas-identity');
+  await expect(profile).toHaveText('');
+  await profile.click();
+  await page.getByLabel('Display name').fill('Pip');
+  await page.getByRole('button', { name: 'Use this name' }).click();
+  await expect(profile).toHaveText('P');
+  await expect(walk.locator('input[type=file]')).toHaveCount(0);
+  await walk.getByRole('textbox').fill('<b>Short walks!</b>');
+  await walk.getByRole('button', { name: 'Send' }).click();
   await expect(walk.getByText('<b>Short walks!</b>')).toBeVisible();
   await page.reload();
   await expect(like).toHaveAttribute('aria-pressed', 'true');
@@ -86,17 +93,29 @@ test('a family member can vote, discuss one paragraph or venue, and come back wi
   await expect(like).toHaveAttribute('aria-pressed', 'false');
   await walk.getByRole('button', { name: /Comment/ }).click();
   await expect(walk.getByText('Pip', { exact: true })).toBeVisible();
+  await expect(profile).toHaveText('P');
+  const bubble = walk.getByRole('article').filter({ hasText: 'Short walks!' });
+  await expect(bubble.locator('strong')).toHaveCount(0);
+  const cheer = bubble.getByRole('button', { name: 'Like comment' });
+  await cheer.click();
+  await expect(cheer).toHaveAttribute('aria-pressed', 'true');
+  await expect(cheer).toContainText('1');
+  await bubble.press('Enter');
+  await bubble.getByRole('button', { name: 'Cheers' }).click();
+  await expect(cheer).toHaveAttribute('aria-pressed', 'false');
+  await profile.click();
+  await page.getByRole('button', { name: 'Comment anonymously' }).click();
+  await expect(profile).toHaveText('');
   await page.getByRole('link', { name: 'Station maps' }).click();
   await page.getByLabel('Choose a station').selectOption('Downers Grove Main Street');
   await page.getByTestId('venue-giordanos').click();
   const pizza = page.getByTestId('idea-giordanos');
   await pizza.getByText(/Giordano/).first().click();
-  await expect(pizza.getByLabel('Name')).toHaveValue('Pip');
+  await expect(pizza.getByLabel('Display name')).toHaveCount(0);
   expect((await pizza.getByRole('button', { name: /^Like/ }).boundingBox())!.height).toBeLessThanOrEqual(28);
   await expect(pizza.getByText('<b>Short walks!</b>')).toHaveCount(0);
-  await pizza.getByLabel('Name').fill('');
-  await pizza.locator('textarea').fill('Deep dish!');
-  await pizza.getByRole('button', { name: 'Post comment' }).click();
+  await pizza.getByRole('textbox').fill('Deep dish!');
+  await pizza.getByRole('button', { name: 'Send' }).click();
   await expect(pizza.getByText('Anonymous')).toBeVisible();
   await expect(page).toHaveURL(/\/ideas#maps$/);
 });
@@ -106,17 +125,17 @@ test('members preview their public name and can retry a throttled comment withou
   await page.goto('/ideas');
   const topic = page.getByTestId('idea-dinner');
   await topic.getByRole('button', { name: /Comment/ }).click();
-  await expect(topic.getByText(/Family Tester/)).toBeVisible();
-  await expect(topic.locator('input')).toHaveCount(0);
+  await expect(page.getByTestId('ideas-identity')).toHaveText('FT');
+  await expect(topic.locator('input[type=file]')).toHaveCount(2);
   await page.route('**/api/crawl/ideas/comment', r => r.fulfill({ status: 429, json: {} }), { times: 1 });
-  await topic.locator('textarea').fill('Dinner at six.');
-  const send = topic.getByRole('button', { name: 'Post comment' });
+  await topic.getByRole('textbox').fill('Dinner at six.');
+  const send = topic.getByRole('button', { name: 'Send' });
   await send.click();
   await expect(topic.getByRole('alert')).toContainText(/minute/i);
-  await expect(topic.locator('textarea')).toHaveValue('Dinner at six.');
+  await expect(topic.getByRole('textbox')).toHaveValue('Dinner at six.');
   await send.click();
   await expect(topic.getByText('Dinner at six.')).toBeVisible();
-  await expect(topic.getByText('Family Tester', { exact: true })).toBeVisible();
+  await expect(topic.locator('strong', { hasText: 'Family Tester' })).toBeVisible();
 });
 
 test('section shortcuts and tapping a suggestion bring the right discussion into view', async ({ page }) => {
@@ -127,9 +146,9 @@ test('section shortcuts and tapping a suggestion bring the right discussion into
   await page.getByTestId('venue-giordanos').click();
   const pizza = page.getByTestId('idea-giordanos');
   await pizza.getByText('Giordano’s', { exact: true }).click();
-  await expect(pizza.locator('textarea')).toBeInViewport({ ratio: 0.9 });
-  await expect(pizza.getByRole('button', { name: 'Post comment' })).toBeInViewport();
-  await expect(page.getByTestId('idea-walk').locator('textarea')).toHaveCount(0);
+  await expect(pizza.getByRole('textbox')).toBeInViewport({ ratio: 0.9 });
+  await expect(pizza.getByRole('button', { name: 'Send' })).toBeInViewport();
+  await expect(page.getByTestId('idea-walk').getByRole('textbox')).toHaveCount(0);
 });
 
 test('a reader sees other people’s comments and the updated count when opening a topic', async ({ page, request }) => {
@@ -225,6 +244,13 @@ test('the horizontal line and explicit filters show every matching suggestion at
   await maps.getByTestId('venue-tivoli').click();
   const modal = page.getByRole('dialog');
   await expect(modal).toContainText('Tivoli Theatre');
+  await expect(modal.getByText('Activity', { exact: true })).toHaveCount(0);
+  const close = modal.getByRole('button', { name: 'Close details' });
+  await expect(close.locator('svg')).toBeVisible();
+  await expect.poll(async () => {
+    const x = (await close.boundingBox())!;
+    return Math.abs(x.y + x.height / 2 - (await modal.boundingBox())!.y);
+  }).toBeLessThan(3);
   await modal.getByRole('button', { name: /Like/ }).click();
   await expect(modal.getByRole('button', { name: /Liked/ })).toBeVisible();
   await modal.getByRole('button', { name: 'Close details' }).click();
@@ -254,17 +280,17 @@ test('pins and compact rows open the same details and preserve votes, drafts, an
   await pin.click();
   await expect(modal).toContainText('Orange & Brew');
   await modal.getByRole('button', { name: /Comment/ }).click();
-  await modal.locator('textarea').fill('Who likes a taproom?');
+  await modal.getByRole('textbox').fill('Who likes a taproom?');
   await page.keyboard.press('Escape');
   await expect(modal).toBeHidden();
   await expect(pin).toBeFocused();
   await maps.getByTestId('venue-giordanos').click();
   await modal.getByRole('button', { name: /Comment/ }).click();
-  await expect(modal.locator('textarea')).toHaveValue('');
+  await expect(modal.getByRole('textbox')).toHaveValue('');
   await page.keyboard.press('Escape');
   await maps.getByTestId('venue-orange').click();
   await modal.getByRole('button', { name: /Comment/ }).click();
-  await expect(modal.locator('textarea')).toHaveValue('Who likes a taproom?');
+  await expect(modal.getByRole('textbox')).toHaveValue('Who likes a taproom?');
   await expect(page.locator('main')).not.toContainText(/\b\d+ m\b|straight.line/i);
 });
 
@@ -386,4 +412,40 @@ test('pinch zoom works even when a street tile fails', async ({ page }) => {
   await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await expect.poll(level).toBe(initial + 1);
   await expect(page.getByRole('dialog')).toBeHidden();
+});
+
+test('identity supports a nickname, account sign-in here, public photos and private switching', async ({ page }) => {
+  const { record } = await sessionFor('Gui Ribeiro');
+  await page.goto('/ideas');
+  const profile = page.getByTestId('ideas-identity');
+  const dialog = page.getByRole('dialog');
+  await profile.click();
+  await dialog.getByLabel('Display name').fill('Gui Ribeiro');
+  await dialog.getByRole('button', { name: 'Use this name' }).click();
+  await expect(profile).toHaveText('GR');
+  await profile.click();
+  await dialog.getByRole('button', { name: 'Sign in' }).click();
+  await dialog.getByLabel('Email address').fill(String(record.email));
+  await dialog.locator('input[type=password]').fill('seed-test-password-1');
+  await dialog.getByRole('button', { name: 'Sign in' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page).toHaveURL(/\/ideas$/);
+  const topic = page.getByTestId('idea-buffer');
+  await topic.getByRole('button', { name: /Comment/ }).click();
+  await topic.getByTestId('photo-buffer').setInputFiles('tests/fixtures/proof.jpg');
+  await expect(topic.locator('img')).toBeVisible();
+  await expect.poll(() => topic.locator('img').evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  await expect(topic.locator('strong', { hasText: 'Gui Ribeiro' })).toBeVisible();
+  await profile.click();
+  await dialog.getByRole('button', { name: 'Comment anonymously' }).click();
+  await expect(profile).toHaveText('');
+  await expect(topic.locator('input[type=file]')).toHaveCount(0);
+  await topic.getByRole('textbox').fill('An anonymous reply');
+  await topic.getByRole('button', { name: 'Send' }).click();
+  await expect(topic.getByRole('article').filter({ hasText: 'An anonymous reply' })).toContainText('Anonymous');
+  await page.reload();
+  await expect(profile).toHaveText('');
+  await profile.click();
+  await dialog.getByRole('button', { name: /Use account/ }).click();
+  await expect(profile).toHaveText('GR');
 });

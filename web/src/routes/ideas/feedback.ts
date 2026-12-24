@@ -1,29 +1,62 @@
-import { pb } from '$lib/pb';
+import { derived, writable } from 'svelte/store';
+import { pb, auth } from '$lib/pb';
 import { ideas } from '$lib/labels';
 
 export type Total = { topic: string; likes: number; liked: boolean; comments: number };
+export type Cheers = { likes: number; liked: boolean };
+export type Reply = Cheers & {
+  id: string; name: string; member: boolean; mine: boolean; body: string; created: string; photo: string;
+};
 export type Thread = {
-  comments: { id: string; name: string; member: boolean; body: string; created: string }[];
+  comments: Reply[];
   next: string;
 };
 
-export function readLocal(key: string) {
-  try { return localStorage.getItem('ideas.' + key) ?? ''; } catch { return ''; }
+function readLocal(key: string) {
+  try { return localStorage.getItem('ideas.' + key); } catch { return null; }
 }
 
-export function writeLocal(key: string, value: string) {
-  try { localStorage.setItem('ideas.' + key, value); } catch { /* private browsing */ }
+function writeLocal(key: string, value: string | null) {
+  try {
+    if (value === null) localStorage.removeItem('ideas.' + key);
+    else localStorage.setItem('ideas.' + key, value);
+  } catch { /* private browsing */ }
 }
 
 export function guestKey() {
   const saved = readLocal('voter');
-  if (/^[a-f0-9-]{36}$/.test(saved)) return saved;
+  if (saved && /^[a-f0-9-]{36}$/.test(saved)) return saved;
   const key = crypto.randomUUID();
   writeLocal('voter', key);
   return key;
 }
 
+// An empty value explicitly opts out of the account name. Keep this preference
+// local to the ideas page and distinct for each account on a shared device.
+const choice = writable<{ key: string; name: string | null }>();
+const profileKey = (id?: string) => id ? 'name.' + id : 'name';
+export const identity = derived([auth, choice], ([{ user }, current]) => {
+  const key = profileKey(user?.id);
+  const value = current?.key === key ? current.name : readLocal(key);
+  const member = !!user && value === null;
+  return { name: value ?? user?.name ?? '', member };
+});
+
+export function setIdentity(id: string | undefined, name?: string) {
+  const key = profileKey(id);
+  const value = name === undefined ? null : name.trim().replace(/\s+/g, ' ');
+  writeLocal(key, value);
+  choice.set({ key, name: value });
+}
+
+export function initials(name: string) {
+  const words = name.trim().split(/\s+/);
+  const parts = words.length > 1 ? [words[0], words[words.length - 1]] : words;
+  return parts.map(part => Array.from(part)[0]).join('').toUpperCase();
+}
+
 type Actions = {
+  cheer: Cheers;
   read: { totals: Total[] };
   thread: Thread & { totals: Total[] };
   like: { totals: Total[] };
@@ -45,4 +78,30 @@ export function failure(err: unknown) {
     case 400: return ideas.invalid;
     default: return ideas.failed;
   }
+}
+
+// Only send a fresh rendering to the public page. Never fall back to the
+// original phone file, its name or its embedded location metadata.
+export async function sharePhoto(topic: string, guest: string, file: File, stillMember: () => boolean) {
+  if (!file.type.startsWith('image/')) throw new Error();
+  const image = await createImageBitmap(file);
+  const canvas = document.createElement('canvas');
+  try {
+    const scale = Math.min(1, 1800 / Math.max(image.width, image.height));
+    canvas.width = Math.max(1, Math.round(image.width * scale));
+    canvas.height = Math.max(1, Math.round(image.height * scale));
+    canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height);
+  } finally { image.close(); }
+  const photo = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.85));
+  if (!photo || !stillMember()) throw new Error();
+  const form = new FormData();
+  form.set('photo', photo, 'photo.jpg');
+  form.set('topic', topic);
+  form.set('guest', guest);
+  return pb.send<Actions['comment']>('/api/crawl/ideas/photo', { method: 'POST', body: form, cache: 'no-store' });
+}
+
+export function photoUrl(comment: Reply, thumb = false) {
+  return pb.files.getURL({ collectionName: 'idea_feedback', id: comment.id }, comment.photo,
+    thumb ? { thumb: '400x300' } : {});
 }

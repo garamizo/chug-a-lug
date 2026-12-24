@@ -1,23 +1,16 @@
 <script lang="ts">
   import { auth } from '$lib/pb';
   import { ideas, ideaSections, ideaMap } from '$lib/labels';
-  import { failure, guestKey, readLocal, request, writeLocal, type Total } from './feedback';
+  import { failure, guestKey, request, type Total } from './feedback';
   import ActionIcon from './ActionIcon.svelte';
   import StationMaps from './StationMaps.svelte';
   import type { MapPlace } from './stationView';
+  import IdeasSheet from './IdeasSheet.svelte';
   import Topic from './Topic.svelte';
 
   const rules = ideaSections[0];
   let selected = $state<MapPlace>();
-  let dialog = $state<HTMLDialogElement>();
   let drafts = $state<Record<string, string>>({});
-
-  $effect(() => {
-    if (selected && dialog && !dialog.open) {
-      dialog.showModal();
-      dialog.scrollTop = 0;
-    }
-  });
 
   function showVenue(place: MapPlace) {
     drafts[place.id] ??= '';
@@ -25,7 +18,6 @@
   }
 
   const guest = guestKey();
-  let name = $state(readLocal('name'));
   let totals = $state<Total[]>([]);
   let ready = $state(false);
   let error = $state('');
@@ -38,7 +30,6 @@
     void account;
     drafts = {};
     selected = undefined;
-    dialog?.close();
   });
 
   $effect(() => {
@@ -58,11 +49,6 @@
     if (sender !== account) return;
     // Other cards can have writes in flight. Replace only this discussion's totals.
     totals = [...totals.filter(t => t.topic !== topic), ...result];
-  }
-
-  function remember(value: string) {
-    name = value.trim();
-    writeLocal('name', name);
   }
 
   async function share() {
@@ -93,25 +79,20 @@
     <h2 id="heading-rules"><span>{ideas.commandments}</span> {rules.title}</h2>
     <p>{rules.intro}</p>
     {#each rules.items as item, index (item.id)}
-      <Topic numeral={ideas.numerals[index]} {item} {guest} {ready} bind:name {remember}
+      <Topic numeral={ideas.numerals[index]} {item} {guest} {ready}
         total={totals.find(t => t.topic === item.id)}
         update={(results) => updateTopic(sender, item.id, results)} />
     {/each}
   </section>
   <StationMaps {totals} onopen={showVenue} />
-  <dialog bind:this={dialog} aria-label={selected?.title} onclose={() => selected = undefined}
-    onclick={e => { if (e.target === dialog) dialog?.close(); }}>
-    {#if selected}
-      {@const item = selected}
-      <div class="modal-heading">
-        <strong>{ideaMap.kind[item.type]}</strong>
-        <button onclick={() => dialog?.close()} aria-label={ideaMap.close}>{ideas.close} ×</button>
-      </div>
-      <Topic {item} {guest} {ready} bind:name {remember} bind:message={drafts[item.id]}
+  {#if selected}
+    {@const item = selected}
+    <IdeasSheet title={item.title} closeLabel={ideaMap.close} onclose={() => selected = undefined}>
+      <Topic {item} {guest} {ready} bind:message={drafts[item.id]}
         total={totals.find(t => t.topic === item.id)}
         update={(results) => updateTopic(sender, item.id, results)} />
-    {/if}
-  </dialog>
+    </IdeasSheet>
+  {/if}
 {/key}
 
 <div>
@@ -139,13 +120,6 @@
     color: var(--gold-soft); font: bold 15px Georgia, serif; letter-spacing: .12em; text-transform: uppercase; }
   #rules h2 span::before, #rules h2 span::after { content: ''; flex: 1; border-top: 3px double #a38348; }
   #rules p { text-align: center; margin: 5px 0 12px; text-wrap: balance; }
-  dialog { padding: 0; width: min(500px, 96vw); max-width: 96vw; max-height: 90dvh; color: #fff;
-    border-radius: 16px; border: 1px solid #77613b; background: #1d1e1f; overscroll-behavior: contain; }
-  dialog::backdrop { background: #000b; }
-  :global(body:has(dialog[open])) { overflow: hidden; }
-  .modal-heading { display: flex; position: sticky; top: 0; z-index: 1; align-items: center; padding: 5px 12px;
-    background: #23211e; justify-content: space-between; color: var(--gold-soft); }
-  .modal-heading button { width: auto; min-height: 36px; padding: 6px 12px; margin: 0; font-size: 15px; }
   .share { display: flex; align-items: center; justify-content: center; gap: 6px; color: var(--gold-soft); background: transparent; font-size: 16px; }
   .share svg { width: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; }
   [role=alert] { color: var(--danger); margin-top: 12px; }
