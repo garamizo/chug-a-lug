@@ -8,6 +8,7 @@
   import { canDelete, canEditSettings } from '$lib/permissions';
   import { countBy, deleteRoute, routeChip, sortRoutes } from '$lib/planList';
   import { failText, titleError } from '$lib/routeTitle';
+  import CountIcon from '$lib/components/CountIcon.svelte';
   import Board from '$lib/components/Board.svelte';
   import BoardRow from '$lib/components/BoardRow.svelte';
   import IconButton from '$lib/components/IconButton.svelte';
@@ -19,6 +20,7 @@
   type Row = Itinerary & { created: string; expand?: { created_by?: UserRecord } };
   let items = $state<Row[]>([]);
   let stops = $state(new Map<string, number>());
+  let comments = $state(new Map<string, number>());
   let cheers = $state(new Map<string, number>());
   let title = $state('');
   let busy = $state(false);
@@ -33,14 +35,16 @@
   async function load() {
     const seq = ++loadSeq;
     try {
-      const [its, st, vs] = await Promise.all([
+      const [its, st, vs, cs] = await Promise.all([
         pb.collection('itineraries').getFullList<Row>({ sort: '-created', expand: 'created_by' }),
         pb.collection('stops').getFullList<{ itinerary: string }>({ fields: 'itinerary' }),
-        pb.collection('votes').getFullList<{ target_id: string }>({ filter: "target_collection = 'itineraries' && value = 'up'", fields: 'target_id' })
+        pb.collection('votes').getFullList<{ target_id: string }>({ filter: "target_collection = 'itineraries' && value = 'up'", fields: 'target_id' }),
+        pb.collection('comments').getFullList<{ target_id: string }>({ filter: "target_collection = 'itineraries'", fields: 'target_id' })
       ]);
       if (seq !== loadSeq) return;
       items = sortRoutes(its);
       stops = countBy(st.map((s) => s.itinerary));
+      comments = countBy(cs.map((c) => c.target_id));
       cheers = countBy(vs.map((v) => v.target_id));
       error = '';
     } catch { if (seq === loadSeq) error = copy.loadError; }
@@ -54,7 +58,7 @@
   }
   onMount(() => {
     void load();
-    const offs = [subscribe('itineraries', '', queueLoad), subscribe('stops', '', queueLoad), subscribe('votes', '', queueLoad)];
+    const offs = [subscribe('itineraries', '', queueLoad), subscribe('stops', '', queueLoad), subscribe('votes', '', queueLoad), subscribe('comments', '', queueLoad)];
     return () => { offs.forEach((off) => off()); clearTimeout(reloadTimer); };
   });
 
@@ -72,7 +76,7 @@
   const muted = $derived(isMuted($auth.user, liveDay.roster));
   const currentId = $derived(liveDay.itinerary?.id ?? null);
   const hrefFor = (it: Row) => `/plan/${it.id}`;
-  const subtitle = (it: Row) => `${copy.byBuilder} ${it.expand?.created_by?.name ?? '…'} · ${stops.get(it.id) ?? 0} ${copy.stopsShort} · 🍻 ${cheers.get(it.id) ?? 0}`;
+  const subtitle = (it: Row) => `${copy.byBuilder} ${it.expand?.created_by?.name ?? '…'} · ${stops.get(it.id) ?? 0} ${copy.stopsShort}`;
 
   async function remove(it: Row) {
     error = '';
@@ -96,6 +100,12 @@
 <Board heads={[copy.boardRoute, copy.boardStatus]} testid="route-board">
   {#each items as it, i (it.id)}
     <BoardRow index={i} href={hrefFor(it)} testid="route-link-{it.id}" title={it.title} subtitle={subtitle(it)} chip={routeChip(it, currentId)}>
+      {#snippet stats()}
+        <span class="feedback" data-testid="route-feedback-{it.id}">
+          <CountIcon kind="heart" count={cheers.get(it.id) ?? 0} label={label('like')}/>
+          <CountIcon kind="comment" count={comments.get(it.id) ?? 0} label={copy.comments}/>
+        </span>
+      {/snippet}
       {#snippet actions()}
         {#if canEditSettings(it, $auth.user)}<IconButton icon="edit" size={36} label={copy.editRoute} onclick={() => goto(`/plan/${it.id}/edit`)} testid="edit-route-{it.id}" />{/if}
         {#if canDelete(it, $auth.user)}<IconButton icon="delete" tone="danger" size={36} label={copy.deleteRoute} onclick={() => void remove(it)} testid="delete-route-{it.id}" />{/if}
@@ -105,6 +115,7 @@
 </Board>
 
 <style>
+  .feedback { display: flex; gap: 12px; color: var(--gold-soft); margin-top: 7px; }
   .intro { color: #aaa; margin-top: 0; }
   .new { display: flex; gap: 8px; align-items: center; margin: 16px 0; }
   .new input { flex: 1; margin: 0; border-radius: 24px; }

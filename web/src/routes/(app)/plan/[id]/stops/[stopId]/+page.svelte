@@ -14,6 +14,8 @@
   import { page } from '$app/state';
 
   let { data } = $props();
+  let commentCount = $state(0);
+  let discussion = $state<ReturnType<typeof Comments>>();
   let itinerary = $state<Itinerary | null>(null);
   let stop = $state<Stop | null>(null);
   let photos = $state<StopPhoto[]>([]);
@@ -166,8 +168,8 @@
     {#if saveStatus}<p class="meta" data-testid="save-status">{saveStatus}</p>{/if}
   </section>
 
-  <Votes targetCollection="stops" targetId={stop.id} />
-  <Comments targetCollection="stops" targetId={stop.id} />
+  <Votes {commentCount} oncomments={() => discussion?.reveal()} targetCollection="stops" targetId={stop.id} />
+  <Comments bind:this={discussion} bind:count={commentCount} targetCollection="stops" targetId={stop.id} />
 {/if}
 
 <style>

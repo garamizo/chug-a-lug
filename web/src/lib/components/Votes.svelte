@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CountIcon from './CountIcon.svelte';
   import { onMount } from 'svelte';
   import { pb, auth, subscribe } from '$lib/pb';
   import { copy, label } from '$lib/labels';
@@ -7,7 +8,9 @@
   import { liveDay } from '$lib/live/day.svelte';
   import type { Vote } from '$lib/types';
 
-  let { targetCollection, targetId }: { targetCollection: string; targetId: string } = $props();
+  let { targetCollection, targetId, commentCount, oncomments }: {
+    targetCollection: string; targetId: string; commentCount: number; oncomments: () => void;
+  } = $props();
   let votes = $state<Vote[]>([]);
   let busy = $state(false), error = $state('');
   const muted = $derived(isMuted($auth.user, liveDay.roster));
@@ -35,16 +38,21 @@
 
 <div class="votes">
   <button type="button" class="secondary" class:active={mine?.value === 'up'} aria-pressed={mine?.value === 'up'} onclick={() => cast('up')} disabled={busy || muted} data-testid="vote-up">
-    🍻 {label('like')} <span data-testid="vote-up-count">{ups}</span>
+    <CountIcon kind="heart" filled={mine?.value === 'up'} count={ups} testid="vote-up-count"/> {label('like')}
   </button>
   <button type="button" class="secondary" class:active={mine?.value === 'down'} aria-pressed={mine?.value === 'down'} onclick={() => cast('down')} disabled={busy || muted} data-testid="vote-down">
-    👎 {label('dislike')} <span data-testid="vote-down-count">{downs}</span>
+    <CountIcon kind="pass" count={downs} testid="vote-down-count"/> {label('dislike')}
+  </button>
+  <button type="button" class="secondary" onclick={oncomments} data-testid="jump-comments">
+    <CountIcon kind="comment" count={commentCount}/> {copy.comments}
   </button>
 </div>
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 
 <style>
   .votes { display: flex; gap: 8px; margin: 12px 0 16px; }
-  .votes button { margin: 0; min-height: 40px; padding: 8px 12px; border-radius: 999px; font-size: 15px; }
-  .active { background: var(--gold); color: #111; border-color: var(--gold); }
+  .votes button { margin: 0; min-height: 42px; padding: 6px; border-radius: 22px; font-size: 14px;
+    display: flex; align-items: center; justify-content: center; gap: 6px; }
+  @media (max-width: 420px) { .votes button { flex-direction: column; gap: 2px; font-size: 13px; border-radius: 14px; } }
+  .votes button.active { --badge: #152c47; --badge-ink: white; background: var(--gold); color: #111; border-color: var(--gold); }
 </style>

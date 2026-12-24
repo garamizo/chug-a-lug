@@ -103,7 +103,11 @@ leaves the rest of the app signed in. Only account names appear in bold. Only pe
 account identity can share photos. These are public, separate from private chat, and the app
 renders a fresh JPEG without the original filename or embedded location data.
 
-Tap 🍻 on a comment or hold the bubble and choose Cheers. Each account or guest browser gets
+The Chug-a-Lug Special poster opens each rule’s discussion in a bottom sheet. A heart votes
+for a rule or venue. The speech bubble opens its discussion. Both icons show the count in the
+top corner. The route planner uses the same icons for Cheers and Comments on routes and stops.
+
+Tap the heart on a comment or hold the bubble and choose Cheers. Each account or guest browser gets
 one reversible like per idea and one per comment. The Conductor can hold a bubble to remove it.
 Clearing browser data resets the guest identity. These are informal preferences. Rolling limits per minute are 10 comments, 40 likes
 and 90 reads per address, with page-wide caps of 60, 240 and 600 respectively. The web server
@@ -189,7 +193,7 @@ users see. Bars and restaurants keep their plain names.
 
 | Developer term | UI label | Origin | Notes |
 |---|---|---|---|
-| Public suggestions | **Help pick our stops** | Plain | Share `/ideas` with Copy link. Like or comment on the Chug-a-Lug Commandments, bars, restaurants and activities. |
+| Public suggestions | **The Chug-a-Lug Special** | Rail | Share `/ideas` with Copy link. Like or comment on proposed trip rules, bars, restaurants and activities. |
 | Planning phase | **Route Planner** | Plain | |
 | Itinerary draft | **Draft** | Plain | |
 | Favorite route | **The Favorite Route** | Plain | The bottom tab and its page stay **The Route** |

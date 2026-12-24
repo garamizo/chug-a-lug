@@ -843,3 +843,28 @@ test('the planner closes when the favorite becomes today', async ({ page }) => {
   expect(res.ok).toBe(true);
   await expect(page).toHaveURL(/\/route$/, { timeout: 10_000 });
 });
+
+test('planner feedback badges track independent route and stop discussions', async ({ page }) => {
+  const ownerName = 'E2E Passenger';
+  await login(page, ownerName, 'crew-test-password');
+  const { itineraryId, stopIds } = await seedDraftRoute({ ownerName, eventDate: '2026-12-26', startTime: '12:00', stops: [
+    { name: 'Grange Tap', station_id: 'LAGRANGE', station_name: 'La Grange Road', direction: 'out' }
+  ] });
+  await page.setViewportSize({ width: 320, height: 680 });
+  for (const path of [`/plan/${itineraryId}`, `/plan/${itineraryId}/stops/${stopIds[0]}`]) {
+    await page.goto(path);
+    const jump = page.getByTestId('jump-comments');
+    await expect(jump.locator('[data-count]')).toHaveText('0');
+    await page.getByTestId('vote-up').click();
+    await expect(page.getByTestId('vote-up-count')).toHaveText('1');
+    await jump.click();
+    await expect(page.getByTestId('comment-input')).toBeFocused();
+    await page.getByTestId('comment-input').fill('Count me in');
+    await page.getByTestId('comment-post').click();
+    await expect(jump.locator('[data-count]')).toHaveText('1');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  }
+  await page.goto('/plan');
+  const stats = page.getByTestId(`route-feedback-${itineraryId}`);
+  await expect(stats.locator('[data-count]')).toHaveText(['1', '1']);
+});

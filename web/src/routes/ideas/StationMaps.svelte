@@ -2,6 +2,7 @@
   import { ideaMap as copy, ideas, ideaSections, ideaStations, type VenueType } from '$lib/labels';
   import type { Total } from './feedback';
   import type { MapPlace } from './stationView';
+  import CountIcon from '$lib/components/CountIcon.svelte';
   import StreetMap from './StreetMap.svelte';
 
   let { totals, onopen }: { totals: Total[]; onopen: (place: MapPlace) => void } = $props();
@@ -96,8 +97,8 @@
           <small>{copy.details(copy.kind[place.type], place.venue.rating, place.venue.walkMin)}</small>
         </span>
         <span class="counts" class:liked={total?.liked}>
-          {#if total?.likes}<span>♥ {total.likes}</span>{/if}
-          {#if total?.comments}<span>{copy.comments(total.comments)}</span>{/if}
+          <CountIcon kind="heart" label={ideas.like} count={total?.likes ?? 0} filled={total?.liked}/>
+          <CountIcon kind="comment" label={ideas.comment} count={total?.comments ?? 0}/>
         </span>
         <span aria-hidden="true">›</span>
       </button>
@@ -166,8 +167,7 @@
   .row:last-of-type { border-radius: 0 0 12px 12px; }
   .row:hover { background: #302c22; }
   b { border: 2px solid white; border-radius: 50%; min-width: 30px; line-height: 26px; text-align: center; }
-  .counts { margin-left: auto; font-size: 13px; color: #ccc; }
-  .counts span { display: block; }
+  .counts { display: flex; flex: none; gap: 10px; margin-left: auto; color: #ccc; }
   .counts.liked { color: var(--gold-soft); }
   .row > span:last-child { font-size: 24px; color: var(--gold-soft); }
   .notes { color: #bbb; font-size: 14px; font-weight: 400; margin: 12px 0; }

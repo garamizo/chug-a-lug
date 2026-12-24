@@ -15,8 +15,14 @@
   import ChatBox from './ChatBox.svelte';
   import type { Comment, LightboxItem } from '$lib/types';
 
-  let { targetCollection, targetId }: { targetCollection: string; targetId: string } = $props();
+  let { targetCollection, targetId, count = $bindable(0) }: { targetCollection: string; targetId: string; count?: number } = $props();
   let comments = $state<Comment[]>([]);
+  let chat: HTMLElement;
+  export function reveal() {
+    const target = chat.querySelector<HTMLInputElement>('#comment-input') ?? chat;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: 'center' });
+  }
   // Only uploads lock the attach/camera buttons; text can always be sent.
   let uploading = $state(false), error = $state('');
   const muted = $derived(isMuted($auth.user, liveDay.roster));
@@ -31,7 +37,7 @@
     const mine = ++started;
     try {
       const list = await pb.collection('comments').getFullList<Comment>({ filter, sort: 'created', expand: 'user' });
-      if (mine > applied) { applied = mine; comments = list; }
+      if (mine > applied) { applied = mine; comments = list; count = list.length; }
     } catch { /* keep last */ }
   }
   onMount(() => { void load(); return subscribe('comments', filter, load); });
@@ -71,7 +77,7 @@
 
 <svelte:window onpointerdown={(e) => menu.closeOutside(e)} onkeydown={(e) => { if (e.key === 'Escape') menu.close(); }} />
 
-<section class="chat" data-testid="comments">
+<section class="chat" bind:this={chat} tabindex="-1" data-testid="comments">
   <h2>{copy.comments}</h2>
   <div class="log" role="log" aria-label={copy.comments} aria-live="polite">
     {#each comments as c (c.id)}

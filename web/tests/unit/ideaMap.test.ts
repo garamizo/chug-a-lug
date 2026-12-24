@@ -45,7 +45,7 @@ it('keeps crowded markers tappable and retains the street position for each conn
   }
 });
 
-it('gives every venue a photo with a source and keeps them off the commandments', () => {
+it('gives every venue a photo with a source and keeps them off the trip rules', () => {
   const venues = ideaSections.flatMap(s => s.items.filter(i => i.venue));
   expect(Object.keys(venuePhotos).sort()).toEqual(venues.map(i => i.id).sort());
   for (const item of venues) {

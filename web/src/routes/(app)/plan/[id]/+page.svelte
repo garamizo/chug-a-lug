@@ -21,6 +21,8 @@
   import { goto } from '$app/navigation';
 
   let { data } = $props();
+  let commentCount = $state(0);
+  let discussion = $state<ReturnType<typeof Comments>>();
   let draft = $state<Draft | null>(null);
   let error = $state('');
 
@@ -83,7 +85,7 @@
   <ItineraryView itinerary={draft.itinerary} stops={draft.stops} legs={draft.legs} editable={false} canManage={false}
     builder={draft.itinerary.expand?.created_by?.name} current={liveDay.itinerary?.id === draft.itinerary.id}
     actions={recordActions(draft.itinerary.id, (m) => (error = m))}>
-    {#snippet belowHeader()}<Votes targetCollection="itineraries" targetId={draft!.itinerary.id} />{/snippet}
+    {#snippet belowHeader()}<Votes {commentCount} oncomments={() => discussion?.reveal()} targetCollection="itineraries" targetId={draft!.itinerary.id} />{/snippet}
   </ItineraryView>
   <ApprovalPanel itinerary={draft.itinerary} />
   {#if isAdmin && draft.itinerary.status === 'locked'}
@@ -93,7 +95,7 @@
       <button type="button" data-testid="make-current" disabled={choosing} onclick={() => void makeCurrent(draft!.itinerary.id)}>{copy.makeCurrent}</button>
     {/if}
   {/if}
-  <Comments targetCollection="itineraries" targetId={draft.itinerary.id} />
+  <Comments bind:this={discussion} bind:count={commentCount} targetCollection="itineraries" targetId={draft.itinerary.id} />
 {/if}
 
 <style>

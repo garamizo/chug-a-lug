@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
+  import CountIcon from '$lib/components/CountIcon.svelte';
   import { auth } from '$lib/pb';
   import { copy, ideas, labels } from '$lib/labels';
   import { fmtDateTime } from '$lib/time';
@@ -37,13 +38,15 @@
       {#if c.body}<p>{c.body}</p>{/if}
       <div class="meta">
         <button class="reaction" aria-label={ideas.likeComment} aria-pressed={c.liked}
-          disabled={busy} onclick={() => cheer(c)}>🍻{#if c.likes} {c.likes}{/if}</button>
+          disabled={busy} onclick={() => cheer(c)}>
+          <CountIcon kind="heart" filled={c.liked} count={c.likes}/>
+        </button>
         <time datetime={c.created}>{fmtDateTime(c.created)}</time>
       </div>
       {#if menu.openFor === c.id}
         <div class="menu">
           <button aria-pressed={c.liked} disabled={busy} onclick={() => { menu.close(); cheer(c); }}>
-            <span aria-hidden="true">🍻</span> {labels.like}
+            <CountIcon kind="heart" filled={c.liked} count={c.likes}/> {labels.like}
           </button>
           {#if $auth.user?.is_admin}
             <button disabled={busy} onclick={() => { menu.close(); remove(c.id); }}>{copy.remove}</button>
@@ -65,9 +68,9 @@
   p { margin: 0; white-space: pre-wrap; line-height: 1.35; color: #e8e2d6; }
   .meta, .menu { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
   time { font-size: 11px; color: #c5bda9; font-variant-numeric: tabular-nums; }
-  button { min-height: 32px; width: auto; margin: 0; padding: 3px 8px; background: transparent; color: var(--gold-soft);
+  button { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; width: auto; margin: 0; padding: 3px 8px; background: transparent; color: var(--gold-soft);
     font-size: 13px; border: 1px solid #73623c; border-radius: 18px; }
-  .reaction { min-width: 32px; min-height: 26px; border-color: transparent; padding: 2px 4px; }
+  .reaction { min-width: 34px; min-height: 30px; border-color: transparent; padding: 2px 4px; }
   button[aria-pressed=true] { border-color: var(--gold); background: #50390c; }
   .menu { margin: 5px 0; flex-wrap: wrap; }
   img { display: block; max-width: 100%; object-fit: cover; border-radius: 8px; margin-block: 4px; }

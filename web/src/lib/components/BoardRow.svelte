@@ -1,8 +1,8 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import type { Chip } from '$lib/home';
-  let { href, icon, title, subtitle, chip, testid, index = 0, actions }: {
-    href?: string; icon?: string; title: string; subtitle?: string; chip?: Chip; testid?: string; index?: number; actions?: Snippet;
+  let { href, icon, title, subtitle, chip, testid, index = 0, stats, actions }: {
+    href?: string; icon?: string; title: string; subtitle?: string; chip?: Chip; testid?: string; index?: number; stats?: Snippet; actions?: Snippet;
   } = $props();
 </script>
 
@@ -12,6 +12,7 @@
     {#if href}<a {href} class="t flip" style:animation-delay="{index * 60}ms" data-testid={testid}>{title}</a>
     {:else}<span class="t flip off" style:animation-delay="{index * 60}ms" data-testid={testid}>{title}</span>{/if}
     {#if subtitle}<small>{subtitle}</small>{/if}
+    {#if stats}{@render stats()}{/if}
     {#if actions}<div class="acts">{@render actions()}</div>{/if}
   </div>
   {#if chip}<span class="chip {chip.tone}">{chip.text}</span>{/if}

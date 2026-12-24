@@ -2,7 +2,7 @@
   import { auth } from '$lib/pb';
   import { ideas, ideaSections, ideaMap } from '$lib/labels';
   import { failure, guestKey, request, type Total } from './feedback';
-  import ActionIcon from './ActionIcon.svelte';
+  import TrainPoster from './TrainPoster.svelte';
   import StationMaps from './StationMaps.svelte';
   import type { MapPlace } from './stationView';
   import IdeasSheet from './IdeasSheet.svelte';
@@ -62,12 +62,9 @@
 
 <svelte:head><title>{ideas.title}</title></svelte:head>
 <aside>{ideas.warning}</aside>
-<div class="mast">
-  <div class="kicker">{ideas.line}</div>
-  <h1>{ideas.title}</h1>
-  <p>{ideas.route} <a href="#maps">{ideaMap.title} <span aria-hidden="true">↓</span></a></p>
-  <div class="hint"><ActionIcon like /><span>{ideas.vote}</span></div>
-  <div class="hint"><ActionIcon /><span>{ideas.discuss}</span></div>
+<div class="links">
+  <span>{ideas.access}</span>
+  <a href="#maps">{ideaMap.title} <span aria-hidden="true">↓</span></a>
 </div>
 {#if error}
   <div role="alert">{error}<button class="secondary" onclick={() => refresh++}>{ideas.retry}</button></div>
@@ -76,10 +73,11 @@
 {#key account}
   {@const sender = account}
   <section id="rules" aria-labelledby="heading-rules">
-    <h2 id="heading-rules"><span>{ideas.commandments}</span> {rules.title}</h2>
+    <TrainPoster />
+    <h2 id="heading-rules">{rules.title}</h2>
     <p>{rules.intro}</p>
     {#each rules.items as item, index (item.id)}
-      <Topic numeral={ideas.numerals[index]} {item} {guest} {ready}
+      <Topic number={index + 1} {item} {guest} {ready}
         total={totals.find(t => t.topic === item.id)}
         update={(results) => updateTopic(sender, item.id, results)} />
     {/each}
@@ -106,20 +104,14 @@
 <style>
   aside { margin: -14px 0 12px; border-left: 3px solid var(--gold); background: #2c2414; padding: 8px 12px;
     color: #ffe2a0; font-size: 14px; line-height: 1.4; }
-  .mast { padding: 0 5px 4px; }
-  .kicker { color: #9ad8bd; font: 700 13px var(--mono); letter-spacing: .04em; text-transform: uppercase; }
-  h1 { font-size: clamp(30px, 7.8vw, 42px); letter-spacing: -.04em; margin: 6px 0; line-height: 1.1; }
-  p { color: #ccc; line-height: 1.45; margin: 4px 0 8px; }
-  .hint { display: grid; grid-template-columns: auto 1fr; gap: 10px; color: var(--gold-soft); margin-top: 5px; }
-  .hint span { color: #fafafa; line-height: 1.4; }
-  .mast a { white-space: nowrap; }
-  section { scroll-margin-top: var(--top-bar, 64px); padding-top: 14px; }
-  h2 { font-size: 25px; letter-spacing: -.025em; margin: 0; }
-  #rules h2 { font: bold clamp(32px, 9vw, 44px)/1.08 Georgia, serif; text-align: center; color: #ffe2a0; }
-  #rules h2 span { display: flex; align-items: center; gap: 12px; margin-bottom: 3px;
-    color: var(--gold-soft); font: bold 15px Georgia, serif; letter-spacing: .12em; text-transform: uppercase; }
-  #rules h2 span::before, #rules h2 span::after { content: ''; flex: 1; border-top: 3px double #a38348; }
-  #rules p { text-align: center; margin: 5px 0 12px; text-wrap: balance; }
+  .links { display: flex; justify-content: space-between; align-items: center; font-size: 14px;
+    margin: -6px 0 6px; color: #bbb; gap: 4px; }
+  .links a { font-weight: 650; padding: 6px 0; }
+  #rules { scroll-margin-top: calc(var(--top-bar, 64px) + 8px); border-radius: 12px;
+    background: #f9f7ed; color: #0c3459; border: 2px solid #efeee4; overflow: clip; padding-bottom: 6px; }
+  h2 { margin: 13px 0 2px; font: 850 22px/1.2 system-ui; letter-spacing: -.025em; text-align: center; }
+  #rules p { margin: 0; text-align: center; font-size: 14px; line-height: 1.4;
+    color: #32495c; text-wrap: balance; padding: 2px 10px 13px; border-bottom: 2px solid #0c3459; }
   .share { display: flex; align-items: center; justify-content: center; gap: 6px; color: var(--gold-soft); background: transparent; font-size: 16px; }
   .share svg { width: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; }
   [role=alert] { color: var(--danger); margin-top: 12px; }
