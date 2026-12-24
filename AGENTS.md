@@ -67,6 +67,12 @@ Never point a dev or test server at 8090, 3000, 8190 or 3100 — those are the l
 
 ## Deploying
 
+When a change is ready for the user's review, always run `just staging-up` from its verified
+worktree. Check the changed page or behavior at `https://staging.chugalug.app` and include the
+staging link in the review handoff. Leave merging to the user and deploy to production only on
+explicit request. Before removing a merged worktree that staging still mounts, run
+`just staging-up` from the merged checkout to move the bind mounts.
+
 `just up` runs the one real stack (`docker compose up -d --build`). Production therefore tracks
 the working tree of the checkout you run it in, not `origin/main`. Check freshness with
 `docker images | grep chug` against your last edit, never against git. `pb_hooks/` and
