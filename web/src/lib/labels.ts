@@ -698,13 +698,10 @@ export const ideaSections: { id: 'rules' | VenueType; title?: string; items: Ide
     items: [
       { id: 'trip-hours', title: 'Trip hours', text: 'Meet in Aurora at **10 AM** and return by **9 PM**.' },
       { id: 'meetup', title: 'Meeting point', text: 'Should we meet at **Aurora station** or get together for **breakfast nearby** before we board?' },
-      { id: 'walk', title: 'Mind the walk', text: 'Walk no more than **10 minutes** each way from the station.' },
+      { id: 'venue-picks', title: 'Venue picks', text: 'Keep walks from the station to **10 minutes** each way and pick places rated **4.0 stars or higher**.' },
       { id: 'dinner', title: 'Dinner stop', text: 'Pull in for dinner together between **5 and 7 PM**.' },
       { id: 'stations', title: 'Make five stops', text: 'Visit **at least 5 stations**. Each counts once, with or without a bar.' },
-      { id: 'buffer', title: 'All aboard', text: 'Be on the platform **10 minutes** before departure.' },
-      { id: 'rating', title: 'First-class picks', text: 'Choose places rated **4.0 stars or higher**. Which hidden gems deserve an exception?' },
-      { id: 'sightseeing', title: 'Chicago layover', text: 'Allow **one sightseeing stop** in Chicago. Walk to **Macy’s windows** or take a picture at **the Bean**?' },
-      { id: 'other', title: 'Request a stop', text: '**What did we miss?** Suggest another place, a food preference or a way to make the trip easier.' }
+      { id: 'important-stops', title: 'Important stops', text: 'What can’t we miss? **Macy’s windows**, **Skydeck Chicago**, a drink at **Two Brothers Roundhouse**, **deep-dish pizza at Giordano’s** or somewhere else?' }
     ]
   },
   {
