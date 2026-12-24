@@ -2,13 +2,14 @@
   import ActionIcon from './ActionIcon.svelte';
   import { tick } from 'svelte';
   import { auth } from '$lib/pb';
-  import { copy, ideas, type Idea } from '$lib/labels';
+  import { copy, ideas, ideaMap, type Idea } from '$lib/labels';
   import { fmtDateTime } from '$lib/time';
   import { walkMinutes } from '$lib/geo';
   import { failure, request, type Thread, type Total } from './feedback';
 
-  let { item, numeral, guest, total, ready, name = $bindable(), remember, update }: {
-    item: Idea; numeral?: string; guest: string; total: Total | undefined; ready: boolean;
+  let { item, numeral, hidden, showStation, guest, total, ready, name = $bindable(), remember, update }: {
+    item: Idea; numeral?: string; hidden: boolean; showStation: (station: string) => void;
+    guest: string; total: Total | undefined; ready: boolean;
     name: string; remember: (value: string) => void; update: (result: Total[]) => void;
   } = $props();
   const venue = $derived(item.venue);
@@ -64,7 +65,7 @@
   }
 </script>
 
-<article data-testid="idea-{item.id}" class:opened class:rule={!!numeral}>
+<article {hidden} id="idea-{item.id}" data-testid="idea-{item.id}" class:opened class:rule={!!numeral}>
   <button class="topic" disabled={pendingLike} aria-expanded={opened} aria-controls="discussion-{item.id}" onclick={toggle}>
     {#if venue?.photo && !photoFailed}
       <img src={venue.photo} alt="" loading="lazy" referrerpolicy="no-referrer" onerror={() => photoFailed = true} />
@@ -82,10 +83,12 @@
     </span>
   </button>
   {#if venue}
+    {@const station = venue.station}
     <div class="links">
       {#if venue.site && !photoFailed}
-        <a href={venue.site} target="_blank" rel="noreferrer">{ideas.photo} {item.title}</a>
+        <a class="photo" href={venue.site} target="_blank" rel="noreferrer">{ideas.photo} {item.title}</a>
       {/if}
+      <a href="#maps" onclick={() => showStation(station)}>{ideaMap.back}</a>
       <a href={'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(venue.address + ', IL')} target="_blank" rel="noreferrer">{ideas.map} ↗</a>
     </div>
   {/if}
@@ -140,7 +143,8 @@
 </article>
 
 <style>
-  article { background: #1d1e1f; border-radius: 15px; border: 1px solid #373838; margin: 0 0 14px; overflow-wrap: anywhere; }
+  article { scroll-margin-top: calc(var(--top-bar, 64px) + 74px); background: #1d1e1f; border-radius: 15px; border: 1px solid #373838; margin: 0 0 14px; overflow-wrap: anywhere; }
+  article:target { outline: 2px solid var(--gold-soft); }
   article.opened { border-color: #ae8536; }
   .topic { text-align: left; padding: 0; margin: 0; color: inherit; background: none; border-radius: 15px; }
   img { width: 100%; display: block; aspect-ratio: 2.25; object-fit: cover; border-radius: 14px 14px 0 0; }
@@ -159,8 +163,10 @@
   .details { color: #ddd; font-size: 14px; font-weight: 500; }
   .details b { color: var(--gold-soft); margin-right: 8px; }
   .text { font-size: 16px; font-weight: 400; line-height: 1.5; color: #d0d0d0; }
-  .links { display: flex; gap: 12px; align-items: center; margin: -12px 16px 6px; font-size: 13px; }
+  .links { display: flex; flex-wrap: wrap; gap: 0 12px; align-items: center; margin: -12px 16px 6px; font-size: 13px; }
   .links a { padding: 10px 0; color: #bbb; }
+  @media (max-width: 510px) { .links .photo { flex-basis: 100%; padding-bottom: 3px; } }
+  .links a[href="#maps"] { color: var(--gold-soft); font-size: 15px; }
   .links a:last-child { margin-left: auto; color: var(--gold-soft); white-space: nowrap; font-size: 15px; }
   .actions { display: flex; padding: 9px; gap: 8px; }
   .actions button, .refresh { display: flex; align-items: center; justify-content: center; gap: 6px; background: transparent;

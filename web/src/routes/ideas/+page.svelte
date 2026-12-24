@@ -1,9 +1,19 @@
 <script lang="ts">
   import { auth } from '$lib/pb';
-  import { ideas, ideaSections } from '$lib/labels';
+  import { ideas, ideaSections, ideaMap, ideaStations } from '$lib/labels';
   import { failure, guestKey, readLocal, request, writeLocal, type Total } from './feedback';
   import ActionIcon from './ActionIcon.svelte';
+  import StationMaps from './StationMaps.svelte';
+  import type { Filters, MapPlace } from './stationView';
   import Topic from './Topic.svelte';
+
+  const places: MapPlace[] = ideaSections.flatMap(section => section.items.flatMap(item =>
+    item.venue ? [{ id: item.id, title: item.title, type: section.id, ...item.venue }] : []));
+  let station = $state(Object.keys(ideaStations)[0]);
+  let filters = $state<Filters>({ distance: 0, rating: 0, type: '' });
+  const filtered = $derived(!!(filters.type || filters.rating || filters.distance));
+  const results = $derived(places.filter(place => (!filters.type || place.type === filters.type) &&
+    (!filters.distance || place.meters <= filters.distance) && place.rating >= filters.rating));
 
   const guest = guestKey();
   let name = $state(readLocal('name'));
@@ -59,6 +69,7 @@
 </div>
 <nav aria-label={ideas.jump}>
   {#each ideaSections as section}
+    {#if section.id === 'drinks'}<a href="#maps">{ideaMap.nav}</a>{/if}
     <a href="#{section.id}">{section.nav}</a>
   {/each}
 </nav>
@@ -69,15 +80,26 @@
 {#key account}
   {@const sender = account}
   {#each ideaSections as section}
+    {#if section.id === 'drinks'}
+      <StationMaps bind:station bind:filters {results} {filtered} />
+    {/if}
     <section id={section.id} aria-labelledby="heading-{section.id}">
       <h2 id="heading-{section.id}">
         {#if section.id === 'rules'}<span>{ideas.commandments}</span> {/if}
         {section.title}
       </h2>
-      {#if section.intro}<p>{section.intro}</p>{/if}
+      {#if section.id !== 'rules' && filtered}
+        <p>{results.some(p => p.type === section.id) ? ideaMap.filtered : ideaMap.none}
+          <a href="#maps">{ideaMap.edit}</a>
+        </p>
+      {:else if section.intro}
+        <p>{section.intro}</p>
+      {/if}
       {#if section.id !== 'rules'}<p class="notes">{ideas.notes}</p>{/if}
       {#each section.items as item, index (item.id)}
         <Topic numeral={section.id === 'rules' ? ideas.numerals[index] : undefined}
+          hidden={!!item.venue && !results.some(p => p.id === item.id)}
+          showStation={value => station = value}
           {item} {guest} {ready} bind:name {remember}
           total={totals.find(t => t.topic === item.id)}
           update={(results) => updateTopic(sender, item.id, results)} />
@@ -119,5 +141,5 @@
   .share { display: flex; align-items: center; justify-content: center; gap: 6px; color: var(--gold-soft); background: transparent; font-size: 16px; }
   .share svg { width: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; }
   [role=alert] { color: var(--danger); margin-top: 12px; }
-  @media(max-width:360px) { nav a { font-size: 14px; } }
+  @media(max-width:370px) { nav { gap: 4px; } nav a { font-size: 14px; padding-inline: 3px; } }
 </style>
