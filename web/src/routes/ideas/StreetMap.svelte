@@ -120,7 +120,13 @@
           {#if group.length > 1}
             <button class="cluster" aria-label={copy.cluster(group.length)} data-size={group.length}
               style:left="{pin.x}px" style:top="{pin.y}px"
-              onclick={() => expand(view.targets[i + 1])}>{group.length}</button>
+              onclick={() => expand(view.targets[i + 1])}>
+              <svg aria-hidden="true" viewBox="0 0 18 12" width="16" height="11">
+                <path fill="currentColor" d="M1 4 9 0l8 4-8 4z"/>
+                <path fill="none" stroke="currentColor" stroke-width="1.7" d="m1 7 8 4 8-4"/>
+              </svg>
+              {group.length}
+            </button>
           {:else}
             <button class="pin" onclick={() => onopen(place)} aria-label={copy.pin(n, place.title, place.venue.rating)}
               style:--rating="{100 * ratingFraction(place.venue.rating ?? 0)}%" style:--color="var(--{place.type})"
@@ -155,8 +161,9 @@
   .train { border: 3px solid white; background: var(--station); width: 32px; fill: none; stroke: #fff; stroke-width: 1.8; border-radius: 8px; }
   .pin { padding: 4px; margin: 0; width: 36px; min-height: 36px; line-height: 28px; color: white;
     background: conic-gradient(#ffda00 var(--rating), white 0); font-weight: 800; border-radius: 50%; font-size: 15px; }
-  .cluster { padding: 0; margin: 0; min-height: 36px; width: 36px; border: 3px solid white;
-    border-radius: 50%; color: white; background: #153f69; box-shadow: 0 0 0 3px #153f6955;
+  .cluster svg { position: static; }
+  .cluster { display: grid; place-items: center; align-content: center; padding: 0; margin: 0;
+    min-height: 36px; width: 36px; border: 2px solid white; border-radius: 10px; color: white; background: #153f69; box-shadow: 0 0 0 3px #153f6955;
     font: 800 14px/1 system-ui; }
   .pin span { display: block; border-radius: 50%; background: var(--color); }
   .pin:focus-visible, .pin:hover { outline: 3px solid #111; }

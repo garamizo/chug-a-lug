@@ -735,7 +735,9 @@ test('the saved directory keeps unrated walks at every rating and shares votes a
   await expect(maps.getByTestId('venue-skydeck-chicago')).toHaveCount(0);
   const places = catalogue.get('Chicago Union Station')!;
   await expect(maps.locator('[data-testid^="venue-osm-"]')).toHaveCount(places.filter(p => p.venue.rating === null).length);
-  await maps.getByRole('button', { name: /Zoom in on/ }).first().click();
+  const cluster = maps.getByRole('button', { name: /Zoom in on/ }).first();
+  await expect(cluster.locator('svg')).toBeVisible();
+  await cluster.click();
   const shared = places.find(p => p.venue.rating === null && catalogue.get('Halsted Street')!.some(q => q.id === p.id))!;
   await maps.getByTestId('venue-' + shared.id).click();
   const dialog = page.getByRole('dialog');
