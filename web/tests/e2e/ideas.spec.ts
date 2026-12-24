@@ -120,11 +120,13 @@ test('the horizontal line and explicit filters show every matching suggestion at
   const maps = page.getByRole('region', { name: 'Station maps' });
   const station = maps.getByLabel('Choose a station');
   const track = maps.getByRole('group', { name: 'Stations along the line' });
-  const walk = maps.getByLabel('Max walk');
-  const rating = maps.getByLabel('Rating');
+  const filters = maps.getByRole('group', { name: 'Map filters' });
+  const walk = filters.getByLabel('Max walk');
+  const rating = filters.getByLabel('Rating');
   await expect(walk).toHaveValue('30');
   await expect(rating).toHaveValue('0');
-  await expect(maps.getByRole('checkbox', { checked: true })).toHaveCount(3);
+  await expect(filters.getByRole('checkbox', { checked: true })).toHaveCount(3);
+  await expect(filters.getByRole('button', { name: 'Reset' })).toBeDisabled();
   await expect(station).toHaveValue('Aurora');
   await expect(track.getByRole('button', { name: /Aurora/ })).toHaveAttribute('aria-current', 'true');
   const venues = ideaSections.flatMap(s => s.items).filter(i => i.venue);
@@ -134,6 +136,13 @@ test('the horizontal line and explicit filters show every matching suggestion at
     const count = venues.filter(i => i.venue!.station === name).length;
     await expect(maps.getByRole('button', { name: /^Pin / })).toHaveCount(count);
     await expect(maps.locator('[data-testid^="venue-"]')).toHaveCount(count);
+    const area = (await maps.getByTestId('street-map').boundingBox())!;
+    const bar = (await filters.boundingBox())!;
+    expect(bar.y).toBe(area.y);
+    expect(bar.width).toBe(area.width);
+    const highest = await maps.getByRole('button', { name: /^Pin / }).evaluateAll(
+      pins => Math.min(...pins.map(pin => pin.getBoundingClientRect().top)));
+    expect(highest).toBeGreaterThan(bar.y + bar.height);
   }
   await station.selectOption('Aurora');
   await expect(maps.getByTestId('venue-roundhouse')).toBeVisible();
@@ -164,7 +173,7 @@ test('the horizontal line and explicit filters show every matching suggestion at
   await modal.getByRole('button', { name: 'Close details' }).click();
   await maps.getByRole('checkbox', { name: 'Activities' }).uncheck();
   await expect(maps.getByText(/No places match/)).toBeVisible();
-  await maps.getByRole('button', { name: 'Reset' }).click();
+  await filters.getByRole('button', { name: 'Reset' }).click();
   await expect(maps.getByRole('checkbox', { checked: true })).toHaveCount(3);
   await expect(walk).toHaveValue('30');
   await expect(rating).toHaveValue('0');
@@ -200,6 +209,10 @@ test('pins and compact rows open the same details and preserve votes, drafts, an
 test('a missing street map still leaves venue buttons usable', async ({ page }) => {
   await page.goto('/ideas#maps');
   await expect(page.getByText(/Street map unavailable/)).toBeVisible();
+  const filters = page.getByRole('group', { name: 'Map filters' });
+  await filters.getByRole('checkbox', { name: 'Bars' }).uncheck();
+  await expect(page.getByTestId('venue-roundhouse')).toBeHidden();
+  await filters.getByRole('button', { name: 'Reset' }).click();
   await page.getByTestId('venue-roundhouse').click();
   await expect(page.getByRole('dialog')).toContainText('Two Brothers Roundhouse');
 });

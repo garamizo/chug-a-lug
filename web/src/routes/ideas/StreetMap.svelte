@@ -3,13 +3,15 @@
   import { ideaMap as copy, ideaStations } from '$lib/labels';
   import { stationView, type MapPlace } from './stationView';
 
-  let { station, places, onopen }: { station: string; places: MapPlace[]; onopen: (place: MapPlace) => void } = $props();
+  let { station, places, topInset, onopen }: {
+    station: string; places: MapPlace[]; topInset: number; onopen: (place: MapPlace) => void;
+  } = $props();
   let frame: HTMLDivElement;
   let width = $state(0);
   let visible = $state(false);
   let failed = $state(false);
-  const height = 288;
-  const view = $derived(stationView([ideaStations[station], ...places.map(p => p.venue.point)], width, height));
+  const height = $derived(288 + topInset);
+  const view = $derived(stationView([ideaStations[station], ...places.map(p => p.venue.point)], width, height, topInset));
 
   // No tile requests until someone scrolls to the map. Never prefetch other stations.
   onMount(() => {
@@ -21,9 +23,9 @@
   });
 </script>
 
-<div class="map" bind:this={frame} bind:clientWidth={width} style:height={failed ? 'auto' : height + 'px'}>
+<div class="map" data-testid="street-map" bind:this={frame} bind:clientWidth={width} style:height={failed ? 'auto' : height + 'px'}>
   {#if failed}
-    <p>{copy.unavailable}</p>
+    <p style:padding-top="{topInset + 12}px">{copy.unavailable}</p>
   {:else if width}
     {#if visible}
       {#each view.tiles as tile (tile.url)}

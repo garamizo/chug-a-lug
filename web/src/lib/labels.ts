@@ -643,7 +643,7 @@ export const ideaMap = {
   title: 'Station maps', choose: 'Choose a station', next: 'Next station', previous: 'Previous station',
   stopName: (name: string) => name === 'Downers Grove Main Street' ? 'Downers Grove' : name === 'Chicago Union Station' ? 'Union Station' : name,
   line: 'Stations along the line', close: 'Close details', intro: 'Tap a pin or a name for details and voting.',
-  maxWalk: 'Max walk', rating: 'Rating', reset: 'Reset', station: 'Station',
+  filters: 'Map filters', maxWalk: 'Max walk', rating: 'Rating', reset: 'Reset', station: 'Station',
   types: { drinks: 'Bars', food: 'Restaurants', activity: 'Activities' },
   kind: { drinks: 'Bar', food: 'Restaurant', activity: 'Activity' },
   limit: (minutes: number) => `≤ ${minutes} min`,

@@ -11,15 +11,15 @@ it('all station suggestions have a positive whole-minute walking estimate', () =
   }
 });
 
-it('fits all pins and covers the viewport with just the visible street tiles', () => {
+it.each([0, 48, 96])('fits pins below %i px of controls and covers the entire map with tiles', topInset => {
   for (const [name, station] of Object.entries(ideaStations)) {
     const points = ideaSections.flatMap(s => s.items.flatMap(i => i.venue?.station === name ? [i.venue.point] : []));
     for (const width of [270, 320, 376, 710]) {
-      const height = 288;
-      const { pins, tiles } = stationView([station, ...points], width, height);
+      const height = 288 + topInset;
+      const { pins, tiles } = stationView([station, ...points], width, height, topInset);
       expect(pins).toHaveLength(1 + points.length);
       for (const [i, p] of pins.entries()) {
-        expect(Math.min(p.x, p.y, width - p.x), name).toBeGreaterThanOrEqual(28);
+        expect(Math.min(p.x, p.y - topInset, width - p.x), name).toBeGreaterThanOrEqual(28);
         expect(height - p.y, name).toBeGreaterThanOrEqual(44); // pin radius + attribution
         for (const q of pins.slice(i + 1)) expect(Math.hypot(q.x - p.x, q.y - p.y), name).toBeGreaterThan(36);
       }
