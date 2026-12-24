@@ -41,7 +41,9 @@ with an album and a scoreboard to argue about at dinner.
 - **Event: Saturday, December 26, 2026.** Metra runs its Saturday timetable. About 10 users.
 - **Web only, no app stores.** Installable PWA is encouraged, never required.
 - **Works on a phone in a loud bar with one bar of signal.** Big buttons, cached plan, degrades gracefully.
-- **Private.** Everyone has their own account, keyed by email. Getting in takes the Conductor's
+- **Public feedback at `/ideas`.** Anyone with the link can read, like and comment on suggestions.
+  The page is unlisted and asks search engines to skip it. The Conductor can remove comments.
+- **Private planner and event.** Everyone has their own account, keyed by email. Getting in takes the Conductor's
   join link (limited seats, an end date); from then on sign-in is email and password. No shared password.
 - **Lines:** UP-W (Ogilvie), MD-W (Union Station, turns at Elgin on weekends), BNSF (Union Station).
   Ogilvie and Union are a 6 min walk apart, so the plan can switch lines downtown.
@@ -87,6 +89,28 @@ downtown transfer), `votes`, `approval_votes`, `comments`, `checkins` (unused: n
 `signups`, `access_log`; for simulation `simulation_clock` and `action_sequence`. Stations come
 straight from GTFS.
 
+## Family feedback
+
+Share `/ideas` directly. Only the Aurora–Chicago round trip is fixed. The suggested stops and
+requirements live in `web/src/lib/labels.ts` independently of saved routes. Keep the stable topic IDs
+in sync with `pocketbase/pb_hooks/ideas.js`. The public API returns counts and pages of 20 comments.
+For a later review, group the private `idea_feedback` records by topic and kind. The app never
+promotes these suggestions to an itinerary automatically.
+
+Signed-in comments show the current account name at posting. Guests can use a nickname. Each
+account or guest browser gets one reversible like per idea. Clearing browser data resets the guest
+identity. These are informal preferences. Rolling limits per minute are 10 comments, 40 likes
+and 90 reads per address, with page-wide caps of 60, 240 and 600 respectively. The web server
+also limits direct page loads to 90 per address and 600 in total per minute.
+
+Venue ratings and distances are December 2026 snapshots from the planner's venue directory and
+public listings for [Belmont](https://tapped.steve.ly/bar/blume-ferris-public-house),
+[Clarendon Hills](https://letsgonook.com/chicago-il/bars/the-open-door-taproom-bottle-shop-53268/),
+[Hinsdale](https://gql.hungru.co/restaurants/vistro-prime-hinsdale) and
+[Western Springs](https://restaurantguru.com/Davanti-Enoteca-Chicago-3).
+Walk times use the planner's 80 meters per minute estimate. Selected photos load from venue
+websites with no referrer. Private uploads, cached place files and live Places lookups stay out of the page.
+
 ## Getting started
 
 Use Node 22.18 or newer in the 22.x line and run `cd web && npm install` in each worktree.
@@ -118,6 +142,7 @@ users see. Bars and restaurants keep their plain names.
 
 | Developer term | UI label | Origin | Notes |
 |---|---|---|---|
+| Public suggestions | **Where should we stop?** | Plain | Share `/ideas` with Copy link. Tap an idea to comment or use Like. |
 | Planning phase | **Route Planner** | Plain | |
 | Itinerary draft | **Draft** | Plain | |
 | Favorite route | **The Favorite Route** | Plain | The bottom tab and its page stay **The Route** |

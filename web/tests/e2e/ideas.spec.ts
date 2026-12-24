@@ -1,0 +1,75 @@
+import { expect, test } from '@playwright/test';
+import { login } from './helpers';
+
+test('a family member can vote, discuss one paragraph or venue, and come back without signing in', async ({ page }) => {
+  await page.goto('/ideas');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(page.getByText(/public.*personal information/i)).toBeVisible();
+  const walk = page.getByTestId('idea-walk');
+  const like = walk.getByRole('button', { name: /Like/ });
+  await like.click();
+  await expect(like).toHaveAttribute('aria-pressed', 'true');
+  await walk.getByText(/five minutes/i).first().click();
+  await walk.getByLabel('Name').fill('Pip');
+  await walk.locator('textarea').fill('<b>Short walks!</b>');
+  await walk.getByRole('button', { name: 'Post comment' }).click();
+  await expect(walk.getByText('<b>Short walks!</b>')).toBeVisible();
+  await page.reload();
+  await expect(like).toHaveAttribute('aria-pressed', 'true');
+  await like.click();
+  await expect(like).toHaveAttribute('aria-pressed', 'false');
+  await walk.getByRole('button', { name: /Comment/ }).click();
+  await expect(walk.getByText('Pip', { exact: true })).toBeVisible();
+  const pizza = page.getByTestId('idea-giordanos');
+  await pizza.getByText(/Giordano/).first().click();
+  await expect(pizza.getByLabel('Name')).toHaveValue('Pip');
+  await expect(pizza.getByText('<b>Short walks!</b>')).toHaveCount(0);
+  await pizza.getByLabel('Name').fill('');
+  await pizza.locator('textarea').fill('Deep dish!');
+  await pizza.getByRole('button', { name: 'Post comment' }).click();
+  await expect(pizza.getByText('Anonymous')).toBeVisible();
+  await expect(page).toHaveURL(/\/ideas$/);
+});
+
+test('members preview their public name and can retry a throttled comment without losing it', async ({ page }) => {
+  await login(page, 'Family Tester', 'crew-test-password');
+  await page.goto('/ideas');
+  const topic = page.getByTestId('idea-dinner');
+  await topic.getByRole('button', { name: /Comment/ }).click();
+  await expect(topic.getByText(/Family Tester/)).toBeVisible();
+  await expect(topic.locator('input')).toHaveCount(0);
+  await page.route('**/api/crawl/ideas/comment', r => r.fulfill({ status: 429, json: {} }), { times: 1 });
+  await topic.locator('textarea').fill('Dinner at six.');
+  const send = topic.getByRole('button', { name: 'Post comment' });
+  await send.click();
+  await expect(topic.getByRole('alert')).toContainText(/minute/i);
+  await expect(topic.locator('textarea')).toHaveValue('Dinner at six.');
+  await send.click();
+  await expect(topic.getByText('Dinner at six.')).toBeVisible();
+  await expect(topic.getByText('Family Tester', { exact: true })).toBeVisible();
+});
+
+test('section shortcuts and tapping a suggestion bring the right discussion into view', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 560 });
+  await page.goto('/ideas');
+  await page.getByRole('link', { name: 'Dinner', exact: true }).click();
+  const pizza = page.getByTestId('idea-giordanos');
+  await pizza.getByText('Giordano’s', { exact: true }).click();
+  await expect(pizza.locator('textarea')).toBeInViewport({ ratio: 0.9 });
+  await expect(pizza.getByRole('button', { name: 'Post comment' })).toBeInViewport();
+  await expect(page.getByTestId('idea-walk').locator('textarea')).toHaveCount(0);
+});
+
+test('a reader sees other people’s comments and the updated count when opening a topic', async ({ page, request }) => {
+  await page.goto('/ideas');
+  const topic = page.getByTestId('idea-bars');
+  await expect(topic.getByRole('button', { name: /Like/ })).toBeEnabled();
+  const res = await request.post(process.env.PB_URL + '/api/crawl/ideas/comment', {
+    data: { guest: crypto.randomUUID(), topic: 'bars', body: 'Two near each other would be great.' }
+  });
+  expect(res.ok()).toBe(true);
+  const comments = topic.getByRole('button', { name: /Comment/ });
+  await comments.click();
+  await expect(topic.getByText('Two near each other would be great.')).toBeVisible();
+  await expect(comments).toContainText('1');
+});

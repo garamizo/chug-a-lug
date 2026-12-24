@@ -612,3 +612,90 @@ export const zeroedOne = (name: string): string => `${name} has no time left. Pi
 export const zeroedMany = (names: string): string => `${names} have no time left. Pick a later departure or shorten the places before them.`;
 /** The planner's flash: an edit made the station's train unreachable, so it leaves on a later one. */
 export const departureMoved = (name: string, time: string): string => `Not enough time to walk to ${name}: the departure moved to ${time}.`;
+
+// One public conversation. IDs are permanent discussion keys, not itinerary or place records.
+export const ideas = {
+  title: 'Where should we stop?',
+  line: 'BNSF  ·  Saturday, Dec 26',
+  start: 'Aurora', end: 'Chicago Union Station', return: 'Round trip',
+  warning: 'Public page. Don’t post personal information. Anyone can see comments and names.',
+  intro: 'Only the round trip is set. Like an idea or tap it to comment. No sign-in needed.',
+  jump: 'Jump to a section', share: 'Copy link', copied: 'Link copied', copyLink: 'Copy this link',
+  notes: 'Google Maps ratings out of 5, checked in December 2026. Walks are estimates from the station using straight-line distances. Crossings may add time. Check holiday hours before we go.',
+  walk: (minutes: number, meters: number) => `About ${minutes} min on foot · ${meters} m`,
+  map: 'Map', photo: 'Photo from', like: 'Like', liked: 'Liked', comment: 'Comment',
+  nickname: 'Name (optional)', placeholder: 'Nickname or leave blank', guest: 'Guest', anonymous: 'Anonymous',
+  by: (name: string) => `Your public comment will show your name, ${name}.`,
+  message: 'Your comment', send: 'Post comment', more: 'Older comments', refresh: 'Refresh comments',
+  empty: 'Be the first to comment.', remove: 'Remove this public comment?',
+  limited: 'Lots of activity right now. Please try again in a minute.',
+  refused: 'This account can read the discussion but cannot post.',
+  invalid: 'Check your name and comment length, then try again.',
+  expired: 'Your sign-in expired. Sign in again before posting.',
+  failed: 'Couldn’t connect. Please try again.', retry: 'Try again', loading: 'Loading comments…'
+};
+
+export type Idea = {
+  id: string; title: string; text: string;
+  venue?: { station: string; meters: number; rating: number; address: string; photo?: string; site?: string };
+};
+
+export const ideaSections: { id: string; nav: string; title: string; intro: string; items: Idea[] }[] = [
+  {
+    id: 'rules', nav: 'Must-haves', title: 'Proposed must-haves', intro: '',
+    items: [
+      { id: 'walk', title: 'Keep walks short', text: 'Walk no more than five minutes each way from the station.' },
+      { id: 'dinner', title: 'Dinner between 5 and 7 PM', text: 'Sit down together between 5 and 7 PM. What time would you prefer?' },
+      { id: 'bars', title: 'Visit at least five bars', text: 'We could pair two nearby places at one station. Would you prefer fewer stops and more time at each?' },
+      { id: 'buffer', title: 'Leave time for the train', text: 'Get back to the platform ten minutes early. How late should we aim to get back to Aurora?' },
+      { id: 'other', title: 'What are we missing?', text: 'Suggest another stop, a food preference or anything that would make the day easier.' }
+    ]
+  },
+  {
+    id: 'drinks', nav: 'Bars', title: 'Bars near the train', intro: 'From Aurora toward Chicago. Pick as many as you like for either direction.',
+    items: [
+      { id: 'roundhouse', title: 'Two Brothers Roundhouse', text: 'Start or finish the trip in a historic railroad roundhouse.', venue: {
+        station: 'Aurora', meters: 55, rating: 4.4, address: '205 N Broadway, Aurora' } },
+      { id: 'whiskey', title: 'NWB Next Whiskey Bar', text: 'A whiskey flight or a bite to eat on Main Street.', venue: {
+        station: 'Lisle', meters: 326, rating: 4.6, address: '4732 Main St, Lisle' } },
+      { id: 'blume', title: 'Blume & Ferris Public House', text: 'An Irish pub with its own beer and a traditional music session planned for Saturday evening.', venue: {
+        station: 'Belmont', meters: 333, rating: 4.8, address: 'Blume & Ferris Public House, Downers Grove',
+        site: 'https://www.blumeandferris.com/', photo: 'https://static.wixstatic.com/media/7b515f_8747f461d9d74e659fcb5363901c092e~mv2.jpg/v1/fill/w_760,h_420,al_c,q_80/house.jpg' } },
+      { id: 'orange', title: 'Orange & Brew', text: 'Try a local craft beer in a small taproom by the tracks.', venue: {
+        station: 'Downers Grove Main Street', meters: 106, rating: 4.8, address: '1027 Burlington Ave, Downers Grove' } },
+      { id: 'johnnys', title: 'Johnny’s Blitz Bar and Grill', text: 'A neighborhood blues bar just up Cass Avenue.', venue: {
+        station: 'Westmont', meters: 139, rating: 4.6, address: '20 N Cass Ave, Westmont' } },
+      { id: 'open-door', title: 'The Open Door Taproom', text: 'Local beer, wine and spirits in a family-run bottle shop.', venue: {
+        station: 'Clarendon Hills', meters: 137, rating: 4.9, address: '20 S Prospect Ave, Clarendon Hills',
+        site: 'https://www.theopendoortaproom.com/', photo: 'https://static.wixstatic.com/media/d0d557_49d86be2d7374aaf9756cbc9d34c2e0e~mv2.jpg/v1/fill/w_760,h_420,al_c,q_80/taproom.jpg' } },
+      { id: 'barrel', title: 'Barrel House Social', text: 'A quick stop across from the station, with a full food menu.', venue: {
+        station: 'La Grange Road', meters: 34, rating: 4.4, address: '100 W Burlington Ave, La Grange' } },
+      { id: 'irish', title: 'Irish Times', text: 'A cozy pub for a pint and a plate of fish and chips.', venue: {
+        station: 'Brookfield', meters: 81, rating: 4.6, address: '8869 Burlington Ave, Brookfield',
+        site: 'https://irishtimespub.com/', photo: 'https://cdn.prod.website-files.com/69d47117dd60c8d317955d8b/69d479615b63d54b0f035ab3_Irish-Times-Exterior2-p-800.jpg' } },
+      { id: 'catrina', title: 'Catrina Tequila Bar', text: 'A change from beer with margaritas near the station.', venue: {
+        station: 'Riverside', meters: 89, rating: 4.8, address: '7 Longcommon Rd, Riverside' } },
+      { id: 'flapjack', title: 'Flapjack Brewery', text: 'Split a wood-fired pizza with a round of house beers.', venue: {
+        station: 'Berwyn', meters: 88, rating: 4.7, address: '6833 Stanley Ave, Berwyn' } }
+    ]
+  },
+  {
+    id: 'food', nav: 'Dinner', title: 'Where should we eat?', intro: 'Pick a dinner spot and flag anything we should check before booking.',
+    items: [
+      { id: 'giordanos', title: 'Giordano’s', text: 'Chicago-style stuffed deep dish. Allow extra time for the pizza to bake.', venue: {
+        station: 'Downers Grove Main Street', meters: 90, rating: 4.3, address: '5115 Main St, Downers Grove',
+        site: 'https://giordanos.com/locations/downers-grove/', photo: 'https://giordanos.com/wp-content/uploads/2026/09/89830.jpg' } },
+      { id: 'galaxy', title: 'Galaxy Sushi & Ramen', text: 'A warm bowl of ramen or rolls to share near the platform.', venue: {
+        station: 'Westmont', meters: 60, rating: 4.6, address: '15 W Quincy St, Westmont' } },
+      { id: 'vistro', title: 'Vistro Prime', text: 'A steakhouse if we’re in the mood for a longer sit-down dinner.', venue: {
+        station: 'Hinsdale', meters: 206, rating: 4.6, address: '112 S Washington St, Hinsdale' } },
+      { id: 'davanti', title: 'Davanti Enoteca', text: 'Italian small plates for passing around the table.', venue: {
+        station: 'Western Springs', meters: 229, rating: 4.6, address: '800 Hillgrove Ave, Western Springs',
+        site: 'https://www.davantienoteca.com/location/western-springs/', photo: 'https://images.getbento.com/accounts/30db25a3ab29c3fd1eabc0593b9bc49f/media/images/94339erickleinberg_20220311_Davanit-Web_0002.jpg?w=750' } },
+      { id: 'kama', title: 'Kama', text: 'Indian curries and naan, a short walk from Barrel House Social.', venue: {
+        station: 'La Grange Road', meters: 145, rating: 4.5, address: '9 S La Grange Rd, La Grange' } },
+      { id: 'gaia', title: 'Gaia Ristorante Italiano', text: 'Pasta by the tracks, close enough to pair with Flapjack Brewery.', venue: {
+        station: 'Berwyn', meters: 55, rating: 4.6, address: '6822 Windsor Ave, Berwyn' } }
+    ]
+  }
+];
