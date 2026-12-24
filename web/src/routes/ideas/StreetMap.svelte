@@ -20,11 +20,23 @@
   const maxScale = $derived(2 ** (19 - view.fitZoom));
   const minScale = 1 / 16;
   const gestures = zoom<HTMLDivElement, unknown>().duration(0).clickDistance(4)
+    // Leave ordinary wheel and one-finger gestures to the page. D3 initializes
+    // both touch points from event.touches when the second finger lands.
+    .filter(event => {
+      if (event.type === 'touchstart') return event.touches.length === 2;
+      if (event.type === 'wheel') return event.ctrlKey || event.metaKey;
+      return !event.ctrlKey && !event.button;
+    })
     .on('zoom', (e: D3ZoomEvent<HTMLDivElement, unknown>) => transform = e.transform);
 
   function interactive(node: HTMLDivElement) {
     surface = node;
     const selection = select(node).call(gestures).attr('tabindex', 0).on('keydown.zoom', navigate);
+    // D3 would otherwise continue panning with the finger left after a pinch.
+    const move = selection.on('touchmove.zoom');
+    if (move) selection.on('touchmove.zoom', function(event: TouchEvent, datum) {
+      if (event.touches.length === 2) move.call(this, event, datum);
+    }, { passive: false });
     return { destroy: () => selection.on('.zoom', null) };
   }
 
@@ -111,7 +123,7 @@
 
 <style>
   .map { position: relative; overflow: clip; background: #343739; border-radius: 12px 12px 0 0; }
-  .surface { position: absolute; inset: 0; cursor: grab; touch-action: none; user-select: none; }
+  .surface { position: absolute; inset: 0; cursor: grab; touch-action: pan-y; user-select: none; }
   .surface:active { cursor: grabbing; }
   .surface:focus-visible { outline: 3px solid #123667; outline-offset: -3px; }
   img, svg, a, .pin { position: absolute; }

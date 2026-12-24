@@ -615,8 +615,8 @@ export const departureMoved = (name: string, time: string): string => `Not enoug
 
 // One public conversation. IDs are permanent discussion keys, not itinerary or place records.
 export const ideas = {
-  title: 'The Chug-a-Lug Special',
-  line: 'BNSF', date: 'Sat, Dec 26', access: 'No sign-in needed',
+  title: 'Boarding Instructions',
+  line: 'BNSF', date: 'Sat, Dec 26', member: 'Signed-in account',
   route: 'Aurora ⇄ Chicago Union Station',
   warning: 'Names, comments and photos are public. Don’t post personal information.',
   close: 'Close',
@@ -642,15 +642,14 @@ export const ideas = {
 };
 
 export const ideaMap = {
-  title: 'Station maps', choose: 'Choose a station', next: 'Next station', previous: 'Previous station',
-  line: 'Stations along the line', close: 'Close details', intro: 'Tap a pin for details. More yellow means a higher rating.',
+  title: 'Station maps', choose: 'Choose a station', chicago: 'Chicago',
+  line: 'Stations along the line', close: 'Close details', intro: 'Tap a pin for details. More yellow means a higher rating. Pan with two fingers.',
   filters: 'Map filters', maxWalk: 'Max walk', rating: 'Rating', station: 'Station',
   zoomIn: 'Zoom in', zoomOut: 'Zoom out', explore: 'Street map. Use arrow keys to pan and plus or minus to zoom.',
   types: { drinks: 'Bars', food: 'Restaurants', activity: 'Activities' },
   kind: { drinks: 'Bar', food: 'Restaurant', activity: 'Activity' },
   limit: (minutes: number) => `≤ ${minutes} min`,
   score: (rating: number) => rating ? `≥ ${rating.toFixed(1)} ★` : '> 0 ★',
-  results: (places: number, stations: number) => `${places} ${places === 1 ? 'suggestion' : 'suggestions'} at ${stations} ${stations === 1 ? 'station' : 'stations'}`,
   stop: (name: string, n: number) => `${name}, ${n} ${n === 1 ? 'place' : 'places'}`,
   empty: 'No places match here. Try changing the filters.', noTiles: 'Street map unavailable.',
   pin: (n: number, title: string, rating: number) => `Pin ${n} · ${title} · ${rating.toFixed(1)} stars`,
@@ -694,9 +693,9 @@ function place(id: string, title: string, station: string, point: Point, walkMin
   return { id, title, text, venue: { station, point, walkMin, rating, address } };
 }
 
-export const ideaSections: { id: 'rules' | VenueType; title?: string; intro?: string; items: Idea[] }[] = [
+export const ideaSections: { id: 'rules' | VenueType; title?: string; items: Idea[] }[] = [
   {
-    id: 'rules', title: 'Proposed trip rules', intro: 'Tap a heart to vote. Tap a rule to comment.',
+    id: 'rules', title: 'Proposed trip rules',
     items: [
       { id: 'walk', title: 'Mind the walk', text: 'Walk no more than **5 minutes** each way from the station.' },
       { id: 'dinner', title: 'Dinner stop', text: 'Pull in for dinner together between **5 and 7 PM**.' },
@@ -704,8 +703,6 @@ export const ideaSections: { id: 'rules' | VenueType; title?: string; intro?: st
       { id: 'buffer', title: 'All aboard', text: 'Be on the platform **10 minutes** before departure.' },
       { id: 'rating', title: 'First-class picks', text: 'Choose places rated **4.0 stars or higher**. Which hidden gems deserve an exception?' },
       { id: 'sightseeing', title: 'Chicago layover', text: 'Allow **one sightseeing stop** in Chicago. Walk to **Macy’s windows** or take a picture at **the Bean**?' },
-      { id: 'dinner-30', title: 'Dinner fare', text: 'Budget **$30 per person** for dinner before tax and tip.' },
-      { id: 'seating', title: 'Room for the crew', text: 'Pick places where we can all **sit together**.' },
       { id: 'aurora-9', title: 'Homeward bound', text: 'Catch a return train that gets us back to Aurora by **9 PM**.' },
       { id: 'other', title: 'Request a stop', text: '**What did we miss?** Suggest another place, a food preference or a way to make the trip easier.' }
     ]

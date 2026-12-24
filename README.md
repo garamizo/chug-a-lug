@@ -99,15 +99,15 @@ promotes these suggestions to an itinerary automatically.
 
 The circle in the top right opens Comment identity. People can sign in, pick a display name
 or comment anonymously. The choice stays in this browser for this page. Switching to anonymous
-leaves the rest of the app signed in. Only account names appear in bold. Only people using their
+leaves the rest of the app signed in. A blue check beside a name marks a signed-in account. Only people using their
 account identity can share photos. These are public, separate from private chat, and the app
 renders a fresh JPEG without the original filename or embedded location data.
 
-The Chug-a-Lug Special poster opens each rule’s discussion in a bottom sheet. A heart votes
+The Boarding Instructions poster opens each rule’s discussion in a bottom sheet. A heart votes
 for a rule or venue. The speech bubble opens its discussion. Both icons show the count in the
 top corner. The route planner uses the same icons for Cheers and Comments on routes and stops.
 
-Tap the heart beside a venue or beside the × in its sheet. The sheet always shows the discussion.
+Tap the heart on a rule or venue, or beside the × in its sheet. The sheet always shows the discussion.
 In public discussions, planner comments and Crew Chat, press and hold a message, right-click it
 or focus it and press Enter to react. Choose 🍻, ❤️, 😂, 👍, 😮, 😢 or 🎉. Pick another to switch
 or the same one to undo. Times use Chicago time, with a divider for each date. The Conductor
@@ -119,12 +119,13 @@ also limits direct page loads to 90 per address and 600 in total per minute.
 The Station maps shortcut at `/ideas#maps` shows a curated directory, independent of any
 saved itinerary. It includes 99 suggestions at 15 BNSF stations. The default maximum walk is
 15 minutes, the minimum rating is 4.0 stars, and all three category icons start selected.
-Drag to pan and pinch, scroll or use the zoom buttons to change scale. Changing a filter
+On a phone, scroll with one finger and pan or pinch with two. On a computer, drag to pan and use the zoom buttons or Ctrl-scroll to zoom. Changing a filter
 preserves the map position. Choosing another station fits its full set of venues.
 The yellow arc on each white pin ring shows the rating. It uses a logarithmic scale for
 the gap below five stars so small differences near five are easier to see.
 The line shows all 15 stations as dots from Aurora to Chicago Union Station.
-Only the endpoints have labels. A gold dot marks the selected station, and changing filters
+Drag the gold dot or tap any stop. The selected name above the line opens the full list.
+Aurora and Chicago stay below the line. Changing filters
 keeps that station selected even if only its train marker remains. A pin or numbered row opens the
 same venue dialog. Closing it preserves an unsent comment for that venue while the page stays open.
 When two markers would overlap, a connector marks the original position. The numbered rows work
@@ -196,7 +197,7 @@ users see. Bars and restaurants keep their plain names.
 
 | Developer term | UI label | Origin | Notes |
 |---|---|---|---|
-| Public suggestions | **The Chug-a-Lug Special** | Rail | Share `/ideas` with Copy link. Like or comment on proposed trip rules, bars, restaurants and activities. |
+| Public suggestions | **Boarding Instructions** | Rail | Share `/ideas` with Copy link. Like or comment on proposed trip rules, bars, restaurants and activities. |
 | Planning phase | **Route Planner** | Plain | |
 | Itinerary draft | **Draft** | Plain | |
 | Favorite route | **The Favorite Route** | Plain | The bottom tab and its page stay **The Route** |

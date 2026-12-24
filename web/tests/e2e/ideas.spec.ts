@@ -7,23 +7,23 @@ test.beforeEach(async ({ page }) => {
   await page.route(/https:\/\/[^/]*(localdatacdn.com|wanderlogstatic.com|giordanos.com)\//, r => r.abort());
 });
 
-test('first-time visitors can see how to vote and which rules are up for debate', async ({ page }) => {
+test('boarding instructions show eight rules with votes on the sheet edge', async ({ page }) => {
   await page.goto('/ideas');
-  await expect(page.getByText(/Tap a heart/i)).toBeInViewport();
-  await expect(page.getByText(/no sign-in needed/i)).toBeVisible();
+  await expect(page.getByText(/Tap a heart/i)).toHaveCount(0);
+  await expect(page.getByText(/no sign-in needed/i)).toHaveCount(0);
   const rules = page.getByRole('region', { name: /proposed trip rules/i });
   const cards = rules.getByRole('article');
-  await expect(cards).toHaveCount(10);
-  await expect(page.getByRole('heading', { name: /Chug-a-Lug Special/i })).toBeVisible();
+  await expect(cards).toHaveCount(8);
+  await expect(page.getByRole('heading', { name: /Boarding Instructions/i })).toBeVisible();
   await expect(rules).not.toContainText(/Thou shalt|Commandments/);
-  await expect(rules.getByText('10', { exact: true })).toBeVisible();
+  await expect(rules.getByText('8', { exact: true })).toBeVisible();
   await expect(rules).not.toContainText('**');
   for (const card of await cards.all()) await expect(card.locator('strong').first()).toBeVisible();
   await expect(rules.locator('strong', { hasText: '5 minutes' })).toBeInViewport();
   await expect(rules.getByTestId('idea-dinner').locator('strong')).toContainText('5 and 7 PM');
   await expect(rules.getByTestId('idea-stations').locator('strong')).toContainText('at least 5 stations');
-  await expect(rules.getByTestId('idea-dinner-30').locator('strong')).toContainText('$30 per person');
-  await expect(rules.getByTestId('idea-seating').locator('strong')).toContainText('sit together');
+  await expect(rules.getByTestId('idea-dinner-30')).toHaveCount(0);
+  await expect(rules.getByTestId('idea-seating')).toHaveCount(0);
   await expect(rules.getByTestId('idea-aurora-9').locator('strong')).toContainText('9 PM');
   await expect(page.getByRole('navigation', { name: 'Jump to a section' })).toHaveCount(0);
   await expect(rules.getByTestId('idea-buffer').locator('strong')).toContainText('10 minutes');
@@ -39,10 +39,15 @@ test('first-time visitors can see how to vote and which rules are up for debate'
   await expect(sheet.getByText('5 minutes', { exact: true })).toBeInViewport();
   await expect(sheet.getByRole('textbox')).toBeInViewport();
   expect((await walk.boundingBox())!.height).toEqual(before!.height);
+  const edge = sheet.getByTestId('sheet-heart');
+  await edge.click();
+  await expect(edge).toHaveAttribute('aria-pressed', 'true');
+  expect((await edge.boundingBox())!.y).toBeCloseTo((await sheet.getByRole('button', { name: 'Close' }).boundingBox())!.y, 0);
   await walk.getByRole('textbox').fill('Shorter, please.');
   await walk.getByRole('button', { name: /Close/ }).click();
   await expect(sheet).toBeHidden();
   await expect(trigger).toBeFocused();
+  await expect(walk.getByTestId('like-walk')).toHaveAttribute('aria-pressed', 'true');
   await walk.getByRole('button', { name: /Comment/ }).click();
   await expect(walk.getByRole('textbox')).toHaveValue('Shorter, please.');
 });
@@ -77,9 +82,11 @@ test('a family member can vote, discuss one paragraph or venue, and come back wi
     expect(badge.y).toBeLessThan(icon.y);
     expect(badge.height).toBeLessThan(icon.height);
   }
+  await expect(like).toBeEnabled();
+  const oldCount = Number(await like.locator('[data-count]').textContent());
   await like.click();
   await expect(like).toHaveAttribute('aria-pressed', 'true');
-  await expect(like.locator('[data-count]')).toHaveText('1');
+  await expect(like.locator('[data-count]')).toHaveText(String(oldCount + 1));
   const profile = page.getByTestId('ideas-identity');
   await expect(profile).toHaveText('');
   await profile.click();
@@ -99,7 +106,7 @@ test('a family member can vote, discuss one paragraph or venue, and come back wi
   await expect(walk.getByText('Pip', { exact: true })).toBeVisible();
   await expect(profile).toHaveText('P');
   const bubble = walk.getByRole('article').filter({ hasText: 'Short walks!' });
-  await expect(bubble.locator('strong')).toHaveCount(0);
+  await expect(bubble.getByRole('img', { name: 'Signed-in account' })).toHaveCount(0);
   await expect(bubble.getByRole('button')).toHaveCount(0);
   await expect(bubble.locator('time')).toHaveText(/^\d{1,2}:\d{2} [AP]M$/);
   await expect(walk.getByTestId('chat-date')).toHaveCount(1);
@@ -148,7 +155,9 @@ test('members preview their public name and can retry a throttled comment withou
   await expect(topic.getByRole('textbox')).toHaveValue('Dinner at six.');
   await send.click();
   await expect(topic.getByText('Dinner at six.')).toBeVisible();
-  await expect(topic.locator('strong', { hasText: 'Family Tester' })).toBeVisible();
+  await expect(topic.getByText('Family Tester', { exact: true })).toBeVisible();
+  await expect(topic.getByRole('img', { name: 'Signed-in account' })).toBeVisible();
+  await expect(topic.locator('strong', { hasText: 'Family Tester' })).toHaveCount(0);
 });
 
 test('section shortcuts and tapping a suggestion bring the right discussion into view', async ({ page }) => {
@@ -205,12 +214,12 @@ test('the horizontal line and explicit filters show every matching suggestion at
   await expect(track.getByRole('button', { name: /Aurora/ })).toHaveAttribute('aria-current', 'true');
   const dots = track.getByRole('button');
   await expect(dots).toHaveCount(Object.keys(ideaStations).length);
-  await expect(track).toHaveText('Aurora Chicago Union Station');
+  await expect(dots.first()).toHaveText('Aurora');
+  await expect(dots.last()).toHaveText('Chicago');
+  await expect(maps.getByRole('button', { name: /Next station|Previous station/ })).toHaveCount(0);
+  await expect(maps.getByText(/suggestions at/)).toHaveCount(0);
   await expect(dots.first()).toBeInViewport({ ratio: 1 });
   await expect(dots.last()).toBeInViewport({ ratio: 1 });
-  const venues = ideaSections.flatMap(s => s.items).filter(i => i.venue);
-  const defaults = venues.filter(i => i.venue!.walkMin <= 15 && i.venue!.rating >= 4);
-  await expect(maps.getByRole('status')).toContainText(`${defaults.length} suggestions`);
   await dots.last().click();
   await expect(station).toHaveValue('Chicago Union Station');
   await expect(dots.last()).toHaveAttribute('aria-current', 'true');
@@ -219,7 +228,7 @@ test('the horizontal line and explicit filters show every matching suggestion at
   await expect(station).toHaveValue('Aurora');
   await walk.selectOption('30');
   await rating.selectOption('0');
-  await expect(maps.getByRole('status')).toContainText(`${venues.length} suggestions`);
+  const venues = ideaSections.flatMap(s => s.items).filter(i => i.venue);
   for (const name of Object.keys(ideaStations)) {
     await station.selectOption(name);
     const count = venues.filter(i => i.venue!.station === name).length;
@@ -235,10 +244,11 @@ test('the horizontal line and explicit filters show every matching suggestion at
   }
   await station.selectOption('Aurora');
   await expect(maps.getByTestId('venue-roundhouse')).toBeVisible();
-  await maps.getByRole('button', { name: 'Next station' }).click();
+  await track.getByRole('button', { name: /Naperville/ }).click();
   await expect(station).toHaveValue('Naperville');
+  await expect(maps.getByTestId('station-name')).toHaveText('Naperville');
   await expect(track.getByRole('button', { name: /Naperville/ })).toBeInViewport();
-  await maps.getByRole('button', { name: 'Previous station' }).click();
+  await dots.first().click();
   await track.getByRole('button', { name: /Lisle/ }).click();
   await expect(station).toHaveValue('Lisle');
   await expect(maps.getByTestId('venue-whiskey')).toBeVisible();
@@ -271,7 +281,11 @@ test('the horizontal line and explicit filters show every matching suggestion at
   const borderHeart = modal.getByRole('button', { name: /^Liked/ });
   await expect(borderHeart).toHaveAttribute('aria-pressed', 'true');
   await expect(modal.getByRole('textbox')).toBeVisible();
-  expect((await borderHeart.boundingBox())!.y).toBeCloseTo((await close.boundingBox())!.y, 0);
+  // Measure both controls in one animation frame while the sheet slides in.
+  expect(await modal.evaluate(el => {
+    const top = (testid: string) => el.querySelector('[data-testid="' + testid + '"]')!.getBoundingClientRect().top;
+    return top('sheet-heart') - top('ideas-sheet-close');
+  })).toBeCloseTo(0, 0);
   await borderHeart.click();
   await expect(heart).toHaveAttribute('aria-pressed', 'false');
   await modal.getByRole('button', { name: 'Close details' }).click();
@@ -284,7 +298,6 @@ test('the horizontal line and explicit filters show every matching suggestion at
   await expect(maps.getByRole('checkbox', { checked: true })).toHaveCount(3);
   await expect(walk).toHaveValue('15');
   await expect(rating).toHaveValue('4');
-  await expect(maps.getByRole('status')).toContainText(`${defaults.length} suggestions`);
   await expect(track.getByRole('button', { name: /Downers Grove/ })).toHaveAttribute('aria-current', 'true');
   await expect(station.locator('option')).toHaveCount(Object.keys(ideaStations).length);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
@@ -357,12 +370,11 @@ test('filters leave every station selectable even with no local matches', async 
   await expect(station.locator('option')).toHaveText(Object.keys(ideaStations));
   await expect(track.getByRole('button')).toHaveCount(Object.keys(ideaStations).length);
   await expect(track.getByRole('button', { name: /Lisle.*0 places/ })).toHaveAttribute('aria-current', 'true');
-  await expect(maps.getByRole('status')).toContainText('7 suggestions at 6 stations');
   await expect(maps.getByText(/No places match/)).toBeVisible();
   await expect(maps.getByRole('img', { name: 'Station' })).toBeVisible();
   await expect(maps.getByRole('button', { name: /^Pin / })).toHaveCount(0);
   await expect(maps.locator('[data-testid^="venue-"]')).toHaveCount(0);
-  await maps.getByRole('button', { name: 'Next station' }).click();
+  await track.getByRole('button', { name: /Belmont/ }).click();
   await expect(station).toHaveValue('Belmont');
   await maps.getByLabel('Rating').selectOption('4.5');
   await maps.getByLabel('Max walk').selectOption('1');
@@ -472,7 +484,9 @@ test('identity supports a nickname, account sign-in here, public photos and priv
   await topic.getByTestId('photo-buffer').setInputFiles('tests/fixtures/proof.jpg');
   await expect(topic.locator('img')).toBeVisible();
   await expect.poll(() => topic.locator('img').evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
-  await expect(topic.locator('strong', { hasText: 'Gui Ribeiro' })).toBeVisible();
+  await expect(topic.getByText('Gui Ribeiro', { exact: true })).toBeVisible();
+  await expect(topic.getByRole('img', { name: 'Signed-in account' })).toBeVisible();
+  await expect(topic.locator('strong', { hasText: 'Gui Ribeiro' })).toHaveCount(0);
   await page.keyboard.press('Escape');
   await profile.click();
   await dialog.getByRole('button', { name: 'Comment anonymously' }).click();
@@ -498,4 +512,73 @@ test('chat dates split at Chicago midnight, including between older messages', a
   await page.getByTestId('idea-walk').getByRole('button', { name: /Comment/ }).click();
   await expect(page.getByTestId('chat-date')).toHaveText(['Sat, Dec 26', 'Fri, Dec 25']);
   await expect(page.getByRole('feed').locator('article time')).toHaveText(['12:02 AM', '12:01 AM', '11:59 PM']);
+});
+
+test('drag the dot to preview a station and release to change maps', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 650 });
+  await page.goto('/ideas#maps');
+  const dots = page.getByRole('group', { name: 'Stations along the line' }).getByRole('button');
+  const label = page.getByTestId('station-name');
+  const start = (await dots.first().boundingBox())!;
+  const end = (await dots.nth(4).boundingBox())!;
+  const client = await page.context().newCDPSession(page);
+  const touch = (x: number) => [{ x, y: start.y + start.height / 2, id: 1 }];
+  await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: touch(start.x + start.width / 2) });
+  await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: touch(end.x + end.width / 2) });
+  await expect(label).toHaveText('Downers Grove Main Street');
+  await expect(page.getByTestId('venue-roundhouse')).toBeAttached();
+  await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect(page.getByTestId('venue-giordanos')).toBeVisible();
+  await expect(page.getByLabel('Choose a station')).toHaveValue('Downers Grove Main Street');
+  const name = (await label.boundingBox())!;
+  expect(name.y + name.height).toBeLessThanOrEqual(end.y + end.height / 2);
+  expect(name.x).toBeGreaterThanOrEqual(0);
+  expect(name.x + name.width).toBeLessThanOrEqual(320);
+  await page.mouse.move(end.x + end.width / 2, end.y + end.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(318, end.y + end.height / 2, { steps: 4 });
+  await page.mouse.up();
+  await expect(page.getByLabel('Choose a station')).toHaveValue('Chicago Union Station');
+});
+
+test('the station header sticks, one finger scrolls the page and two move the map', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 620 });
+  await page.route('https://tile.openstreetmap.org/**', r => r.fulfill({
+    contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"/>'
+  }));
+  await page.goto('/ideas');
+  await page.getByRole('link', { name: 'Station maps' }).click();
+  const map = page.getByTestId('street-map');
+  const train = map.getByRole('img', { name: 'Station' });
+  const heading = page.getByRole('heading', { name: 'Station maps' });
+  await expect(train).toBeInViewport();
+  const y = (await heading.boundingBox())!.y;
+  const box = (await map.boundingBox())!;
+  const before = (await train.boundingBox())!;
+  const client = await page.context().newCDPSession(page);
+  const fingers = (n: number, dx: number, dy: number) => Array.from({ length: n }, (_, id) =>
+    ({ x: box.x + 100 + 70 * id + dx, y: box.y + 230 + dy, id }));
+  async function drag(n: number, dx: number, dy: number) {
+    await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: fingers(n, 0, 0) });
+    for (let i = 1; i <= 6; i++) await client.send('Input.dispatchTouchEvent', {
+      type: 'touchMove', touchPoints: fingers(n, dx * i / 6, dy * i / 6)
+    });
+    await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  }
+  await drag(2, 35, -30);
+  await expect.poll(async () => (await train.boundingBox())!.x).toBeCloseTo(before.x + 35, 0);
+  expect((await train.boundingBox())!.y).toBeCloseTo(before.y - 30, 0);
+  // A mouse click during a simulated touch fling does not stop its momentum.
+  const settled = page.evaluate(() => new Promise<void>(resolve => {
+    document.addEventListener('scrollend', () => resolve(), { once: true });
+  }));
+  await drag(1, 0, -165);
+  await settled;
+  await expect.poll(async () => (await map.boundingBox())!.y).toBeLessThan(box.y - 70);
+  expect((await heading.boundingBox())!.y).toBeCloseTo(y, 0);
+  const relative = await train.evaluate(el => el.getBoundingClientRect().top - el.closest('[data-testid=street-map]')!.getBoundingClientRect().top);
+  expect(relative).toBeCloseTo(before.y - 30 - box.y, 0);
+  await page.getByRole('button', { name: /^Naperville,/ }).click();
+  await expect.poll(async () => (await map.boundingBox())!.y).toBeCloseTo(box.y, 0);
+  await expect(page.getByTestId('station-name')).toHaveText('Naperville');
 });

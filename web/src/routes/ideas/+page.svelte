@@ -1,6 +1,6 @@
 <script lang="ts">
   import { auth } from '$lib/pb';
-  import { ideas, ideaSections, ideaMap } from '$lib/labels';
+  import { ideas, ideaSections, ideaMap, type Idea } from '$lib/labels';
   import { failure, guestKey, request, type Total } from './feedback';
   import TrainPoster from './TrainPoster.svelte';
   import CountIcon from '$lib/components/CountIcon.svelte';
@@ -56,9 +56,9 @@
     totals = [...totals.filter(t => t.topic !== topic), ...result];
   }
 
-  // Venue votes and discussion requests can overlap. If the other request has
+  // Votes and discussion requests can overlap. If the other request has
   // changed the totals since we started, merge only the fields this one owns.
-  function updateVenue(sender: string, topic: string, result: Total[], before: Total | undefined, vote = false) {
+  function updateDiscussion(sender: string, topic: string, result: Total[], before: Total | undefined, vote = false) {
     const current = totals.find(t => t.topic === topic);
     if (current === before) return updateTopic(sender, topic, result);
     const counts = vote ? result[0] : current;
@@ -68,7 +68,7 @@
     }]);
   }
 
-  async function voteFor(place: MapPlace, liked: boolean) {
+  async function voteFor(place: Idea, liked: boolean) {
     const id = place.id, sender = account;
     if (!ready || voting[id]) return;
     const before = totals.find(t => t.topic === id);
@@ -76,7 +76,7 @@
     voteErrors[id] = '';
     try {
       const result = await request('like', guest, { topic: id, liked });
-      updateVenue(sender, id, result.totals, before, true);
+      updateDiscussion(sender, id, result.totals, before, true);
     } catch (err) {
       if (sender === account) voteErrors[id] = failure(err);
     } finally {
@@ -93,10 +93,10 @@
   }
 </script>
 
-{#snippet heart(place: MapPlace, raised = false)}
+{#snippet heart(place: Idea, raised = false)}
   {@const total = totals.find(t => t.topic === place.id)}
   {@const label = total?.liked ? ideas.liked : ideas.like}
-  <button class="heart" class:raised data-testid={raised ? 'sheet-heart' : 'like-' + place.id}
+  <button class="heart" class:paper={!raised && !place.venue} class:raised data-testid={raised ? 'sheet-heart' : 'like-' + place.id}
     aria-pressed={!!total?.liked} aria-label={label + ' ' + place.title + ' · ' + (total?.likes ?? 0)}
     title={label} disabled={!ready || voting[place.id]} onclick={() => voteFor(place, !total?.liked)}>
     <CountIcon kind="heart" filled={total?.liked} count={total?.likes ?? 0}/>
@@ -106,7 +106,6 @@
 <svelte:head><title>{ideas.title}</title></svelte:head>
 <aside>{ideas.warning}</aside>
 <div class="links">
-  <span>{ideas.access}</span>
   <a href="#maps">{ideaMap.title} <span aria-hidden="true">↓</span></a>
 </div>
 {#if error}
@@ -115,14 +114,12 @@
 
 {#key account}
   {@const sender = account}
-  <section id="rules" aria-labelledby="heading-rules">
+  <section id="rules" aria-label={rules.title}>
     <TrainPoster />
-    <h2 id="heading-rules">{rules.title}</h2>
-    <p>{rules.intro}</p>
     {#each rules.items as item, index (item.id)}
-      <Topic number={index + 1} {item} {guest} {ready}
+      <Topic {heart} voteError={voteErrors[item.id]} number={index + 1} {item} {guest} {ready}
         total={totals.find(t => t.topic === item.id)}
-        update={(results) => updateTopic(sender, item.id, results)} />
+        update={(results, before) => updateDiscussion(sender, item.id, results, before)} />
     {/each}
   </section>
   <StationMaps {totals} {heart} {voteErrors} onopen={showVenue} />
@@ -133,7 +130,7 @@
       {#if voteErrors[item.id]}<p role="alert">{voteErrors[item.id]}</p>{/if}
       <Topic {item} {guest} {ready} bind:message={drafts[item.id]}
         total={totals.find(t => t.topic === item.id)}
-        update={(results, before) => updateVenue(sender, item.id, results, before)} />
+        update={(results, before) => updateDiscussion(sender, item.id, results, before)} />
     </IdeasSheet>
   {/if}
 {/key}
@@ -149,17 +146,17 @@
 <style>
   aside { margin: -14px 0 12px; border-left: 3px solid var(--gold); background: #2c2414; padding: 8px 12px;
     color: #ffe2a0; font-size: 14px; line-height: 1.4; }
-  .links { display: flex; justify-content: space-between; align-items: center; font-size: 14px;
+  .links { display: flex; justify-content: flex-end; align-items: center; font-size: 14px;
     margin: -6px 0 6px; color: #bbb; gap: 4px; }
   .links a { font-weight: 650; padding: 6px 0; }
   #rules { scroll-margin-top: calc(var(--top-bar, 64px) + 8px); border-radius: 12px;
     background: #f9f7ed; color: #0c3459; border: 2px solid #efeee4; overflow: clip; padding-bottom: 6px; }
-  h2 { margin: 13px 0 2px; font: 850 22px/1.2 system-ui; letter-spacing: -.025em; text-align: center; }
-  #rules p { margin: 0; text-align: center; font-size: 14px; line-height: 1.4;
-    color: #32495c; text-wrap: balance; padding: 2px 10px 13px; border-bottom: 2px solid #0c3459; }
   .heart { flex: none; display: grid; place-items: center; background: transparent; color: #ddd;
     margin: 0; min-height: 40px; width: 40px; padding: 0; border-radius: 50%; }
   .heart[aria-pressed=true] { color: #ff8080; }
+  .heart.paper { color: #17466c; }
+  .heart.paper[aria-pressed=true] { color: #bd302b; }
+  .heart.paper:focus-visible { outline: 3px solid #085384; outline-offset: -3px; }
   .heart.raised { position: absolute; right: 60px; top: -20px; z-index: 2; color: var(--gold-soft);
     background: #181818; border: 1px solid #3a3a3a; box-shadow: 0 2px 8px #0008; }
   .heart.raised[aria-pressed=true] { color: #ff8080; }

@@ -1,6 +1,6 @@
 // The public page has a fixed list of topics, unrelated to any itinerary, stop or private comment.
 const topics = [
-  'walk', 'dinner', 'stations', 'buffer', 'rating', 'sightseeing', 'dinner-30', 'seating', 'aurora-9', 'other',
+  'walk', 'dinner', 'stations', 'buffer', 'rating', 'sightseeing', 'aurora-9', 'other',
   'roundhouse', 'whiskey', 'blume', 'orange', 'johnnys', 'open-door', 'barrel', 'irish', 'catrina', 'flapjack',
   'giordanos', 'galaxy', 'vistro', 'davanti', 'kama', 'gaia',
   'tavern-on-broadway', 'french-75', 'ballydoyle', 'jake-s-bagels-deli', 'la-quinta-de-los-reyes-aurora',
@@ -46,7 +46,7 @@ function summary(app, voter, topic) {
     MAX(kind = 'like' AND voter = {:voter}) AS mine FROM idea_feedback
     WHERE {:topic} = '' OR topic = {:topic} GROUP BY topic`)
     .bind({ voter, topic: topic || '' }).all(rows)
-  return rows.map(r => ({ topic: r.topic, likes: r.likes, liked: !!r.mine, comments: r.comments }))
+  return rows.filter(r => topics.includes(r.topic)).map(r => ({ topic: r.topic, likes: r.likes, liked: !!r.mine, comments: r.comments }))
 }
 
 function emptyReactions() {

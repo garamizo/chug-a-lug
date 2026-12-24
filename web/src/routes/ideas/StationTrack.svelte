@@ -1,0 +1,91 @@
+<script lang="ts">
+  import { ideaMap as copy } from '$lib/labels';
+  import type { MapPlace } from './stationView';
+
+  let { stations, current = $bindable(), byStation }: {
+    stations: string[]; current: string; byStation: Map<string, MapPlace[]>;
+  } = $props();
+
+  let line: HTMLDivElement;
+  let pointer: { id: number; x: number } | undefined;
+  let preview = $state<string>();
+  let dragged = false;
+  const active = $derived(preview ?? current);
+  const index = $derived(stations.indexOf(active));
+  const fraction = $derived(index / (stations.length - 1));
+
+  function start(event: PointerEvent & { currentTarget: HTMLButtonElement }) {
+    if (!event.isPrimary || event.button !== 0) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    pointer = { id: event.pointerId, x: event.clientX };
+    dragged = false;
+  }
+
+  function move(event: PointerEvent) {
+    if (pointer?.id !== event.pointerId || (!dragged && Math.abs(event.clientX - pointer.x) < 5)) return;
+    dragged = true;
+    const { left, width } = line.getBoundingClientRect();
+    const i = Math.floor((event.clientX - left) * stations.length / width);
+    preview = stations[Math.max(0, Math.min(stations.length - 1, i))];
+  }
+
+  // Wait until release so dragging across the line only loads one station's tiles.
+  function finish(event: PointerEvent) {
+    if (pointer?.id !== event.pointerId) return;
+    if (event.type === 'pointerup' && preview) current = preview;
+    preview = undefined;
+    pointer = undefined;
+  }
+</script>
+
+<div class="track">
+  <div class="station" style:--position={fraction * 100 + '%'}>
+    <span data-testid="station-name" aria-hidden="true">{active}</span>
+    <select aria-label={copy.choose} bind:value={current}>
+      {#each stations as name}<option value={name}>{name}</option>{/each}
+    </select>
+  </div>
+  <div bind:this={line} class="line" role="group" aria-label={copy.line}>
+    {#each stations as name, i (name)}
+      <button type="button" aria-current={active === name} title={name}
+        aria-label={copy.stop(name, byStation.get(name)!.length)}
+        onpointerdown={start} onpointermove={move} onpointerup={finish} onlostpointercapture={finish}
+        onpointercancel={finish} onclick={e => { if (!dragged || !e.detail) current = name; }}>
+        <span class="dot" aria-hidden="true"></span>
+        {#if i === 0 || i === stations.length - 1}
+          <span class="endpoint">{i === 0 ? name : copy.chicago}</span>
+        {/if}
+      </button>
+    {/each}
+  </div>
+</div>
+
+<style>
+  .track { position: relative; padding: 32px 0 14px; user-select: none; -webkit-user-select: none; }
+  .station { position: absolute; top: 0; left: var(--position); transform: translateX(calc(-1 * var(--position)));
+    display: flex; align-items: center; gap: 9px; min-height: 34px; padding: 0 12px;
+    background: var(--gold); border-radius: 8px; color: #231804; white-space: nowrap;
+    font: 750 clamp(15px, 4.4vw, 18px)/1.15 system-ui; }
+  .station::after { content: ''; width: 7px; height: 7px; transform: rotate(45deg); margin-top: -4px;
+    border: solid currentColor; border-width: 0 2px 2px 0; }
+  .station:focus-within { outline: 2px solid white; outline-offset: 2px; }
+  select { position: absolute; inset: 0; height: 100%; width: 100%; margin: 0; padding: 0; opacity: 0; cursor: pointer; }
+  .line { display: flex; touch-action: pan-y; }
+  button { position: relative; flex: 1; padding: 0; margin: 0; min-width: 0; min-height: 38px;
+    font-size: 14px; background: transparent; color: #eee; cursor: grab; touch-action: pan-y;
+    -webkit-touch-callout: none; }
+  button:active { cursor: grabbing; }
+  button::before { content: ''; position: absolute; inset: 16px 0 auto; height: 5px; background: var(--metra); }
+  button:first-child::before { left: 50%; }
+  button:last-child::before { right: 50%; }
+  button:focus-visible { outline-offset: -2px; }
+  .endpoint { position: absolute; top: 32px; white-space: nowrap; }
+  button:first-child .endpoint { left: 0; }
+  button:last-child .endpoint { right: 0; }
+  .dot { position: absolute; left: 50%; top: 18.5px; transform: translate(-50%, -50%);
+    border: 3px solid var(--metra); border-radius: 50%; width: 14px; height: 14px; background: white; }
+  [aria-current=true] .dot { width: 21px; height: 21px; background: var(--gold); border-color: white;
+    box-shadow: 0 0 0 2px #111; z-index: 1; }
+  [aria-current=true] .dot::before { content: ''; position: absolute; bottom: 100%; left: 50%; width: 4px;
+    height: 12px; transform: translateX(-50%); background: var(--gold); border-radius: 2px; }
+</style>

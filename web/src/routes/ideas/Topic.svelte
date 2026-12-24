@@ -2,7 +2,7 @@
   import { venuePhotos } from './venuePhotos';
   import CountIcon from '$lib/components/CountIcon.svelte';
   import IdeasSheet from './IdeasSheet.svelte';
-  import { onMount } from 'svelte';
+  import { onMount, type Snippet } from 'svelte';
   import { currentSession, pb } from '$lib/pb';
   import { copy, ideas, type Idea, type Emoji } from '$lib/labels';
   import ChatBox from '$lib/components/ChatBox.svelte';
@@ -10,8 +10,9 @@
   import { uploadBatch } from '$lib/live/upload';
   import { failure, identity, request, sharePhoto, type Reply, type Thread, type Total } from './feedback';
 
-  let { item, number, message = $bindable(''), guest, total, ready, update }: {
+  let { item, number, heart, voteError, message = $bindable(''), guest, total, ready, update }: {
     item: Idea; number?: number; message?: string;
+    heart?: Snippet<[Idea, boolean?]>; voteError?: string;
     guest: string; total: Total | undefined; ready: boolean;
     update: (result: Total[], before: Total | undefined) => void;
   } = $props();
@@ -19,28 +20,22 @@
   const photo = $derived(venue && venuePhotos[item.id]);
   let photoState = $state<'loading' | 'ready' | 'failed'>('loading');
   let opened = $state(false);
-  const vote = $derived(total?.liked ? ideas.liked : ideas.like);
   let busy = $state(false);
-  let pendingLike = $state(false);
   let thread = $state<Thread | null>(null);
   let uploading = $state(false);
   let error = $state('');
 
-  async function run(action: 'thread' | 'like' | 'comment' | 'remove', value = '') {
+  async function run(action: 'thread' | 'comment' | 'remove', value = '') {
     if (busy) return;
     if (action === 'remove' && !confirm(ideas.remove)) return;
     const topic = item.id, before = total;
     busy = true;
-    pendingLike = action === 'like';
     error = '';
     try {
       if (action === 'thread') {
         const page = await request('thread', guest, { topic, before: value });
         update(page.totals, before);
         thread = value && thread ? { comments: [...thread.comments, ...page.comments], next: page.next } : page;
-      } else if (action === 'like') {
-        const result = await request('like', guest, { topic, liked: !total?.liked });
-        update(result.totals, before);
       } else {
         const result = action === 'comment'
           ? await request('comment', guest, { topic, body: value, asGuest: !$identity.member, name: $identity.member ? undefined : $identity.name })
@@ -52,7 +47,7 @@
       error = failure(err);
       if (action === 'comment') throw err; // ChatBox restores the draft.
     }
-    finally { busy = false; pendingLike = false; }
+    finally { busy = false; }
   }
 
   async function cheer(comment: Reply, emoji: Emoji) {
@@ -116,7 +111,7 @@
     </div>
     <div class="discussion">{@render conversation()}</div>
   {:else}
-    <button class="topic" disabled={pendingLike} aria-haspopup="dialog" onclick={openRule}>
+    <button class="topic" aria-haspopup="dialog" onclick={openRule}>
       <span class="words">
         <span class="number" aria-hidden="true">{number}</span>
         <span class="title">{item.title}</span>
@@ -124,19 +119,18 @@
       </span>
     </button>
     <div class="actions">
-      <button aria-pressed={!!total?.liked} onclick={() => run('like')} disabled={!ready || busy}
-        aria-label={vote + ' ' + (total?.likes ?? 0)} title={vote}>
-        <CountIcon kind="heart" filled={total?.liked} count={total?.likes ?? 0}/>
-      </button>
-      <button disabled={pendingLike} aria-haspopup="dialog" aria-label={ideas.comment + ' ' + (total?.comments ?? 0)}
+      {@render heart?.(item)}
+      <button aria-haspopup="dialog" aria-label={ideas.comment + ' ' + (total?.comments ?? 0)}
         title={ideas.comment} onclick={openRule}>
         <CountIcon kind="comment" count={total?.comments ?? 0}/>
       </button>
     </div>
-    {#if error && !opened}<p role="alert" class="error">{error}</p>{/if}
+    {#if voteError && !opened}<p role="alert" class="error">{voteError}</p>{/if}
     {#if opened}
       <IdeasSheet title={item.title} closeLabel={ideas.close} onclose={() => opened = false}>
+        {#snippet edge()}{@render heart?.(item, true)}{/snippet}
         <h2>{item.title}</h2>
+        {#if voteError}<p role="alert" class="error">{voteError}</p>{/if}
         <p class="summary">{@render description()}</p>
         {@render conversation()}
       </IdeasSheet>
@@ -206,7 +200,6 @@
     margin: 0; width: auto; min-height: 28px; padding: 0 10px; gap: 4px; background: transparent; font-size: 14px; }
   .rule .actions { position: absolute; right: 6px; top: 3px; margin: 0; gap: 0; }
   .rule .actions button { width: 40px; min-height: 40px; padding: 0; color: #17466c; }
-  .rule .actions [aria-pressed=true] { color: #bd302b; }
   .rule .topic:focus-visible, .rule .actions button:focus-visible { outline: 3px solid #085384; outline-offset: -3px; }
   .discussion { padding: 0 10px 10px; }
   .compose :global(.composer) { margin: 0; background: transparent; position: static; }

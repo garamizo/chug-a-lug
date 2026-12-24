@@ -20,7 +20,7 @@ it('accepts exactly the published topics and keeps private records out of the pu
     const ip = '192.0.2.' + (120 + Math.floor(index / 60));
     expect((await send('thread', { topic }, '', ip)).status, topic).toBe(200);
   }
-  for (const topic of ['unknown', 'constructor', 'toString', '', {}]) {
+  for (const topic of ['dinner-30', 'seating', 'unknown', 'constructor', 'toString', '', {}]) {
     expect((await send('comment', { topic, body: 'hi' }, '', '192.0.2.2')).status).toBe(400);
   }
   const user = await loginToken('Idea Writer');
@@ -84,7 +84,7 @@ it('throttles reads, comments and likes separately per IP, even with rotating gu
 });
 
 it('keeps comment likes private, idempotent, tied to a comment and separate from votes', async () => {
-  const topic = 'seating', user = await loginToken('Reader One');
+  const topic = 'sightseeing', user = await loginToken('Reader One');
   const entry = await (await send('comment', { topic, body: 'Six seats', member: true, photo: 'private.jpg' })).json();
   const { id } = entry.comments[0];
   expect(entry.comments[0]).toMatchObject({ name: '', mine: true, photo: '', member: false });

@@ -26,6 +26,14 @@
       <path d="M67 80h10v21H67z" fill="#173957"/>
       <path d="m37 128 70-2v11l-70 3z" fill="#122337"/>
       <g fill="#ffcd57"><circle cx="72" cy="65" r="4"/><circle cx="50" cy="111" r="4"/><circle cx="94" cy="109" r="4"/></g>
+      <!-- The cuff follows the cab roof, just above the headlight. -->
+      <g transform="rotate(-4 72 55)">
+        <path fill="#ed3835" d="M42 50Q49 14 77 10Q97 7 111 38L93 30L102 51Z"/>
+        <path fill="#b32031" stroke="none" d="M47 48Q62 27 88 25Q72 33 74 48Z"/>
+        <path fill="#b32031" d="M89 23Q99 25 110 36L95 33" />
+        <circle cx="111" cy="37" r="9" fill="#fffaf0"/>
+        <path fill="#fffaf0" d="M37 49Q39 43 47 44Q74 40 99 44Q107 44 107 53Q107 60 100 59Q74 55 44 59Q35 60 37 49Z"/>
+      </g>
     </g>
   </svg>
 </div>
@@ -38,7 +46,7 @@
     letter-spacing: .05em; text-transform: uppercase; }
   b { background: #097446; border: 1px solid #8cd9b9; padding: 2px 6px; border-radius: 3px; }
   h1 { font-family: system-ui, sans-serif; font-weight: 900; font-style: italic;
-    font-size: clamp(20px,6.6vw,48px); letter-spacing: -.045em; line-height: 1.04; max-width: 55%; margin: 10px 0 0; }
+    font-size: clamp(20px,7.2vw,48px); letter-spacing: -.045em; line-height: 1.04; max-width: 55%; margin: 10px 0 0; }
   svg { position: absolute; right: -1px; bottom: -1px; width: 51%; max-height: 100%; z-index: -1; }
   .route { padding: 7px 8px; background: #056242; color: white; text-align: center;
     font-size: clamp(14px,4vw,18px); font-weight: 750; }
