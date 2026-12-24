@@ -105,9 +105,10 @@ also limits direct page loads to 90 per address and 600 in total per minute.
 
 The Station maps shortcut at `/ideas#maps` shows a curated directory, independent of any
 saved itinerary. It includes 99 suggestions at 15 BNSF stations. The default maximum walk is
-30 minutes, the rating must be above zero, and all three categories are checked. The horizontal
-line always lists every station in travel order with its matching venue count. Changing filters
-keeps the selected station, even if only its train marker remains. A pin or numbered row opens the
+15 minutes, the minimum rating is 4.0 stars, and all three categories are checked. Reset restores
+those defaults. The line shows all 15 stations as dots from Aurora to Chicago Union Station.
+Only the endpoints have labels. A gold dot marks the selected station, and changing filters
+keeps that station selected even if only its train marker remains. A pin or numbered row opens the
 same venue dialog. Closing it preserves an unsent comment for that venue while the page stays open.
 When two markers would overlap, a connector marks the original position. The numbered rows work
 without map tiles. Only the visible map requests tiles from

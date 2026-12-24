@@ -47,6 +47,7 @@ test('signed-out pages', async ({ page }) => {
     { name: 'public ideas', open: (p) => p.goto('/ideas'), ready: (p) => p.getByTestId('idea-walk') },
     { name: 'ideas, liked', open: (p) => p.getByTestId('idea-walk').getByRole('button', { name: /Like/ }).click(), ready: (p) => p.getByRole('button', { name: /Liked/ }) },
     { name: 'ideas, comment', open: (p) => p.getByTestId('idea-walk').getByRole('button', { name: /Comment/ }).click(), ready: (p) => p.locator('textarea') },
+    { name: 'station track, Chicago end', open: (p) => p.getByRole('group', { name: 'Stations along the line' }).getByRole('button').last().click(), ready: (p) => p.getByTestId('venue-skydeck-chicago') },
     { name: 'station maps', open: (p) => p.getByLabel('Choose a station').selectOption('Downers Grove Main Street'), ready: (p) => p.getByTestId('venue-giordanos') },
     { name: 'venue dialog', open: (p) => p.getByTestId('venue-giordanos').click(), ready: (p) => p.getByRole('dialog') },
     { name: 'venue comment', open: (p) => p.getByRole('dialog').getByRole('button', { name: /Comment/ }).click(), ready: (p) => p.getByRole('dialog').locator('textarea') },

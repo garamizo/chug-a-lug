@@ -643,7 +643,6 @@ export const ideas = {
 
 export const ideaMap = {
   title: 'Station maps', choose: 'Choose a station', next: 'Next station', previous: 'Previous station',
-  stopName: (name: string) => name === 'Downers Grove Main Street' ? 'Downers Grove' : name === 'Chicago Union Station' ? 'Union Station' : name,
   line: 'Stations along the line', close: 'Close details', intro: 'Tap a pin or a name for details and voting.',
   filters: 'Map filters', maxWalk: 'Max walk', rating: 'Rating', reset: 'Reset', station: 'Station',
   types: { drinks: 'Bars', food: 'Restaurants', activity: 'Activities' },
@@ -652,7 +651,7 @@ export const ideaMap = {
   score: (rating: number) => rating ? `≥ ${rating.toFixed(1)} ★` : '> 0 ★',
   results: (places: number, stations: number) => `${places} ${places === 1 ? 'suggestion' : 'suggestions'} at ${stations} ${stations === 1 ? 'station' : 'stations'}`,
   comments: (n: number) => n === 1 ? '1 comment' : `${n} comments`,
-  count: (n: number) => n === 1 ? '1 place' : `${n} places`,
+  stop: (name: string, n: number) => `${name}, ${n} ${n === 1 ? 'place' : 'places'}`,
   empty: 'No places match here. Try Reset.', noTiles: 'Street map unavailable.',
   pin: (n: number, title: string) => `Pin ${n} · ${title}`,
   details: (type: string, rating: number, minutes: number) =>

@@ -11,11 +11,13 @@
     id === 'rules' ? [] : items.flatMap(item => item.venue ? [{ ...item, venue: item.venue, type: id }] : []));
   const walks = [1, 2, 3, 4, 5, 10, 15, 20, 30];
   const ratings = [0, 3, 3.5, 4, 4.5, 4.6, 4.7, 4.8, 4.9, 5];
-  let maxWalk = $state(30);
-  let rating = $state(0);
+  const defaultWalk = 15;
+  const defaultRating = 4;
+  let maxWalk = $state(defaultWalk);
+  let rating = $state(defaultRating);
   let enabled = $state([...types]);
   let current = $state(stations[0]);
-  const filtered = $derived(maxWalk !== 30 || rating !== 0 || enabled.length !== types.length);
+  const filtered = $derived(maxWalk !== defaultWalk || rating !== defaultRating || enabled.length !== types.length);
   const results = $derived(catalogue.filter(({ type, venue }) => enabled.includes(type) &&
     venue.walkMin <= maxWalk && (rating ? venue.rating >= rating : venue.rating > 0)));
   const byStation = $derived(new Map(stations.map(name => [name, results.filter(p => p.venue.station === name)])));
@@ -23,37 +25,24 @@
   let topInset = $state(90);
   const places = $derived(byStation.get(current) ?? []);
   const index = $derived(stations.indexOf(current));
-  let line = $state<HTMLDivElement>();
 
   function reset() {
-    maxWalk = 30;
-    rating = 0;
+    maxWalk = defaultWalk;
+    rating = defaultRating;
     enabled = [...types];
   }
-
-  // Only move the horizontal line, never the page or a user's keyboard focus.
-  $effect(() => {
-    const track = line;
-    const selected = track?.children[index] as HTMLElement | undefined;
-    if (!track || !selected) return;
-    const center = () => { track.scrollLeft = selected.offsetLeft + (selected.offsetWidth - track.clientWidth) / 2; };
-    center();
-    const observer = new ResizeObserver(center);
-    observer.observe(track);
-    return () => observer.disconnect();
-  });
 </script>
 
 <section id="maps" aria-labelledby="heading-maps">
   <h2 id="heading-maps">{copy.title}</h2>
   <p role="status">{copy.results(results.length, matchingStations)}</p>
   {#if current}
-    <div class="line" role="group" aria-label={copy.line} bind:this={line}>
-      {#each stations as name (name)}
-        <button aria-current={current === name} onclick={() => current = name}>
+    <div class="line" role="group" aria-label={copy.line}>
+      {#each stations as name, i (name)}
+        <button aria-current={current === name} onclick={() => current = name}
+          aria-label={copy.stop(name, byStation.get(name)!.length)} title={name}>
           <span class="dot" aria-hidden="true"></span>
-          <span>{copy.stopName(name)}</span>
-          <small>{copy.count(byStation.get(name)!.length)}</small>
+          {#if i === 0 || i === stations.length - 1}<span class="endpoint">{name}</span>{/if}
         </button>
       {/each}
     </div>
@@ -156,17 +145,21 @@
   .types input:checked::before { width: 6px; height: 12px; border: solid white; border-width: 0 2px 2px 0;
     border-radius: 0; transform: translateY(-2px) rotate(45deg); }
   p { margin: 4px 0; line-height: 1.4; color: #9ad8bd; font-size: 15px; font-weight: 600; }
-  .line { display: flex; overflow-x: auto; position: relative; scrollbar-width: thin; scrollbar-color: #555 transparent; }
-  .line button { position: relative; flex: 0 0 108px; padding: 34px 3px 6px; font-size: 14px; align-self: stretch;
-    display: flex; flex-direction: column; align-items: center; line-height: 1.25; color: #ddd; background: transparent; }
-  .line button::before { content: ''; position: absolute; inset: 13px 0 auto; height: 8px; background: var(--metra); }
+  .line { display: flex; padding-bottom: 17px; }
+  .line button { position: relative; flex: 1; min-width: 0; min-height: 36px;
+    font-size: 14px; background: transparent; color: #eee; }
+  .line button::before { content: ''; position: absolute; inset: 15px 0 auto; height: 5px; background: var(--metra); }
   .line button:first-child::before { left: 50%; }
   .line button:last-child::before { right: 50%; }
-  .line button:focus-visible { outline-offset: -3px; }
-  .dot { position: absolute; left: 50%; top: 17px; transform: translate(-50%,-50%);
-    border: 3px solid var(--metra); border-radius: 50%; width: 18px; height: 18px; background: #fff; }
+  .line button:focus-visible { outline-offset: -2px; }
+  .endpoint { position: absolute; top: 31px; z-index: 1; white-space: nowrap; }
+  .line button:first-child .endpoint { left: 0; }
+  .line button:last-child .endpoint { right: 0; }
+  .dot { position: absolute; left: 50%; top: 17.5px; transform: translate(-50%, -50%);
+    border: 3px solid var(--metra); border-radius: 50%; width: 14px; height: 14px; background: white; }
   .line button[aria-current=true] { color: var(--gold-soft); }
-  [aria-current=true] .dot { width: 24px; height: 24px; background: var(--metra); border-color: #fff; }
+  [aria-current=true] .dot { width: 20px; height: 20px; background: var(--gold); border-color: white;
+    box-shadow: 0 0 0 2px #111; z-index: 1; }
   small { display: block; font-size: 13px; color: #bbb; margin-top: 3px; font-weight: 400; }
   .picker { gap: 6px; margin-top: 8px; }
   .picker button { width: 42px; font-size: 28px; flex: none; }
