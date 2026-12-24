@@ -7,8 +7,8 @@
   import StationTrack from './StationTrack.svelte';
   import StreetMap from './StreetMap.svelte';
 
-  let { totals, heart, voteErrors, onopen }: {
-    totals: Total[]; heart: Snippet<[MapPlace]>; voteErrors: Record<string, string>; onopen: (place: MapPlace) => void;
+  let { totals, cheers, voteErrors, onopen }: {
+    totals: Total[]; cheers: Snippet<[MapPlace]>; voteErrors: Record<string, string>; onopen: (place: MapPlace) => void;
   } = $props();
   const types = Object.keys(copy.types) as VenueType[];
   const stations = Object.keys(ideaStations);
@@ -131,14 +131,10 @@
           </span>
           <CountIcon kind="comment" label={ideas.comment} count={total?.comments ?? 0}/>
         </button>
-        {@render heart(place)}
+        {@render cheers(place)}
       </div>
       {#if voteErrors[place.id]}<p role="alert">{voteErrors[place.id]}</p>{/if}
     {/each}
-    <p class="notes">{ideas.notes} {copy.walkNote}
-      <a href="https://routing.openstreetmap.de/about.html" target="_blank" rel="noreferrer">{copy.routing}</a>
-      · <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noreferrer">{copy.fixMap}</a>
-    </p>
   {/if}
 </section>
 
@@ -183,7 +179,6 @@
   .row:hover { background: #302c22; }
   b { border: 2px solid white; border-radius: 50%; min-width: 30px; line-height: 26px; text-align: center; }
   [role=alert] { color: var(--danger); }
-  .notes { color: #bbb; font-size: 14px; font-weight: 400; margin: 12px 0; }
   @media (max-width: 374px) {
     .limit { padding: 0 7px; gap: 2px; }
   }

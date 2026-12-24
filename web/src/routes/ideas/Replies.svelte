@@ -23,7 +23,7 @@
   {#each comments as c, i (c.id)}
     <ChatDate at={c.created} previous={comments[i - 1]?.created}/>
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-    <article class="chat-bubble" class:mine={c.mine} class:reacted={!!c.likes} class:open={menu.openFor === c.id} tabindex="0" title={copy.chatHoldHint}
+    <article class="chat-bubble" class:mine={c.mine} class:reacted={!!c.likes} class:open={menu.openFor === c.id} tabindex="0" aria-keyshortcuts="Enter"
       onpointerdown={e => menu.start(e, c.id)}
       onpointermove={e => menu.move(e)} onpointerup={() => menu.cancel()} onpointerleave={() => menu.cancel()}
       onpointercancel={() => menu.cancel()} oncontextmenu={e => { e.preventDefault(); menu.open(c.id); }}

@@ -50,7 +50,7 @@ test('signed-out pages', async ({ page }) => {
     { name: 'ideas sign in', open: async p => { await p.keyboard.press('Escape'); await p.getByTestId('menu').click(); await p.getByTestId('menu-login').click(); }, ready: p => p.getByLabel('Email address') },
     { name: 'ideas anonymous', open: p => p.keyboard.press('Escape'), ready: p => p.getByTestId('menu') },
     { name: 'first like name prompt', open: p => p.getByTestId('like-walk').click(), ready: p => p.getByLabel('Display name') },
-    { name: 'ideas, liked', open: async p => { await p.getByLabel('Display name').fill('Pip'); await p.getByTestId('confirm-name').click(); }, ready: p => p.getByRole('button', { name: /Liked/ }) },
+    { name: 'ideas, liked', open: async p => { await p.getByLabel('Display name').fill('Pip'); await p.getByTestId('confirm-name').click(); }, ready: p => p.getByRole('button', { name: /Undo Cheers/ }) },
     { name: 'rule discussion sheet', open: (p) => p.getByTestId('idea-walk').getByRole('button', { name: /Comment/ }).click(), ready: (p) => p.getByRole('textbox') },
     { name: 'reaction picker', open: async p => {
       await p.getByTestId('comment-walk').fill('Meet by the platform');

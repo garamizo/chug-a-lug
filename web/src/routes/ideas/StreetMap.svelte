@@ -82,7 +82,7 @@
 
 <div class="map" data-testid="street-map" bind:this={frame} bind:clientWidth={width} style:height={failed ? 'auto' : height + 'px'}>
   {#if failed}
-    <p style:padding-top="{topInset + 12}px">{places.length ? copy.unavailable : copy.noTiles}</p>
+    <p style:padding-top="{topInset + 12}px">{copy.noTiles}</p>
   {:else if width}
     <div class="surface" use:interactive role="application" aria-label={copy.explore}>
       {#if visible}

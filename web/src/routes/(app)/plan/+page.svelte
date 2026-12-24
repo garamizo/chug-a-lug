@@ -102,7 +102,7 @@
     <BoardRow index={i} href={hrefFor(it)} testid="route-link-{it.id}" title={it.title} subtitle={subtitle(it)} chip={routeChip(it, currentId)}>
       {#snippet stats()}
         <span class="feedback" data-testid="route-feedback-{it.id}">
-          <CountIcon kind="heart" count={cheers.get(it.id) ?? 0} label={label('like')}/>
+          <CountIcon kind="cheers" count={cheers.get(it.id) ?? 0} label={label('like')}/>
           <CountIcon kind="comment" count={comments.get(it.id) ?? 0} label={copy.comments}/>
         </span>
       {/snippet}

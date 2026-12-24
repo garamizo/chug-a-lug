@@ -106,11 +106,11 @@ while staying signed in elsewhere. A blue check beside a name marks a signed-in 
 Only people using their account identity can share photos. These are public, separate from
 private chat, and the app renders a fresh JPEG without the original filename or embedded location data.
 
-The Boarding Instructions poster invites everyone to shape the draft rules. Each rule opens its discussion in a bottom sheet. A heart votes
+The Boarding Instructions poster invites everyone to shape the draft rules. The start and return times share one vote and discussion. 🍻 votes
 for a rule or venue. The speech bubble opens its discussion. Both icons show the count in the
 top corner. The route planner uses the same icons for Cheers and Comments on routes and stops.
 
-Tap the heart on a rule or venue, or beside the × in its sheet. The sheet always shows the discussion.
+Rule and venue sheets show Cheers on the left edge and × on the right. The discussion is always visible.
 In public discussions, planner comments and Crew Chat, your messages appear on the right.
 Other people’s initials appear beside their messages on the left. Press and hold a message, right-click it
 or focus it and press Enter to react. Choose 🍻, ❤️, 😂, 👍, 😮, 😢 or 🎉. Pick another to switch

@@ -84,13 +84,13 @@
   }
 </script>
 
-{#snippet heart(place: Idea, raised = false)}
+{#snippet cheers(place: Idea, raised = false)}
   {@const total = totals.find(t => t.topic === place.id)}
   {@const label = total?.liked ? ideas.liked : ideas.like}
-  <button class="heart" class:paper={!raised && !place.venue} class:raised data-testid={raised ? 'sheet-heart' : 'like-' + place.id}
+  <button class="cheers" class:paper={!raised && !place.venue} class:raised data-testid={raised ? 'sheet-cheers' : 'like-' + place.id}
     aria-pressed={!!total?.liked} aria-label={label + ' ' + place.title + ' · ' + (total?.likes ?? 0)}
     title={label} disabled={!ready || voting[place.id]} onclick={() => voteFor(place, !total?.liked)}>
-    <CountIcon kind="heart" filled={total?.liked} count={total?.likes ?? 0}/>
+    <CountIcon kind="cheers" count={total?.likes ?? 0}/>
   </button>
 {/snippet}
 
@@ -105,16 +105,16 @@
   <section id="rules" aria-label={rules.title}>
     <TrainPoster />
     {#each rules.items as item, index (item.id)}
-      <Topic {heart} voteError={voteErrors[item.id]} number={index + 1} {item} {guest} {ready}
+      <Topic {cheers} voteError={voteErrors[item.id]} number={index + 1} {item} {guest} {ready}
         total={totals.find(t => t.topic === item.id)}
         update={(results, before) => updateDiscussion(sender, item.id, results, before)} />
     {/each}
   </section>
-  <StationMaps {totals} {heart} {voteErrors} onopen={showVenue} />
+  <StationMaps {totals} {cheers} {voteErrors} onopen={showVenue} />
   {#if selected}
     {@const item = selected}
     <IdeasSheet title={item.title} closeLabel={ideaMap.close} onclose={() => selected = undefined}>
-      {#snippet edge()}{@render heart(item, true)}{/snippet}
+      {#snippet edge()}{@render cheers(item, true)}{/snippet}
       {#if voteErrors[item.id]}<p role="alert">{voteErrors[item.id]}</p>{/if}
       <Topic {item} {guest} {ready} bind:message={drafts[item.id]}
         total={totals.find(t => t.topic === item.id)}
@@ -128,14 +128,13 @@
     color: #ffe2a0; font-size: 14px; line-height: 1.4; }
   #rules { scroll-margin-top: calc(var(--top-bar, 64px) + 8px); border-radius: 12px;
     background: #f9f7ed; color: #0c3459; border: 2px solid #efeee4; overflow: clip; padding-bottom: 6px; }
-  .heart { flex: none; display: grid; place-items: center; background: transparent; color: #ddd;
+  .cheers { flex: none; display: grid; place-items: center; background: transparent;
     margin: 0; min-height: 40px; width: 40px; padding: 0; border-radius: 50%; }
-  .heart[aria-pressed=true] { color: #ff8080; }
-  .heart.paper { color: #17466c; }
-  .heart.paper[aria-pressed=true] { color: #bd302b; }
-  .heart.paper:focus-visible { outline: 3px solid #085384; outline-offset: -3px; }
-  .heart.raised { position: absolute; right: 60px; top: -20px; z-index: 2; color: var(--gold-soft);
-    background: #181818; border: 1px solid #3a3a3a; box-shadow: 0 2px 8px #0008; }
-  .heart.raised[aria-pressed=true] { color: #ff8080; }
+  .cheers[aria-pressed=true] { background: #614716; box-shadow: inset 0 0 0 2px var(--gold); }
+  .cheers.paper[aria-pressed=true] { background: #ffe196; box-shadow: inset 0 0 0 2px #956007; }
+  .cheers.paper:focus-visible { outline: 3px solid #085384; outline-offset: -3px; }
+  .cheers.raised[aria-pressed=false] { background: #181818; box-shadow: 0 2px 8px #0008; }
+  .cheers.raised { position: absolute; left: 12px; top: -20px; z-index: 2;
+    border: 1px solid #3a3a3a; }
   [role=alert] { color: var(--danger); margin-top: 12px; }
 </style>

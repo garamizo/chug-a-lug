@@ -17,7 +17,7 @@ test.beforeEach(async ({ page }) => {
   await page.route(/https:\/\/[^/]*(localdatacdn.com|wanderlogstatic.com|giordanos.com)\//, r => r.abort());
 });
 
-test('boarding instructions show start and meeting proposals with votes on the sheet edge', async ({ page }) => {
+test('boarding instructions combine trip hours and keep Cheers opposite the close button', async ({ page }) => {
   await page.goto('/ideas');
   await expect(page.getByText(/Tap a heart/i)).toHaveCount(0);
   await expect(page.getByText(/no sign-in needed/i)).toHaveCount(0);
@@ -27,31 +27,32 @@ test('boarding instructions show start and meeting proposals with votes on the s
   await expect(page.getByRole('link', { name: 'Station maps' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Copy link' })).toHaveCount(0);
   await expect(page.getByText(/Tap a pin|More yellow|Pan with two/i)).toHaveCount(0);
+  await expect(page.locator('#maps')).not.toContainText(/Suggested places only|Walks are estimates|OSRM|Fix the map|Choose a place below/);
   const cards = rules.getByRole('article');
-  await expect(cards).toHaveCount(10);
-  await expect(cards.first()).toHaveAttribute('id', 'idea-start-time');
-  await expect(cards.first().locator('strong')).toHaveText('10 AM');
+  await expect(cards).toHaveCount(9);
+  await expect(cards.first()).toHaveAttribute('id', 'idea-trip-hours');
+  await expect(cards.first().locator('strong')).toHaveText(['10 AM', '9 PM']);
   await expect(cards.nth(1)).toHaveAttribute('id', 'idea-meetup');
   await expect(cards.nth(1).locator('strong')).toHaveText(['Aurora station', 'breakfast nearby']);
   await expect(page.getByRole('heading', { name: /Boarding Instructions/i })).toBeVisible();
   await expect(rules).not.toContainText(/Thou shalt|Commandments/);
-  await expect(rules.getByText('10', { exact: true })).toBeVisible();
+  await expect(rules.getByText('9', { exact: true })).toBeVisible();
   await expect(rules).not.toContainText('**');
   for (const card of await cards.all()) await expect(card.locator('strong').first()).toBeVisible();
-  await expect(cards.first().locator('strong')).toBeInViewport();
+  await expect(cards.first().locator('strong').first()).toBeInViewport();
   await expect(rules.getByTestId('idea-walk').locator('strong')).toHaveText('5 minutes');
   await expect(rules.getByTestId('idea-dinner').locator('strong')).toContainText('5 and 7 PM');
   await expect(rules.getByTestId('idea-stations').locator('strong')).toContainText('at least 5 stations');
   await expect(rules.getByTestId('idea-dinner-30')).toHaveCount(0);
   await expect(rules.getByTestId('idea-seating')).toHaveCount(0);
-  await expect(rules.getByTestId('idea-aurora-9').locator('strong')).toContainText('9 PM');
+  await expect(rules.getByTestId('idea-aurora-9')).toHaveCount(0);
   await expect(page.getByRole('navigation', { name: 'Jump to a section' })).toHaveCount(0);
   await expect(rules.getByTestId('idea-buffer').locator('strong')).toContainText('10 minutes');
   await expect(rules.getByTestId('idea-rating').locator('strong')).toContainText('4.0 stars');
   const outing = rules.getByTestId('idea-sightseeing');
   await expect(outing.locator('strong')).toHaveText([/one sightseeing stop/, /Macy’s/, /the Bean/]);
   const walk = page.getByTestId('idea-walk');
-  await expect(walk.getByRole('button', { name: /Like/ })).toBeInViewport({ ratio: 1 });
+  await expect(walk.getByRole('button', { name: /Cheers/ })).toBeInViewport({ ratio: 1 });
   const before = await walk.boundingBox();
   const trigger = walk.getByRole('button', { name: /Comment/ });
   await trigger.click();
@@ -59,11 +60,14 @@ test('boarding instructions show start and meeting proposals with votes on the s
   await expect(sheet.getByText('5 minutes', { exact: true })).toBeInViewport();
   await expect(sheet.getByRole('textbox')).toBeInViewport();
   expect((await walk.boundingBox())!.height).toEqual(before!.height);
-  const edge = sheet.getByTestId('sheet-heart');
+  const edge = sheet.getByTestId('sheet-cheers');
+  await expect(edge).toContainText('🍻');
   await edge.click();
   await nameGuest(page);
   await expect(edge).toHaveAttribute('aria-pressed', 'true');
-  expect((await edge.boundingBox())!.y).toBeCloseTo((await sheet.getByRole('button', { name: 'Close' }).boundingBox())!.y, 0);
+  const close = sheet.getByRole('button', { name: 'Close' });
+  expect((await edge.boundingBox())!.y).toBeCloseTo((await close.boundingBox())!.y, 0);
+  expect((await close.boundingBox())!.x - (await edge.boundingBox())!.x).toBeGreaterThan(240);
   await walk.getByRole('textbox').fill('Shorter, please.');
   await walk.getByRole('button', { name: /Close/ }).click();
   await expect(sheet).toBeHidden();
@@ -77,10 +81,10 @@ test('the rating and sightseeing votes have separate discussions', async ({ page
   await page.goto('/ideas#rules');
   const rating = page.getByTestId('idea-rating');
   const outing = page.getByTestId('idea-sightseeing');
-  await rating.getByRole('button', { name: /Like/ }).click();
+  await rating.getByRole('button', { name: /Cheers/ }).click();
   await nameGuest(page);
-  await expect(rating.getByRole('button', { name: /Liked/ })).toBeVisible();
-  await expect(outing.getByRole('button', { name: /^Like/ })).toHaveAttribute('aria-pressed', 'false');
+  await expect(rating.getByRole('button', { name: /Undo Cheers/ })).toBeVisible();
+  await expect(outing.getByRole('button', { name: /^Cheers/ })).toHaveAttribute('aria-pressed', 'false');
   await outing.getByText('the Bean', { exact: true }).click();
   await outing.getByRole('textbox').fill('Group photo at the Bean!');
   await outing.getByRole('button', { name: 'Send' }).click();
@@ -96,9 +100,10 @@ test('a family member can vote, discuss one paragraph or venue, and come back wi
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   await expect(page.getByText(/public.*personal information/i)).toBeVisible();
   const walk = page.getByTestId('idea-walk');
-  const like = walk.getByRole('button', { name: /Like/ });
+  const like = walk.getByRole('button', { name: /Cheers/ });
+  await expect(like).toContainText('🍻');
   for (const action of [like, walk.getByRole('button', { name: /^Comment/ })]) {
-    const icon = (await action.locator('svg').boundingBox())!;
+    const icon = (await action.locator('.mark > :first-child').boundingBox())!;
     const badge = (await action.locator('[data-count]').boundingBox())!;
     expect(badge.x).toBeGreaterThan(icon.x + icon.width / 2);
     expect(badge.y).toBeLessThan(icon.y);
@@ -152,7 +157,7 @@ test('a family member can vote, discuss one paragraph or venue, and come back wi
   await page.getByTestId('venue-giordanos').click();
   const pizza = page.getByTestId('idea-giordanos');
   await expect(pizza.getByLabel('Display name')).toHaveCount(0);
-  await expect(pizza.getByRole('button', { name: /Like|Hide comments/ })).toHaveCount(0);
+  await expect(pizza.getByRole('button', { name: /Cheers|Hide comments/ })).toHaveCount(0);
   await expect(pizza.getByText('<b>Short walks!</b>')).toHaveCount(0);
   await pizza.getByRole('textbox').fill('Deep dish!');
   await pizza.getByRole('button', { name: 'Send' }).click();
@@ -194,7 +199,7 @@ test('a direct station map link and a suggestion open the right discussion', asy
 test('a reader sees other people’s comments and the updated count when opening a topic', async ({ page, request }) => {
   await page.goto('/ideas');
   const topic = page.getByTestId('idea-stations');
-  await expect(topic.getByRole('button', { name: /Like/ })).toBeEnabled();
+  await expect(topic.getByRole('button', { name: /Cheers/ })).toBeEnabled();
   const res = await request.post(process.env.PB_URL + '/api/crawl/ideas/comment', {
     data: { guest: crypto.randomUUID(), topic: 'stations', body: 'Let’s try five stops.' }
   });
@@ -289,10 +294,11 @@ test('the horizontal line and explicit filters show every matching suggestion at
   await maps.getByRole('checkbox', { name: 'Restaurants' }).uncheck();
   await expect(maps.getByTestId('venue-orange')).toBeHidden();
   await expect(maps.getByTestId('venue-tivoli')).toBeVisible();
-  const heart = maps.getByTestId('like-tivoli');
-  await heart.click();
+  const cheers = maps.getByTestId('like-tivoli');
+  await expect(cheers).toContainText('🍻');
+  await cheers.click();
   await nameGuest(page);
-  await expect(heart).toHaveAttribute('aria-pressed', 'true');
+  await expect(cheers).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await maps.getByTestId('venue-tivoli').click();
   const modal = page.getByRole('dialog');
@@ -304,16 +310,17 @@ test('the horizontal line and explicit filters show every matching suggestion at
     const x = (await close.boundingBox())!;
     return Math.abs(x.y + x.height / 2 - (await modal.boundingBox())!.y);
   }).toBeLessThan(3);
-  const borderHeart = modal.getByRole('button', { name: /^Liked/ });
-  await expect(borderHeart).toHaveAttribute('aria-pressed', 'true');
+  const borderCheers = modal.getByRole('button', { name: /^Undo Cheers/ });
+  await expect(borderCheers).toHaveAttribute('aria-pressed', 'true');
   await expect(modal.getByRole('textbox')).toBeVisible();
   // Measure both controls in one animation frame while the sheet slides in.
   expect(await modal.evaluate(el => {
     const top = (testid: string) => el.querySelector('[data-testid="' + testid + '"]')!.getBoundingClientRect().top;
-    return top('sheet-heart') - top('ideas-sheet-close');
+    return top('sheet-cheers') - top('ideas-sheet-close');
   })).toBeCloseTo(0, 0);
-  await borderHeart.click();
-  await expect(heart).toHaveAttribute('aria-pressed', 'false');
+  expect((await close.boundingBox())!.x - (await borderCheers.boundingBox())!.x).toBeGreaterThan(240);
+  await borderCheers.click();
+  await expect(cheers).toHaveAttribute('aria-pressed', 'false');
   await modal.getByRole('button', { name: 'Close details' }).click();
   await maps.getByRole('checkbox', { name: 'Activities' }).uncheck();
   await expect(maps.getByText(/No places match/)).toBeVisible();
@@ -329,7 +336,7 @@ test('the horizontal line and explicit filters show every matching suggestion at
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });
 
-test('opening a slow venue discussion cannot undo a new heart', async ({ page }) => {
+test('opening a slow venue discussion cannot undo a new vote', async ({ page }) => {
   let release!: () => void;
   const wait = new Promise<void>(resolve => release = resolve);
   await page.route('**/api/crawl/ideas/thread', async route => {
@@ -338,13 +345,14 @@ test('opening a slow venue discussion cannot undo a new heart', async ({ page })
   });
   await page.goto('/ideas#maps');
   await page.getByTestId('venue-roundhouse').click();
-  const heart = page.getByTestId('sheet-heart');
-  await heart.click();
+  const cheers = page.getByTestId('sheet-cheers');
+  await expect(cheers).toContainText('🍻');
+  await cheers.click();
   await nameGuest(page);
-  await expect(heart).toHaveAttribute('aria-pressed', 'true');
+  await expect(cheers).toHaveAttribute('aria-pressed', 'true');
   release();
   await expect(page.getByRole('feed')).toBeAttached();
-  await expect(heart).toHaveAttribute('aria-pressed', 'true');
+  await expect(cheers).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('like-roundhouse')).toHaveAttribute('aria-pressed', 'true');
 });

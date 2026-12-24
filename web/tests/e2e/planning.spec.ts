@@ -855,6 +855,7 @@ test('planner feedback badges track independent route and stop discussions', asy
     await page.goto(path);
     const jump = page.getByTestId('jump-comments');
     await expect(jump.locator('[data-count]')).toHaveText('0');
+    await expect(page.getByTestId('vote-up')).toContainText('🍻');
     await page.getByTestId('vote-up').click();
     await expect(page.getByTestId('vote-up-count')).toHaveText('1');
     await jump.click();

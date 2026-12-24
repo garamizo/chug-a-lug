@@ -622,14 +622,13 @@ export const ideas = {
   close: 'Close',
   draft: 'These rules are a draft.',
   invitation: 'We’d love everyone’s help deciding what to keep, change, or add.',
-  notes: 'Suggested places only. Ratings are out of 5, checked in December 2026. Check holiday hours before we go.',
   walk: (minutes: number) => `${minutes} min walk`,
   map: 'Google Maps', photo: 'Photo from', viewPhotos: 'View photos ↗', loadingPhoto: 'Loading photo…',
   photoSources: { restaurantji: 'Restaurantji', wanderlog: 'Wanderlog', guru: 'Restaurant Guru', tourism: 'Oak Park and Beyond' },
-  venuePhoto: (name: string) => `Photos of ${name}`, like: 'Like', liked: 'Liked', comment: 'Comment',
+  venuePhoto: (name: string) => `Photos of ${name}`, like: labels.like, liked: 'Undo Cheers', comment: 'Comment',
   nickname: 'Display name', anonymous: 'Anonymous',
-  firstName: 'What should we call you?', nameHint: 'Use a first name or nickname. It will appear on public comments.',
-  confirmName: { like: 'Save and like', comment: 'Save and post', react: 'Save and react' },
+  firstName: 'What should we call you?', nameHint: 'This name appears on public comments.',
+  confirmName: { like: 'Save and cheer', comment: 'Save and post', react: 'Save and react' },
   editAccount: 'Edit account details',
   chooseName: 'Use this name', useAnonymous: 'Comment anonymously',
   account: (name: string) => `Use account · ${name}`,
@@ -653,13 +652,11 @@ export const ideaMap = {
   limit: (minutes: number) => `≤ ${minutes} min`,
   score: (rating: number) => rating ? `≥ ${rating.toFixed(1)} ★` : '> 0 ★',
   stop: (name: string, n: number) => `${name}, ${n} ${n === 1 ? 'place' : 'places'}`,
-  empty: 'No places match here. Try changing the filters.', noTiles: 'Street map unavailable.',
+  empty: 'No places match here.', noTiles: 'Street map unavailable.',
   pin: (n: number, title: string, rating: number) => `Pin ${n} · ${title} · ${rating.toFixed(1)} stars`,
   details: (type: string, rating: number, minutes: number) =>
     `${type} · ★ ${rating.toFixed(1)} · ${ideas.walk(minutes)}`,
-  walkNote: 'Walks are estimates from the station. Crossings may add time.',
-  routing: 'OSRM', fixMap: 'Fix the map',
-  attribution: '© OpenStreetMap contributors', unavailable: 'Street map unavailable. Choose a place below.',
+  attribution: '© OpenStreetMap contributors',
 };
 
 export type VenueType = keyof typeof ideaMap.types;
@@ -699,7 +696,7 @@ export const ideaSections: { id: 'rules' | VenueType; title?: string; items: Ide
   {
     id: 'rules', title: 'Proposed trip rules',
     items: [
-      { id: 'start-time', title: 'Start time', text: 'Let’s meet in Aurora at **10 AM**. Would an earlier or later start work better?' },
+      { id: 'trip-hours', title: 'Trip hours', text: 'Meet in Aurora at **10 AM** and return by **9 PM**.' },
       { id: 'meetup', title: 'Meeting point', text: 'Should we meet at **Aurora station** or get together for **breakfast nearby** before we board?' },
       { id: 'walk', title: 'Mind the walk', text: 'Walk no more than **5 minutes** each way from the station.' },
       { id: 'dinner', title: 'Dinner stop', text: 'Pull in for dinner together between **5 and 7 PM**.' },
@@ -707,7 +704,6 @@ export const ideaSections: { id: 'rules' | VenueType; title?: string; items: Ide
       { id: 'buffer', title: 'All aboard', text: 'Be on the platform **10 minutes** before departure.' },
       { id: 'rating', title: 'First-class picks', text: 'Choose places rated **4.0 stars or higher**. Which hidden gems deserve an exception?' },
       { id: 'sightseeing', title: 'Chicago layover', text: 'Allow **one sightseeing stop** in Chicago. Walk to **Macy’s windows** or take a picture at **the Bean**?' },
-      { id: 'aurora-9', title: 'Homeward bound', text: 'Catch a return train that gets us back to Aurora by **9 PM**.' },
       { id: 'other', title: 'Request a stop', text: '**What did we miss?** Suggest another place, a food preference or a way to make the trip easier.' }
     ]
   },

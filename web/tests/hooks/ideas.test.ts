@@ -20,7 +20,7 @@ it('accepts exactly the published topics and keeps private records out of the pu
     const ip = '192.0.2.' + (120 + Math.floor(index / 60));
     expect((await send('thread', { topic }, '', ip)).status, topic).toBe(200);
   }
-  for (const topic of ['dinner-30', 'seating', 'unknown', 'constructor', 'toString', '', {}]) {
+  for (const topic of ['start-time', 'aurora-9', 'dinner-30', 'seating', 'unknown', 'constructor', 'toString', '', {}]) {
     expect((await send('comment', { topic, body: 'hi' }, '', '192.0.2.2')).status).toBe(400);
   }
   const user = await loginToken('Idea Writer');
@@ -111,7 +111,7 @@ it('keeps comment likes private, idempotent, tied to a comment and separate from
 });
 
 it('only accepts real account photos, never promotes a guest name, and respects mutes', async () => {
-  const topic = 'aurora-9', user = await loginToken('Photo Rider');
+  const topic = 'trip-hours', user = await loginToken('Photo Rider');
   const bytes = new Uint8Array(await readFile(new URL('../fixtures/proof.jpg', import.meta.url)));
   const photo = (token: string, file = bytes) => {
     const body = new FormData();

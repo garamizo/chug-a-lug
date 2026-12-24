@@ -38,7 +38,7 @@
 
 <div class="votes">
   <button type="button" class="secondary" class:active={mine?.value === 'up'} aria-pressed={mine?.value === 'up'} onclick={() => cast('up')} disabled={busy || muted} data-testid="vote-up">
-    <CountIcon kind="heart" filled={mine?.value === 'up'} count={ups} testid="vote-up-count"/> {label('like')}
+    <CountIcon kind="cheers" count={ups} testid="vote-up-count"/> {label('like')}
   </button>
   <button type="button" class="secondary" class:active={mine?.value === 'down'} aria-pressed={mine?.value === 'down'} onclick={() => cast('down')} disabled={busy || muted} data-testid="vote-down">
     <CountIcon kind="pass" count={downs} testid="vote-down-count"/> {label('dislike')}

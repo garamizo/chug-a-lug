@@ -10,9 +10,9 @@
   import { uploadBatch } from '$lib/live/upload';
   import { failure, identify, identity, request, sharePhoto, type Reply, type Thread, type Total } from './feedback';
 
-  let { item, number, heart, voteError, message = $bindable(''), guest, total, ready, update }: {
+  let { item, number, cheers, voteError, message = $bindable(''), guest, total, ready, update }: {
     item: Idea; number?: number; message?: string;
-    heart?: Snippet<[Idea, boolean?]>; voteError?: string;
+    cheers?: Snippet<[Idea, boolean?]>; voteError?: string;
     guest: string; total: Total | undefined; ready: boolean;
     update: (result: Total[], before: Total | undefined) => void;
   } = $props();
@@ -121,7 +121,7 @@
       </span>
     </button>
     <div class="actions">
-      {@render heart?.(item)}
+      {@render cheers?.(item)}
       <button aria-haspopup="dialog" aria-label={ideas.comment + ' ' + (total?.comments ?? 0)}
         title={ideas.comment} onclick={openRule}>
         <CountIcon kind="comment" count={total?.comments ?? 0}/>
@@ -130,7 +130,7 @@
     {#if voteError && !opened}<p role="alert" class="error">{voteError}</p>{/if}
     {#if opened}
       <IdeasSheet title={item.title} closeLabel={ideas.close} onclose={() => opened = false}>
-        {#snippet edge()}{@render heart?.(item, true)}{/snippet}
+        {#snippet edge()}{@render cheers?.(item, true)}{/snippet}
         <h2>{item.title}</h2>
         {#if voteError}<p role="alert" class="error">{voteError}</p>{/if}
         <p class="summary">{@render description()}</p>
