@@ -97,18 +97,22 @@ in sync with `pocketbase/pb_hooks/ideas.js`. The public API returns counts and p
 For a later review, group the private `idea_feedback` records by topic and kind. The app never
 promotes these suggestions to an itinerary automatically.
 
-The circle in the top right opens Comment identity. People can sign in, pick a display name
-or comment anonymously. The choice stays in this browser for this page. Switching to anonymous
-leaves the rest of the app signed in. A blue check beside a name marks a signed-in account. Only people using their
-account identity can share photos. These are public, separate from private chat, and the app
-renders a fresh JPEG without the original filename or embedded location data.
+Every page has a menu. Guests can sign in or open Your ticket to set a display name.
+The first like, reaction or comment asks for a name if the guest has never chosen one.
+Saving continues that action. Cancelling leaves any draft in place. Choosing Comment
+anonymously in Your ticket skips future prompts. The choice stays in this browser and applies
+to public feedback only. A signed-in person can choose a public nickname or comment anonymously
+while staying signed in elsewhere. A blue check beside a name marks a signed-in account.
+Only people using their account identity can share photos. These are public, separate from
+private chat, and the app renders a fresh JPEG without the original filename or embedded location data.
 
 The Boarding Instructions poster opens each rule’s discussion in a bottom sheet. A heart votes
 for a rule or venue. The speech bubble opens its discussion. Both icons show the count in the
 top corner. The route planner uses the same icons for Cheers and Comments on routes and stops.
 
 Tap the heart on a rule or venue, or beside the × in its sheet. The sheet always shows the discussion.
-In public discussions, planner comments and Crew Chat, press and hold a message, right-click it
+In public discussions, planner comments and Crew Chat, your messages appear on the right.
+Other people’s initials appear beside their messages on the left. Press and hold a message, right-click it
 or focus it and press Enter to react. Choose 🍻, ❤️, 😂, 👍, 😮, 😢 or 🎉. Pick another to switch
 or the same one to undo. Times use Chicago time, with a divider for each date. The Conductor
 can hold a public comment to remove it.
@@ -124,7 +128,7 @@ preserves the map position. Choosing another station fits its full set of venues
 The yellow arc on each white pin ring shows the rating. It uses a logarithmic scale for
 the gap below five stars so small differences near five are easier to see.
 The line shows all 15 stations as dots from Aurora to Chicago Union Station.
-Drag the gold dot or tap any stop. The selected name above the line opens the full list.
+Drag the gold dot or station name, or tap any stop. Tap the selected name to open the full list.
 Aurora and Chicago stay below the line. Changing filters
 keeps that station selected even if only its train marker remains. A pin or numbered row opens the
 same venue dialog. Closing it preserves an unsent comment for that venue while the page stays open.
@@ -208,7 +212,8 @@ users see. Bars and restaurants keep their plain names.
 | Metra credit | **Schedule from Metra’s public feed. Not affiliated with Metra. Timetable published …** | Plain | Footer on every page; Metra's license. The date shows only when signed in, and only Metra's real publish date |
 | Current route | **Current route** | Plain | The favorite the Conductor selected ("Make current"); Live, The Route and photos follow it |
 | Wrap-up phase | **Closing Time** | Bar | The night's highlight reel, sealed once by the server when the night ends and never changed after: it opens by itself on the night, and from the header menu on every day after |
-| Header menu | **Notifications, phase slot, Your ticket, Guide, Log out** | Plain | The phase slot is one item: Route Planner before the day, Live on the day, Closing Time once the train home arrives and on every day after. The Conductor also sees, in red, Shakedown Run (simulation stacks) and Manifest |
+| Guest menu | **Sign in, Your ticket** | Plain | Available on every public page. Your ticket sets the name for public feedback. |
+| Signed-in menu | **Notifications, phase slot, Your ticket, Guide, Log out** | Plain | The phase slot is one item: Route Planner before the day, Live on the day, Closing Time once the train home arrives and on every day after. The Conductor also sees, in red, Shakedown Run (simulation stacks) and Manifest |
 | Admin | **Conductor** | Rail | |
 | Users | **Crew** | Rail | |
 | Trainspotter role | **Trainspotter** | Rail | Signed up, not riding: plans routes, Cheers, Highball and chat; no Tab, no Golden Spikes, not in Closing Time. The 🍻 Tab button shows disabled |

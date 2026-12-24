@@ -39,11 +39,26 @@ test('the menu holds logout and no longer offers the Drink scoreboard or the Cre
   await expect(page.getByTestId('crew-row').filter({ hasText: 'E2E Desk' })).toBeVisible();
 });
 
-test('the menu is not offered before signing in', async ({ page }) => {
+test('the guest menu offers only sign in and a ticket on public screens', async ({ page }) => {
   await page.goto('/login');
   await expect(page.getByRole('banner').getByText('Chug-a-Lug Choo-Choo')).toBeVisible();
-  await expect(page.getByTestId('menu')).toHaveCount(0);
-  await expect(page.getByTestId('logout')).toHaveCount(0);
+  for (const path of ['/login', '/docs', '/ideas']) {
+    await page.goto(path);
+    await page.getByTestId('menu').click();
+    const panel = page.getByTestId('app-menu');
+    await expect(panel.getByRole('button')).toHaveCount(2);
+    await expect(panel.getByRole('link')).toHaveCount(0);
+    await expect(panel.getByTestId('menu-login')).toHaveText('Sign in');
+    await panel.getByTestId('menu-account').click();
+    await expect(page.getByLabel('Display name')).toBeVisible();
+    if (path === '/docs') {
+      await page.getByLabel('Display name').fill('Pat Green');
+      await page.getByRole('button', { name: 'Use this name' }).click();
+    } else {
+      if (path === '/ideas') await expect(page.getByLabel('Display name')).toHaveValue('Pat Green');
+      await page.keyboard.press('Escape');
+    }
+  }
 });
 
 test('normal mode hides simulation status and Conductor navigation', async ({ page }) => {

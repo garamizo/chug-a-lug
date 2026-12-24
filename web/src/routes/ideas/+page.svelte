@@ -1,7 +1,7 @@
 <script lang="ts">
   import { auth } from '$lib/pb';
   import { ideas, ideaSections, ideaMap, type Idea } from '$lib/labels';
-  import { failure, guestKey, request, type Total } from './feedback';
+  import { failure, guestKey, identify, request, type Total } from './feedback';
   import TrainPoster from './TrainPoster.svelte';
   import CountIcon from '$lib/components/CountIcon.svelte';
   import StationMaps from './StationMaps.svelte';
@@ -75,6 +75,7 @@
     voting[id] = true;
     voteErrors[id] = '';
     try {
+      if (!await identify('like') || sender !== account) return;
       const result = await request('like', guest, { topic: id, liked });
       updateDiscussion(sender, id, result.totals, before, true);
     } catch (err) {

@@ -149,6 +149,9 @@ test('the crew can talk and Cheers each other across phones', async ({ page, bro
     await expect(message).toContainText('E2E Chat Guest');
     const cheersButton = message.getByRole('button', { name: /Cheers/ });
     const otherMessage = other.getByTestId('crew-chat').locator('article', { hasText: 'Grabbing a table' });
+    await expect(message.getByTestId('chat-avatar')).toHaveText('EG');
+    await expect(otherMessage.getByTestId('chat-avatar')).toHaveCount(0);
+    await expect(otherMessage).toHaveClass(/mine/);
     // Actions hide until the bubble is pressed and held.
     await expect(cheersButton).toHaveCount(0);
     await longPress(page, message);

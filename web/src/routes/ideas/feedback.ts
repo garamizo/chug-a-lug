@@ -1,4 +1,4 @@
-import { derived, writable } from 'svelte/store';
+import { derived, get, writable } from 'svelte/store';
 import { pb, auth } from '$lib/pb';
 import { ideas, type Emoji } from '$lib/labels';
 
@@ -39,7 +39,7 @@ export const identity = derived([auth, choice], ([{ user }, current]) => {
   const key = profileKey(user?.id);
   const value = current?.key === key ? current.name : readLocal(key);
   const member = !!user && value === null;
-  return { name: value ?? user?.name ?? '', member };
+  return { name: value ?? user?.name ?? '', member, chosen: member || value !== null };
 });
 
 export function setIdentity(id: string | undefined, name?: string) {
@@ -49,10 +49,17 @@ export function setIdentity(id: string | undefined, name?: string) {
   choice.set({ key, name: value });
 }
 
-export function initials(name: string) {
-  const words = name.trim().split(/\s+/);
-  const parts = words.length > 1 ? [words[0], words[words.length - 1]] : words;
-  return parts.map(part => Array.from(part)[0]).join('').toUpperCase();
+type FirstAction = keyof typeof ideas.confirmName;
+export type IdentityDialog = { mode: 'login' | 'ticket' } | {
+  mode: 'first'; action: FirstAction; finish: (confirmed: boolean) => void;
+};
+export const identityDialog = writable<IdentityDialog | null>(null);
+
+// Leave reading open. A guest who explicitly picked Anonymous has already chosen.
+export function identify(action: FirstAction): Promise<boolean> {
+  if (get(identity).chosen) return Promise.resolve(true);
+  if (get(identityDialog)) return Promise.resolve(false);
+  return new Promise(finish => identityDialog.set({ mode: 'first', action, finish }));
 }
 
 type Actions = {

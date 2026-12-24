@@ -1,4 +1,6 @@
 <script lang="ts">
+  import '$lib/components/chatBubbles.css';
+  import ChatAvatar from '$lib/components/ChatAvatar.svelte';
   import ChatDate from '$lib/components/ChatDate.svelte';
   import ReactionPicker from '$lib/components/ReactionPicker.svelte';
   import ReactionCounts from '$lib/components/ReactionCounts.svelte';
@@ -113,14 +115,14 @@
 
 <section class="chat" bind:this={chat} tabindex="-1" data-testid="comments">
   <h2>{copy.comments}</h2>
-  <div class="log" role="log" aria-label={copy.comments} aria-live="polite">
+  <div class="chat-stream" role="log" aria-label={copy.comments} aria-live="polite">
     {#each comments as c, i (c.id)}
       {@const mine = c.user === me}
       {@const reaction = summary.get(c.id)}
       {@const hasMenu = canDelete(c) || (!c.kind && (!muted || reaction?.mine))}
       <ChatDate at={c.created} previous={comments[i - 1]?.created}/>
       <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-      <article class:mine={mine && !c.kind} class:note={!!c.kind} class:reacted={!!reaction?.count} title={hasMenu ? copy.chatHoldHint : undefined} class:open={menu.openFor === c.id} data-testid={c.kind ? `note-${c.kind}` : undefined} tabindex={hasMenu ? 0 : undefined}
+      <article class:chat-bubble={!c.kind} class:mine={mine && !c.kind} class:note={!!c.kind} class:reacted={!!reaction?.count} title={hasMenu ? copy.chatHoldHint : undefined} class:open={menu.openFor === c.id} data-testid={c.kind ? `note-${c.kind}` : undefined} tabindex={hasMenu ? 0 : undefined}
         onpointerdown={(e) => { if (hasMenu) menu.start(e, c.id); }} onpointermove={(e) => menu.move(e)} onpointerup={() => menu.cancel()} onpointercancel={() => menu.cancel()} onpointerleave={() => menu.cancel()}
         oncontextmenu={(e) => { if (!hasMenu) return; e.preventDefault(); menu.open(c.id); }}
         onkeydown={(e) => { if (hasMenu && e.key === 'Enter' && e.target === e.currentTarget) { e.preventDefault(); menu.open(c.id); } }}>
@@ -131,7 +133,7 @@
             {:else}{c.kind === 'cloned_from' ? copy.noteClonedFrom : copy.noteClonedTo} <a href="/plan/{c.meta?.route}">{c.meta?.title}</a>{/if}
           </p>
         {:else}
-        {#if !mine}<strong class="who" style:color={nameColour(c.user)}>{c.expand?.user?.name ?? '…'}</strong>{/if}
+        {#if !mine}<ChatAvatar name={c.expand?.user?.name ?? ''} id={c.user}/><strong class="who" style:color={nameColour(c.user)}>{c.expand?.user?.name ?? '…'}</strong>{/if}
         {#if c.file}
           <button type="button" class="photo" aria-label={isVideo(c) ? copy.openFreightVideo : copy.openFreightPhoto} data-testid="comment-photo-{c.id}"
             onclick={() => !menu.openFor && openLightbox(viewer, withFiles.findIndex((x) => x.id === c.id))}>
@@ -158,16 +160,8 @@
 <style>
   .chat { padding: 12px 0 28px; }
   h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .09em; color: #aaa; margin: 0 0 6px; }
-  .log { display: flex; flex-direction: column; gap: 3px; }
-  article { position: relative; align-self: flex-start; max-width: 85%; min-width: 88px; padding: 4px 8px 5px;
-    background: #22201c; border-radius: 3px 10px 10px 10px; font-size: 15px;
-    -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
-  article.mine { align-self: flex-end; background: #3a2f17; border-radius: 10px 3px 10px 10px; }
-  article.open { outline: 2px solid #ffb400; }
-  .who { display: block; font-size: 13px; font-weight: 700; line-height: 1.3; }
   p { margin: 0; line-height: 1.35; color: #e8e2d6; overflow-wrap: anywhere; }
   .pad { display: inline-block; width: 64px; }
-  article.reacted { margin-bottom: 12px; }
   .stamp { position: relative; display: block; }
   time { position: absolute; right: 0; bottom: -2px; font-size: 11px; color: #9a927f; font-variant-numeric: tabular-nums; pointer-events: none; }
   .empty { color: #aaa; }

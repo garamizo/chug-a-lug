@@ -8,7 +8,7 @@
   import ChatBox from '$lib/components/ChatBox.svelte';
   import Replies from './Replies.svelte';
   import { uploadBatch } from '$lib/live/upload';
-  import { failure, identity, request, sharePhoto, type Reply, type Thread, type Total } from './feedback';
+  import { failure, identify, identity, request, sharePhoto, type Reply, type Thread, type Total } from './feedback';
 
   let { item, number, heart, voteError, message = $bindable(''), guest, total, ready, update }: {
     item: Idea; number?: number; message?: string;
@@ -27,6 +27,7 @@
 
   async function run(action: 'thread' | 'comment' | 'remove', value = '') {
     if (busy) return;
+    if (action === 'comment' && !await identify('comment')) throw new Error(); // Restore the draft.
     if (action === 'remove' && !confirm(ideas.remove)) return;
     const topic = item.id, before = total;
     busy = true;
@@ -55,6 +56,7 @@
     busy = true;
     error = '';
     try {
+      if (!await identify('react')) return;
       const counts = await request('cheer', guest, { topic: item.id, id: comment.id, emoji, liked: comment.reaction !== emoji });
       Object.assign(comment, counts);
     } catch (err) { error = failure(err); }

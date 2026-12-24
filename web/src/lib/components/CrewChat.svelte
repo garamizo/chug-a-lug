@@ -1,4 +1,6 @@
 <script lang="ts">
+  import '$lib/components/chatBubbles.css';
+  import ChatAvatar from '$lib/components/ChatAvatar.svelte';
   import ChatDate from '$lib/components/ChatDate.svelte';
   import ReactionPicker from '$lib/components/ReactionPicker.svelte';
   import ReactionCounts from '$lib/components/ReactionCounts.svelte';
@@ -112,20 +114,22 @@
       inputTestid="chat-input" sendTestid="chat-send" fileTestid="freight-input" cameraTestid="freight-camera" />{/if}
   </div>
   <!-- A feed, not a log: a log takes new lines at its end, and this thread puts them first. -->
-  <div class="log" role="feed" aria-label={copy.crewChat} aria-live="polite" aria-relevant="additions text">
+  <div class="chat-stream" role="feed" aria-label={copy.crewChat} aria-live="polite" aria-relevant="additions text">
     {#each entries as entry, i (entry.id)}
       {@const key = entry.target ? `${entry.target.kind}:${entry.target.id}` : null}
       {@const c = key ? cheers.get(key) : undefined}
-      {@const mine = entry.userId === userId && entry.kind !== 'milestone' && entry.kind !== 'spike' && entry.kind !== 'mute' && entry.kind !== 'bulletin'}
+      {@const personal = !['milestone', 'spike', 'mute', 'bulletin'].includes(entry.kind)}
+      {@const mine = personal && entry.userId === userId}
       {@const hasMenu = !!entry.target && (!muted || !!c?.mine || (entry.kind === 'message' && entry.userId === userId))}
       <ChatDate at={entry.at} previous={entries[i - 1]?.at}/>
       <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-      <article class:bulletin={entry.kind === 'bulletin'} class:milestone={entry.kind === 'milestone'} class:spike={entry.kind === 'spike' || entry.kind === 'mute'} class:mine class:reacted={!!c?.count} class:open={menu.openFor === entry.id}
+      <article class:chat-bubble={personal} class:bulletin={entry.kind === 'bulletin'} class:milestone={entry.kind === 'milestone'} class:spike={entry.kind === 'spike' || entry.kind === 'mute'} class:mine class:reacted={!!c?.count} class:open={menu.openFor === entry.id}
         tabindex={hasMenu ? 0 : undefined} title={hasMenu ? copy.chatHoldHint : undefined}
         onpointerdown={(e) => { if (hasMenu) menu.start(e, entry.id); }} onpointermove={(e) => menu.move(e)} onpointerup={() => menu.cancel()} onpointercancel={() => menu.cancel()} onpointerleave={() => menu.cancel()}
         oncontextmenu={(e) => { if (!hasMenu) return; e.preventDefault(); menu.open(entry.id); }}
         onkeydown={(e) => { if (hasMenu && e.key === 'Enter' && e.target === e.currentTarget) { e.preventDefault(); menu.open(entry.id); } }}>
-        {#if !mine && entry.kind !== 'milestone' && entry.kind !== 'spike' && entry.kind !== 'mute'}<strong class="who" style:color={nameColour(entry.userId || entry.author)}>{entry.author}</strong>{/if}
+        {#if personal && !mine}<ChatAvatar name={entry.author} id={entry.userId}/>{/if}
+        {#if (personal && !mine) || entry.kind === 'bulletin'}<strong class="who" style:color={nameColour(entry.userId || entry.author)}>{entry.author}</strong>{/if}
         {#if entry.kind === 'bulletin'}<p><span aria-hidden="true">📣</span> {entry.body}<span class="pad"></span></p>
         {:else if entry.kind === 'message' || entry.kind === 'milestone' || entry.kind === 'spike' || entry.kind === 'mute'}<p>{entry.body}<span class="pad"></span></p>
         {:else if entry.kind === 'photo' && entry.media}
@@ -153,18 +157,10 @@
 <style>
   .chat { padding: 12px 0 28px; }
   h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .09em; color: #aaa; margin: 0 0 6px; }
-  .log { display: flex; flex-direction: column; gap: 3px; }
-  article { position: relative; align-self: flex-start; max-width: 85%; min-width: 88px; padding: 4px 8px 5px;
-    background: #22201c; border-radius: 3px 10px 10px 10px; font-size: 15px;
-    -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
-  article.mine { align-self: flex-end; background: #3a2f17; border-radius: 10px 3px 10px 10px; }
   article.bulletin { background: #3a2c0f; border: 1px solid #806329; }
   article.milestone { align-self: center; background: #1b2415; border-radius: 8px; text-align: center; font-size: 13px; color: #cfe3bf; }
   article.spike { background: #3a2f0c; border: 1px solid #b8921f; color: #ffe08a; }
   article.spike p { color: #ffe08a; }
-  article.open { outline: 2px solid #ffb400; }
-  article.reacted { margin-bottom: 12px; }
-  .who { display: block; font-size: 13px; font-weight: 700; line-height: 1.3; }
   p { margin: 0; line-height: 1.35; color: #e8e2d6; overflow-wrap: anywhere; }
   /* Reserves room on the last line so the timestamp tucks into its bottom-right corner. */
   .pad { display: inline-block; width: 64px; }

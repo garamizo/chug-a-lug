@@ -1,27 +1,34 @@
 <script lang="ts">
+  import { onDestroy, untrack } from 'svelte';
   import { ClientResponseError } from 'pocketbase';
   import { auth, signInWithPassword } from '$lib/pb';
-  import { copy, ideas } from '$lib/labels';
+  import { copy, ideas, labels } from '$lib/labels';
   import PasswordInput from '$lib/components/PasswordInput.svelte';
-  import { identity, initials, setIdentity } from './feedback';
+  import { identity, identityDialog, setIdentity, type IdentityDialog } from './feedback';
   import IdeasSheet from './IdeasSheet.svelte';
 
-  let showing = $state(false);
-  let name = $state(''), email = $state(''), password = $state('');
-  let login = $state(false), busy = $state(false), error = $state('');
-  const current = $derived(ideas.current($identity.name || ideas.anonymous));
+  let { dialog: request }: { dialog: IdentityDialog } = $props();
+  const dialog = untrack(() => request);
+  const account = untrack(() => $auth.user?.id);
+  const title = $derived(dialog.mode === 'login' ? copy.signIn : dialog.mode === 'ticket' ? labels.yourTicket : ideas.firstName);
+  let name = $state(untrack(() => $identity.name)), email = $state(''), password = $state('');
+  let busy = $state(false), error = $state('');
+  let confirmed = false;
 
-  function open() {
-    name = $identity.member ? '' : $identity.name;
-    login = false;
-    error = '';
-    showing = true;
-  }
+  // Never continue a pending guest action after a different account signs in.
+  $effect(() => {
+    if (dialog.mode !== 'login' && account !== $auth.user?.id) identityDialog.set(null);
+  });
+  onDestroy(() => {
+    if (dialog.mode === 'first') dialog.finish(confirmed);
+  });
 
   function choose(value?: string) {
-    setIdentity($auth.user?.id, value);
-    showing = false;
-    password = '';
+    if (account === $auth.user?.id) {
+      setIdentity(account, value);
+      confirmed = true;
+    }
+    identityDialog.set(null);
   }
 
   async function signIn() {
@@ -30,56 +37,49 @@
     error = '';
     try {
       await signInWithPassword(email, password);
-      choose();
+      setIdentity($auth.user?.id);
+      identityDialog.set(null);
     } catch (err) {
       error = err instanceof ClientResponseError && err.status === 400 ? copy.passwordMismatch : copy.genericError;
     } finally { busy = false; }
   }
 </script>
 
-<button class="avatar" data-testid="ideas-identity" aria-haspopup="dialog" aria-label={ideas.identity + ' · ' + current}
-  title={current} onclick={open}>{initials($identity.name)}</button>
-
-{#if showing}
-  <IdeasSheet title={login ? copy.signIn : ideas.identity} closeLabel={ideas.close}
-    onclose={() => { if (!busy) { showing = false; password = ''; } }}>
-    <h2>{login ? copy.signIn : ideas.identity}</h2>
-    {#if login}
-      <form onsubmit={e => { e.preventDefault(); void signIn(); }}>
-        <label for="ideas-email">{copy.emailLabel}</label>
-        <input id="ideas-email" type="email" autocomplete="username" required bind:value={email} disabled={busy}/>
-        <label for="ideas-password">{copy.passwordField}</label>
-        <PasswordInput id="ideas-password" autocomplete="current-password" bind:value={password} disabled={busy}/>
-        {#if error}<p role="alert" class="error">{error}</p>{/if}
-        <button disabled={busy || !password}>{busy ? copy.working : copy.signIn}</button>
-      </form>
-      <a href="/login/forgot">{copy.forgotPassword}</a>
-    {:else}
-      <p class="current">{current}</p>
-      <form onsubmit={e => { e.preventDefault(); if (name.trim()) choose(name); }}>
-        <label for="ideas-name">{ideas.nickname}</label>
-        <input id="ideas-name" maxlength="32" autocomplete="nickname" bind:value={name} />
-        <button disabled={!name.trim()}>{ideas.chooseName}</button>
-      </form>
-      {#if $auth.user}
+<IdeasSheet {title} closeLabel={ideas.close} onclose={() => { if (!busy) identityDialog.set(null); }}>
+  <h2>{title}</h2>
+  {#if dialog.mode === 'login'}
+    <form onsubmit={e => { e.preventDefault(); void signIn(); }}>
+      <label for="ideas-email">{copy.emailLabel}</label>
+      <input id="ideas-email" type="email" autocomplete="username" required bind:value={email} disabled={busy}/>
+      <label for="ideas-password">{copy.passwordField}</label>
+      <PasswordInput id="ideas-password" autocomplete="current-password" bind:value={password} disabled={busy}/>
+      {#if error}<p role="alert" class="error">{error}</p>{/if}
+      <button disabled={busy || !password}>{busy ? copy.working : copy.signIn}</button>
+    </form>
+    <a href="/login/forgot">{copy.forgotPassword}</a>
+  {:else}
+    <form onsubmit={e => { e.preventDefault(); if (name.trim()) choose(name); }}>
+      <label for="ideas-name">{ideas.nickname}</label>
+      <input id="ideas-name" maxlength="32" autocomplete="nickname" bind:value={name} aria-describedby="name-hint" />
+      <p id="name-hint">{ideas.nameHint}</p>
+      <button disabled={!name.trim() || ($identity.member && name.trim() === $identity.name)} data-testid="confirm-name">
+        {dialog.mode === 'first' ? ideas.confirmName[dialog.action] : ideas.chooseName}
+      </button>
+    </form>
+    {#if dialog.mode === 'ticket'}
+      {#if $auth.user && !$identity.member}
         <button class="secondary" onclick={() => choose()}>{ideas.account($auth.user.name)}</button>
-      {:else}
-        <button class="secondary" onclick={() => login = true}>{copy.signIn}</button>
       {/if}
       <button class="secondary" onclick={() => choose('')}>{ideas.useAnonymous}</button>
-      <p class="note">{ideas.identityNote}</p>
+      {#if $auth.user}<a href="/account">{ideas.editAccount}</a>{/if}
     {/if}
-  </IdeasSheet>
-{/if}
+  {/if}
+</IdeasSheet>
 
 <style>
-  .avatar { flex: none; display: grid; place-items: center; background: transparent; color: var(--gold-soft);
-    width: 40px; min-height: 40px; border-radius: 50%; border: 2px solid currentColor; padding: 0; margin: 0;
-    font-size: 16px; }
   h2 { text-align: center; font-size: 22px; margin: 0; }
-  .current { text-align: center; margin: 6px 0; color: var(--gold-soft); }
   form { margin: 12px 0 0; }
   label { margin: 12px 0 0; }
   a { display: inline-block; padding-block: 10px; margin-top: 6px; }
-  .note { margin: 14px 0 0; color: #ccc; font-size: 14px; line-height: 1.4; }
+  #name-hint { margin: 8px 0; color: #ccc; font-size: 14px; line-height: 1.4; }
 </style>

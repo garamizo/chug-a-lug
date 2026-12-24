@@ -9,6 +9,7 @@
   import { copy } from '$lib/labels';
   import { auth } from '$lib/pb';
   import Identity from './ideas/Identity.svelte';
+  import { identity, identityDialog } from './ideas/feedback';
   import AppMenu from '$lib/components/AppMenu.svelte';
   import SimulationStatus from '$lib/components/SimulationStatus.svelte';
   import { fetchAlerts, fetchStatus } from '$lib/live/feed';
@@ -79,7 +80,11 @@
     };
   });
   // Any move inside the app means Home was asked for, not landed on (see (app)/+page.svelte).
-  beforeNavigate(({ from }) => landing.noteNavigation(from?.url.pathname ?? null));
+  beforeNavigate(({ from }) => {
+    landing.noteNavigation(from?.url.pathname ?? null);
+    ui.menuOpen = false;
+    identityDialog.set(null);
+  });
   // Registered after Landing's, so the state saved before the full load includes this move.
   const busy = () => sending() || ui.tabBusy;
   beforeNavigate(({ type, to, willUnload, cancel }) => {
@@ -119,18 +124,20 @@
 <header class="top" bind:offsetHeight={topBar}>
   <div class="col bar">
     <a href="/" class="brand"><img src="/logo.svg" alt="" width="40" height="40" /><span>{copy.appTitle}<SimulationStatus /></span></a>
-    {#if $auth.user}
-      <button type="button" class="secondary menu" aria-label={copy.menu} onclick={() => (ui.menuOpen = true)} data-testid="menu">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-          <path d="M4 7h16M4 12h16M4 17h16"></path>
-        </svg>
-        {#if unread}<span class="dot" data-testid="menu-dot"></span>{/if}
-      </button>
-    {/if}
-    {#if page.route.id === '/ideas'}<Identity />{/if}
+    <button type="button" class="secondary menu" aria-label={copy.menu} aria-expanded={ui.menuOpen}
+      onclick={() => (ui.menuOpen = true)} data-testid="menu">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <path d="M4 7h16M4 12h16M4 17h16"></path>
+      </svg>
+      {#if $auth.user && unread}<span class="dot" data-testid="menu-dot"></span>{/if}
+    </button>
   </div>
 </header>
-<AppMenu open={ui.menuOpen} {unread} onclose={() => (ui.menuOpen = false)} />
+<AppMenu open={ui.menuOpen} {unread} onclose={() => (ui.menuOpen = false)}
+  publicName={$identity.name} onidentity={mode => identityDialog.set({ mode })} />
+{#if $identityDialog}
+  <Identity dialog={$identityDialog} />
+{/if}
 <main class="col" style:--top-bar="{topBar}px">{@render children()}</main>
 <footer class="col credit" data-testid="metra-credit">{copy.notAffiliated}{#if creditDate}{' '}{copy.timetablePublished} {creditDate}.{/if}</footer>
 

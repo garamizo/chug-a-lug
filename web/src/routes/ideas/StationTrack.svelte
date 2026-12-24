@@ -7,17 +7,21 @@
   } = $props();
 
   let line: HTMLDivElement;
-  let pointer: { id: number; x: number } | undefined;
+  let pointer: { id: number; x: number; offset: number } | undefined;
   let preview = $state<string>();
   let dragged = false;
   const active = $derived(preview ?? current);
   const index = $derived(stations.indexOf(active));
   const fraction = $derived(index / (stations.length - 1));
 
-  function start(event: PointerEvent & { currentTarget: HTMLButtonElement }) {
+  function start(event: PointerEvent & { currentTarget: HTMLButtonElement | HTMLSelectElement }) {
     if (!event.isPrimary || event.button !== 0) return;
     event.currentTarget.setPointerCapture(event.pointerId);
-    pointer = { id: event.pointerId, x: event.clientX };
+    // Anchor a name drag at its dot, even when a long label reaches across several stops.
+    const { left, width } = line.getBoundingClientRect();
+    const offset = event.currentTarget instanceof HTMLSelectElement
+      ? left + (index + .5) * width / stations.length - event.clientX : 0;
+    pointer = { id: event.pointerId, x: event.clientX, offset };
     dragged = false;
   }
 
@@ -25,7 +29,7 @@
     if (pointer?.id !== event.pointerId || (!dragged && Math.abs(event.clientX - pointer.x) < 5)) return;
     dragged = true;
     const { left, width } = line.getBoundingClientRect();
-    const i = Math.floor((event.clientX - left) * stations.length / width);
+    const i = Math.floor((event.clientX + pointer.offset - left) * stations.length / width);
     preview = stations[Math.max(0, Math.min(stations.length - 1, i))];
   }
 
@@ -41,7 +45,21 @@
 <div class="track">
   <div class="station" style:--position={fraction * 100 + '%'}>
     <span data-testid="station-name" aria-hidden="true">{active}</span>
-    <select aria-label={copy.choose} bind:value={current}>
+    <!-- Mouse selects normally open on press. Defer until release so a drag
+         can win. Touch taps and keyboard interaction keep the native picker. -->
+    <select aria-label={copy.choose} bind:value={current}
+      onpointerdown={start} onpointermove={move} onpointerup={finish} onlostpointercapture={finish}
+      onpointercancel={finish}
+      onmousedown={e => {
+        if (dragged || (pointer && typeof e.currentTarget.showPicker === 'function')) e.preventDefault();
+      }}
+      onclick={e => {
+        if (dragged && e.detail) e.preventDefault();
+        else if (e instanceof PointerEvent && e.pointerType === 'mouse' && e.detail && e.currentTarget.showPicker) {
+          e.currentTarget.focus({ preventScroll: true });
+          e.currentTarget.showPicker();
+        }
+      }}>
       {#each stations as name}<option value={name}>{name}</option>{/each}
     </select>
   </div>
@@ -69,7 +87,7 @@
   .station::after { content: ''; width: 7px; height: 7px; transform: rotate(45deg); margin-top: -4px;
     border: solid currentColor; border-width: 0 2px 2px 0; }
   .station:focus-within { outline: 2px solid white; outline-offset: 2px; }
-  select { position: absolute; inset: 0; height: 100%; width: 100%; margin: 0; padding: 0; opacity: 0; cursor: pointer; }
+  select { position: absolute; inset: 0; height: 100%; width: 100%; margin: 0; padding: 0; opacity: 0; touch-action: pan-y; cursor: grab; }
   .line { display: flex; touch-action: pan-y; }
   button { position: relative; flex: 1; padding: 0; margin: 0; min-width: 0; min-height: 38px;
     font-size: 14px; background: transparent; color: #eee; cursor: grab; touch-action: pan-y;

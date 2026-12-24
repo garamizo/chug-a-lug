@@ -5,3 +5,9 @@ export function nameColour(id: string): string {
   for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) | 0;
   return NAME_COLOURS[Math.abs(h) % NAME_COLOURS.length];
 }
+
+export function initials(name: string) {
+  const words = name.trim().split(/\s+/);
+  const parts = words.length > 1 ? [words[0], words[words.length - 1]] : words;
+  return parts.map(part => Array.from(part)[0]).join('').toUpperCase();
+}

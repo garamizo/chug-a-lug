@@ -1,6 +1,16 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { login, sessionFor } from './helpers';
 import { ideaSections, ideaStations } from '../../src/lib/labels';
+
+async function ticket(page: Page) {
+  await page.getByTestId('menu').click();
+  await page.getByTestId('menu-account').click();
+}
+
+async function nameGuest(page: Page, name = 'Pat') {
+  await page.getByLabel('Display name').fill(name);
+  await page.getByTestId('confirm-name').click();
+}
 
 test.beforeEach(async ({ page }) => {
   await page.route('https://tile.openstreetmap.org/**', r => r.abort());
@@ -41,6 +51,7 @@ test('boarding instructions show eight rules with votes on the sheet edge', asyn
   expect((await walk.boundingBox())!.height).toEqual(before!.height);
   const edge = sheet.getByTestId('sheet-heart');
   await edge.click();
+  await nameGuest(page);
   await expect(edge).toHaveAttribute('aria-pressed', 'true');
   expect((await edge.boundingBox())!.y).toBeCloseTo((await sheet.getByRole('button', { name: 'Close' }).boundingBox())!.y, 0);
   await walk.getByRole('textbox').fill('Shorter, please.');
@@ -57,6 +68,7 @@ test('the rating and sightseeing votes have separate discussions', async ({ page
   const rating = page.getByTestId('idea-rating');
   const outing = page.getByTestId('idea-sightseeing');
   await rating.getByRole('button', { name: /Like/ }).click();
+  await nameGuest(page);
   await expect(rating.getByRole('button', { name: /Liked/ })).toBeVisible();
   await expect(outing.getByRole('button', { name: /^Like/ })).toHaveAttribute('aria-pressed', 'false');
   await outing.getByText('the Bean', { exact: true }).click();
@@ -85,14 +97,13 @@ test('a family member can vote, discuss one paragraph or venue, and come back wi
   await expect(like).toBeEnabled();
   const oldCount = Number(await like.locator('[data-count]').textContent());
   await like.click();
+  await expect(like).toHaveAttribute('aria-pressed', 'false');
+  await page.keyboard.press('Escape');
+  await expect(like).toHaveAttribute('aria-pressed', 'false');
+  await like.click();
+  await nameGuest(page, 'Pip');
   await expect(like).toHaveAttribute('aria-pressed', 'true');
   await expect(like.locator('[data-count]')).toHaveText(String(oldCount + 1));
-  const profile = page.getByTestId('ideas-identity');
-  await expect(profile).toHaveText('');
-  await profile.click();
-  await page.getByLabel('Display name').fill('Pip');
-  await page.getByRole('button', { name: 'Use this name' }).click();
-  await expect(profile).toHaveText('P');
   await walk.getByText('5 minutes', { exact: true }).click();
   await expect(walk.locator('input[type=file]')).toHaveCount(0);
   await walk.getByRole('textbox').fill('<b>Short walks!</b>');
@@ -104,7 +115,7 @@ test('a family member can vote, discuss one paragraph or venue, and come back wi
   await expect(like).toHaveAttribute('aria-pressed', 'false');
   await walk.getByRole('button', { name: /Comment/ }).click();
   await expect(walk.getByText('Pip', { exact: true })).toBeVisible();
-  await expect(profile).toHaveText('P');
+  await expect(walk.locator('article.mine')).toHaveCount(1);
   const bubble = walk.getByRole('article').filter({ hasText: 'Short walks!' });
   await expect(bubble.getByRole('img', { name: 'Signed-in account' })).toHaveCount(0);
   await expect(bubble.getByRole('button')).toHaveCount(0);
@@ -124,9 +135,8 @@ test('a family member can vote, discuss one paragraph or venue, and come back wi
   await picker.getByRole('button', { name: 'Cheers' }).click();
   await expect(bubble.getByTestId('chat-cheers')).toHaveCount(0);
   await page.keyboard.press('Escape');
-  await profile.click();
+  await ticket(page);
   await page.getByRole('button', { name: 'Comment anonymously' }).click();
-  await expect(profile).toHaveText('');
   await page.getByRole('link', { name: 'Station maps' }).click();
   await page.getByLabel('Choose a station').selectOption('Downers Grove Main Street');
   await page.getByTestId('venue-giordanos').click();
@@ -145,7 +155,7 @@ test('members preview their public name and can retry a throttled comment withou
   await page.goto('/ideas');
   const topic = page.getByTestId('idea-dinner');
   await topic.getByRole('button', { name: /Comment/ }).click();
-  await expect(page.getByTestId('ideas-identity')).toHaveText('FT');
+  await expect(page.getByTestId('ideas-identity')).toHaveCount(0);
   await expect(topic.locator('input[type=file]')).toHaveCount(2);
   await page.route('**/api/crawl/ideas/comment', r => r.fulfill({ status: 429, json: {} }), { times: 1 });
   await topic.getByRole('textbox').fill('Dinner at six.');
@@ -182,7 +192,13 @@ test('a reader sees other people’s comments and the updated count when opening
   expect(res.ok()).toBe(true);
   const comments = topic.getByRole('button', { name: /Comment/ });
   await comments.click();
-  await expect(topic.getByText('Let’s try five stops.')).toBeVisible();
+  const message = topic.getByText('Let’s try five stops.');
+  await expect(message).toBeVisible();
+  await message.click({ button: 'right' });
+  await page.getByTestId('chat-menu').getByRole('button', { name: 'Heart' }).click();
+  await expect(page.getByTestId('confirm-name')).toHaveText('Save and react');
+  await nameGuest(page);
+  await expect(topic.getByTestId('chat-cheers')).toContainText('❤️');
   await page.keyboard.press('Escape');
   await expect(comments.locator('[data-count]')).toHaveText('1');
 });
@@ -266,6 +282,7 @@ test('the horizontal line and explicit filters show every matching suggestion at
   await expect(maps.getByTestId('venue-tivoli')).toBeVisible();
   const heart = maps.getByTestId('like-tivoli');
   await heart.click();
+  await nameGuest(page);
   await expect(heart).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await maps.getByTestId('venue-tivoli').click();
@@ -314,6 +331,7 @@ test('opening a slow venue discussion cannot undo a new heart', async ({ page })
   await page.getByTestId('venue-roundhouse').click();
   const heart = page.getByTestId('sheet-heart');
   await heart.click();
+  await nameGuest(page);
   await expect(heart).toHaveAttribute('aria-pressed', 'true');
   release();
   await expect(page.getByRole('feed')).toBeAttached();
@@ -466,14 +484,13 @@ test('pinch zoom works even when a street tile fails', async ({ page }) => {
 test('identity supports a nickname, account sign-in here, public photos and private switching', async ({ page }) => {
   const { record } = await sessionFor('Gui Ribeiro');
   await page.goto('/ideas');
-  const profile = page.getByTestId('ideas-identity');
   const dialog = page.getByRole('dialog');
-  await profile.click();
+  await ticket(page);
   await dialog.getByLabel('Display name').fill('Gui Ribeiro');
   await dialog.getByRole('button', { name: 'Use this name' }).click();
-  await expect(profile).toHaveText('GR');
-  await profile.click();
-  await dialog.getByRole('button', { name: 'Sign in' }).click();
+  await page.getByTestId('menu').click();
+  await expect(page.getByTestId('menu-account')).toContainText('GR');
+  await page.getByTestId('menu-login').click();
   await dialog.getByLabel('Email address').fill(String(record.email));
   await dialog.locator('input[type=password]').fill('seed-test-password-1');
   await dialog.getByRole('button', { name: 'Sign in' }).click();
@@ -488,19 +505,21 @@ test('identity supports a nickname, account sign-in here, public photos and priv
   await expect(topic.getByRole('img', { name: 'Signed-in account' })).toBeVisible();
   await expect(topic.locator('strong', { hasText: 'Gui Ribeiro' })).toHaveCount(0);
   await page.keyboard.press('Escape');
-  await profile.click();
+  await ticket(page);
   await dialog.getByRole('button', { name: 'Comment anonymously' }).click();
-  await expect(profile).toHaveText('');
   await topic.getByRole('button', { name: /Comment/ }).click();
   await expect(topic.locator('input[type=file]')).toHaveCount(0);
   await topic.getByRole('textbox').fill('An anonymous reply');
   await topic.getByRole('button', { name: 'Send' }).click();
   await expect(topic.getByRole('article').filter({ hasText: 'An anonymous reply' })).toContainText('Anonymous');
   await page.reload();
-  await expect(profile).toHaveText('');
-  await profile.click();
+  await ticket(page);
   await dialog.getByRole('button', { name: /Use account/ }).click();
-  await expect(profile).toHaveText('GR');
+  await page.getByTestId('menu').click();
+  await expect(page.getByTestId('menu-account')).toContainText('GR');
+  await page.getByTestId('logout').click();
+  await page.getByTestId('menu').click();
+  await expect(page.getByTestId('menu-login')).toBeVisible();
 });
 
 test('chat dates split at Chicago midnight, including between older messages', async ({ page }) => {
@@ -581,4 +600,63 @@ test('the station header sticks, one finger scrolls the page and two move the ma
   await page.getByRole('button', { name: /^Naperville,/ }).click();
   await expect.poll(async () => (await map.boundingBox())!.y).toBeCloseTo(box.y, 0);
   await expect(page.getByTestId('station-name')).toHaveText('Naperville');
+});
+
+test('a first comment waits for a name, keeps the draft on cancel and sends it once on save', async ({ page }) => {
+  const posts: object[] = [];
+  await page.route('**/api/crawl/ideas/comment', async route => {
+    posts.push(route.request().postDataJSON());
+    await route.fulfill({ json: { comments: [{ id: 'mine', mine: true, name: 'Pat Park', body: 'Ready!', created: new Date().toISOString() },
+      { id: 'theirs', name: 'Ana Stone', body: 'All aboard!', created: new Date().toISOString() }], next: '', totals: [] } });
+  });
+  await page.goto('/ideas');
+  await page.getByTestId('idea-other').getByRole('button', { name: /Comment/ }).click();
+  const input = page.getByTestId('comment-other');
+  await input.fill('Ready!');
+  await input.press('Enter');
+  await expect(page.getByLabel('Display name')).toBeVisible();
+  await expect(page.getByTestId('confirm-name')).toBeDisabled();
+  expect(posts).toHaveLength(0);
+  await page.keyboard.press('Escape');
+  await expect(input).toHaveValue('Ready!');
+  await input.press('Enter');
+  await nameGuest(page, 'Pat Park');
+  const feed = page.getByRole('feed');
+  const mine = feed.locator('article.mine');
+  const theirs = feed.locator('article:not(.mine)');
+  await expect(mine).toContainText('Ready!');
+  await expect(theirs.getByTestId('chat-avatar')).toHaveText('AS');
+  await expect(mine.getByTestId('chat-avatar')).toHaveCount(0);
+  expect((await mine.boundingBox())!.x).toBeGreaterThan((await theirs.boundingBox())!.x);
+  expect(await mine.evaluate(el => getComputedStyle(el).backgroundColor)).not.toEqual(await theirs.evaluate(el => getComputedStyle(el).backgroundColor));
+  expect(posts).toEqual([expect.objectContaining({ name: 'Pat Park', body: 'Ready!' })]);
+});
+
+test('swiping the station name selects relative stops without opening the dropdown', async ({ page }) => {
+  await page.goto('/ideas#maps');
+  const station = page.getByLabel('Choose a station');
+  const line = page.getByRole('group', { name: 'Stations along the line' });
+  const step = (await line.boundingBox())!.width / Object.keys(ideaStations).length;
+  const start = (await station.boundingBox())!;
+  const x = start.x + start.width / 2, y = start.y + start.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + step * 4, y, { steps: 6 });
+  await expect(page.getByTestId('station-name')).toHaveText('Downers Grove Main Street');
+  await page.mouse.up();
+  await expect(station).toHaveValue('Downers Grove Main Street');
+  const current = (await station.boundingBox())!;
+  const client = await page.context().newCDPSession(page);
+  const touch = (n: number) => [{ x: current.x + current.width / 2 + step * n, y: current.y + current.height / 2, id: 1 }];
+  await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: touch(0) });
+  await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: touch(-2) });
+  await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect(station).toHaveValue('Lisle');
+  await expect(page.getByTestId('venue-whiskey')).toBeVisible();
+  expect(await station.evaluate(el => el.matches(':open'))).toBe(false);
+  await station.click();
+  await expect.poll(() => station.evaluate(el => el.matches(':open'))).toBe(true);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(station).toHaveValue('Belmont');
 });
