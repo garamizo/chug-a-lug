@@ -66,12 +66,11 @@
         {dialog.mode === 'first' ? ideas.confirmName[dialog.action] : ideas.chooseName}
       </button>
     </form>
-    {#if dialog.mode === 'ticket'}
-      {#if $auth.user && !$identity.member}
+    {#if dialog.mode === 'ticket' && $auth.user}
+      {#if !$identity.member}
         <button class="secondary" onclick={() => choose()}>{ideas.account($auth.user.name)}</button>
       {/if}
-      <button class="secondary" onclick={() => choose('')}>{ideas.useAnonymous}</button>
-      {#if $auth.user}<a href="/account">{ideas.editAccount}</a>{/if}
+      <a href="/account">{ideas.editAccount}</a>
     {/if}
   {/if}
 </IdeasSheet>

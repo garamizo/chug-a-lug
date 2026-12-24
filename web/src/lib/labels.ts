@@ -630,7 +630,7 @@ export const ideas = {
   firstName: 'What should we call you?', nameHint: 'This name appears on public comments.',
   confirmName: { like: 'Save and cheer', comment: 'Save and post', react: 'Save and react' },
   editAccount: 'Edit account details',
-  chooseName: 'Use this name', useAnonymous: 'Comment anonymously',
+  chooseName: 'Use this name',
   account: (name: string) => `Use account · ${name}`,
   publicPhoto: 'Public comment photo',
   more: 'Older comments',
@@ -698,7 +698,7 @@ export const ideaSections: { id: 'rules' | VenueType; title?: string; items: Ide
     items: [
       { id: 'trip-hours', title: 'Trip hours', text: 'Meet in Aurora at **10 AM** and return by **9 PM**.' },
       { id: 'meetup', title: 'Meeting point', text: 'Should we meet at **Aurora station** or get together for **breakfast nearby** before we board?' },
-      { id: 'walk', title: 'Mind the walk', text: 'Walk no more than **5 minutes** each way from the station.' },
+      { id: 'walk', title: 'Mind the walk', text: 'Walk no more than **10 minutes** each way from the station.' },
       { id: 'dinner', title: 'Dinner stop', text: 'Pull in for dinner together between **5 and 7 PM**.' },
       { id: 'stations', title: 'Make five stops', text: 'Visit **at least 5 stations**. Each counts once, with or without a bar.' },
       { id: 'buffer', title: 'All aboard', text: 'Be on the platform **10 minutes** before departure.' },

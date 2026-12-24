@@ -99,10 +99,9 @@ promotes these suggestions to an itinerary automatically.
 
 Every page has a menu. Guests can sign in or open Your ticket to set a display name.
 The first like, reaction or comment asks for a name if the guest has never chosen one.
-Saving continues that action. Cancelling leaves any draft in place. Choosing Comment
-anonymously in Your ticket skips future prompts. The choice stays in this browser and applies
-to public feedback only. A signed-in person can choose a public nickname or comment anonymously
-while staying signed in elsewhere. A blue check beside a name marks a signed-in account.
+Saving continues that action. Cancelling leaves any draft in place. Your ticket saves the
+display name in this browser for public feedback only. Signed-in people can switch between
+a nickname and their account name. A blue check beside a name marks a signed-in account.
 Only people using their account identity can share photos. These are public, separate from
 private chat, and the app renders a fresh JPEG without the original filename or embedded location data.
 

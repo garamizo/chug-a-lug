@@ -5,6 +5,9 @@ import { ideaSections, ideaStations } from '../../src/lib/labels';
 async function ticket(page: Page) {
   await page.getByTestId('menu').click();
   await page.getByTestId('menu-account').click();
+  const sheet = page.getByRole('dialog', { name: 'Your ticket' });
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByRole('button', { name: /anonymous/i })).toHaveCount(0);
 }
 
 async function nameGuest(page: Page, name = 'Pat') {
@@ -40,7 +43,7 @@ test('boarding instructions combine trip hours and keep Cheers opposite the clos
   await expect(rules).not.toContainText('**');
   for (const card of await cards.all()) await expect(card.locator('strong').first()).toBeVisible();
   await expect(cards.first().locator('strong').first()).toBeInViewport();
-  await expect(rules.getByTestId('idea-walk').locator('strong')).toHaveText('5 minutes');
+  await expect(rules.getByTestId('idea-walk').locator('strong')).toHaveText('10 minutes');
   await expect(rules.getByTestId('idea-dinner').locator('strong')).toContainText('5 and 7 PM');
   await expect(rules.getByTestId('idea-stations').locator('strong')).toContainText('at least 5 stations');
   await expect(rules.getByTestId('idea-dinner-30')).toHaveCount(0);
@@ -57,7 +60,7 @@ test('boarding instructions combine trip hours and keep Cheers opposite the clos
   const trigger = walk.getByRole('button', { name: /Comment/ });
   await trigger.click();
   const sheet = page.getByRole('dialog', { name: 'Mind the walk' });
-  await expect(sheet.getByText('5 minutes', { exact: true })).toBeInViewport();
+  await expect(sheet.getByText('10 minutes', { exact: true })).toBeInViewport();
   await expect(sheet.getByRole('textbox')).toBeInViewport();
   expect((await walk.boundingBox())!.height).toEqual(before!.height);
   const edge = sheet.getByTestId('sheet-cheers');
@@ -119,7 +122,7 @@ test('a family member can vote, discuss one paragraph or venue, and come back wi
   await nameGuest(page, 'Pip');
   await expect(like).toHaveAttribute('aria-pressed', 'true');
   await expect(like.locator('[data-count]')).toHaveText(String(oldCount + 1));
-  await walk.getByText('5 minutes', { exact: true }).click();
+  await walk.getByText('10 minutes', { exact: true }).click();
   await expect(walk.locator('input[type=file]')).toHaveCount(0);
   await walk.getByRole('textbox').fill('<b>Short walks!</b>');
   await walk.getByRole('button', { name: 'Send' }).click();
@@ -151,7 +154,9 @@ test('a family member can vote, discuss one paragraph or venue, and come back wi
   await expect(bubble.getByTestId('chat-cheers')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await ticket(page);
-  await page.getByRole('button', { name: 'Comment anonymously' }).click();
+  await page.getByLabel('Display name').fill('   ');
+  await expect(page.getByTestId('confirm-name')).toBeDisabled();
+  await nameGuest(page, 'Pippa');
   await page.locator('#maps').evaluate(el => el.scrollIntoView());
   await page.getByLabel('Choose a station').selectOption('Downers Grove Main Street');
   await page.getByTestId('venue-giordanos').click();
@@ -161,7 +166,7 @@ test('a family member can vote, discuss one paragraph or venue, and come back wi
   await expect(pizza.getByText('<b>Short walks!</b>')).toHaveCount(0);
   await pizza.getByRole('textbox').fill('Deep dish!');
   await pizza.getByRole('button', { name: 'Send' }).click();
-  await expect(pizza.getByText('Anonymous')).toBeVisible();
+  await expect(pizza.getByText('Pippa', { exact: true })).toBeVisible();
   await expect(page).toHaveURL(/\/ideas$/);
 });
 
@@ -498,7 +503,7 @@ test('pinch zoom works even when a street tile fails', async ({ page }) => {
   await expect(page.getByRole('dialog')).toBeHidden();
 });
 
-test('identity supports a nickname, account sign-in here, public photos and private switching', async ({ page }) => {
+test('identity supports a nickname, account sign-in here, public photos and switching back to the account', async ({ page }) => {
   const { record } = await sessionFor('Gui Ribeiro');
   await page.goto('/ideas');
   const dialog = page.getByRole('dialog');
@@ -523,12 +528,13 @@ test('identity supports a nickname, account sign-in here, public photos and priv
   await expect(topic.locator('strong', { hasText: 'Gui Ribeiro' })).toHaveCount(0);
   await page.keyboard.press('Escape');
   await ticket(page);
-  await dialog.getByRole('button', { name: 'Comment anonymously' }).click();
+  await dialog.getByLabel('Display name').fill('Gui');
+  await dialog.getByRole('button', { name: 'Use this name' }).click();
   await topic.getByRole('button', { name: /Comment/ }).click();
   await expect(topic.locator('input[type=file]')).toHaveCount(0);
-  await topic.getByRole('textbox').fill('An anonymous reply');
+  await topic.getByRole('textbox').fill('A nickname reply');
   await topic.getByRole('button', { name: 'Send' }).click();
-  await expect(topic.getByRole('article').filter({ hasText: 'An anonymous reply' })).toContainText('Anonymous');
+  await expect(topic.getByRole('article').filter({ hasText: 'A nickname reply' })).toContainText('Gui');
   await page.reload();
   await ticket(page);
   await dialog.getByRole('button', { name: /Use account/ }).click();
