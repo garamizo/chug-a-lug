@@ -5,7 +5,7 @@ import { stationView, ratingFraction } from '../../src/routes/ideas/stationView'
 
 it('all station suggestions have a positive whole-minute walking estimate', () => {
   const venues = ideaSections.flatMap(s => s.items.flatMap(item => item.venue ?? []));
-  expect(new Set(venues.map(v => v.station))).toEqual(new Set(Object.keys(ideaStations)));
+  expect(venues.every(v => Object.hasOwn(ideaStations, v.station))).toBe(true);
   for (const v of venues) {
     expect(Number.isInteger(v.walkMin), v.address).toBe(true);
     expect(v.walkMin, v.address).toBeGreaterThan(0);
@@ -45,7 +45,7 @@ it('keeps crowded markers tappable and retains the street position for each conn
   }
 });
 
-it('gives every venue a photo with a source and keeps them off the trip rules', () => {
+it('gives every curated venue a photo with a source and keeps them off the trip rules', () => {
   const venues = ideaSections.flatMap(s => s.items.filter(i => i.venue));
   expect(Object.keys(venuePhotos).sort()).toEqual(venues.map(i => i.id).sort());
   for (const item of venues) {
@@ -82,4 +82,47 @@ it('keeps crowded pins near their actual location when zoomed in off-center', ()
     { k: 8, x: -2000, y: -1500 });
   expect(Math.abs(pins[2].x - targets[2].x)).toBeLessThan(50);
   expect(Math.hypot(pins[2].x - pins[1].x, pins[2].y - pins[1].y)).toBeGreaterThan(36);
+});
+
+it('includes all BNSF stops, one public identity per place and one walk per station', async () => {
+  const { catalogue } = await import('../../src/routes/ideas/catalogue');
+  expect(Object.keys(ideaStations)).toHaveLength(26);
+  const ids = new Set<string>();
+  for (const [station, items] of catalogue) {
+    expect(items.length, station).toBeGreaterThan(0);
+    expect(new Set(items.map(p => p.id)).size).toBe(items.length);
+    for (const item of items) {
+      expect(item.venue.station).toBe(station);
+      expect(item.venue.walkMin).toBeGreaterThan(0);
+      expect(item.venue.walkMin).toBeLessThanOrEqual(30);
+      expect(Number.isInteger(item.venue.walkMin)).toBe(true);
+      expect(item.venue.point.every(Number.isFinite)).toBe(true);
+      if (item.id.startsWith('osm-')) expect(item.venue.rating).toBeNull();
+      ids.add(item.id);
+    }
+  }
+  expect(ids.size).toBeGreaterThan(99);
+  expect([...catalogue.values()].flat().length).toBeGreaterThan(ids.size);
+});
+
+it('groups a dense map without losing places and splits groups when zoomed in', () => {
+  const points = [ideaStations.Aurora, ...Array.from({ length: 100 }, (_, i) =>
+    [41.761 + (i % 10) / 2000, -88.31 + Math.floor(i / 10) / 2000] as [number, number])];
+  const base = stationView(points, 320, 380, 48);
+  expect(base.groups.length).toBeLessThan(points.length);
+  expect(base.groups[0]).toEqual([0]);
+  expect(base.groups.flat().sort((a,b) => a-b)).toEqual(points.map((_, i) => i));
+  const zoom = stationView(points, 320, 380, 48, { k: 4, x: -480, y: -570 });
+  expect(zoom.groups.length).toBeGreaterThan(base.groups.length);
+});
+
+it('limits busy stations before delivery while keeping smaller directories complete', async () => {
+  const { catalogue } = await import('../../src/routes/ideas/catalogue');
+  for (const places of catalogue.values()) expect(places.length).toBeLessThanOrEqual(100);
+  const chicago = catalogue.get('Chicago Union Station')!;
+  for (const type of ['drinks', 'food', 'activity']) {
+    expect(chicago.filter(p => p.type === type)).toHaveLength(33);
+  }
+  expect(catalogue.get('Naperville')!.filter(p => p.type === 'food')).toHaveLength(33);
+  expect(catalogue.get('Route 59')!.filter(p => p.type === 'food').length).toBeGreaterThan(33);
 });

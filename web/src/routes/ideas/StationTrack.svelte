@@ -14,13 +14,17 @@
   const index = $derived(stations.indexOf(active));
   const fraction = $derived(index / (stations.length - 1));
 
-  function start(event: PointerEvent & { currentTarget: HTMLButtonElement | HTMLSelectElement }) {
+  function start(event: PointerEvent & { currentTarget: HTMLDivElement | HTMLSelectElement }) {
     if (!event.isPrimary || event.button !== 0) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     // Anchor a name drag at its dot, even when a long label reaches across several stops.
     const { left, width } = line.getBoundingClientRect();
     const offset = event.currentTarget instanceof HTMLSelectElement
       ? left + (index + .5) * width / stations.length - event.clientX : 0;
+    if (event.currentTarget === line) {
+      const dot = (event.target as Element).closest<HTMLElement>('[data-station]');
+      preview = dot?.dataset.station;
+    }
     pointer = { id: event.pointerId, x: event.clientX, offset };
     dragged = false;
   }
@@ -31,6 +35,16 @@
     const { left, width } = line.getBoundingClientRect();
     const i = Math.floor((event.clientX + pointer.offset - left) * stations.length / width);
     preview = stations[Math.max(0, Math.min(stations.length - 1, i))];
+  }
+
+  function navigate(event: KeyboardEvent) {
+    const last = stations.length - 1;
+    const keys: Record<string, number> = {
+      Home: 0, End: last, ArrowLeft: index - 1, ArrowDown: index - 1, ArrowRight: index + 1, ArrowUp: index + 1
+    };
+    if (!Object.hasOwn(keys, event.key)) return;
+    event.preventDefault();
+    current = stations[Math.max(0, Math.min(last, keys[event.key]))];
   }
 
   // Wait until release so dragging across the line only loads one station's tiles.
@@ -63,17 +77,18 @@
       {#each stations as name}<option value={name}>{name}</option>{/each}
     </select>
   </div>
-  <div bind:this={line} class="line" role="group" aria-label={copy.line}>
+  <div bind:this={line} class="line" role="slider" tabindex="0" aria-label={copy.line}
+    aria-valuemin="1" aria-valuemax={stations.length} aria-valuenow={index + 1}
+    aria-valuetext={copy.stop(active, byStation.get(active)!.length)}
+    onpointerdown={start} onpointermove={move} onpointerup={finish} onlostpointercapture={finish}
+    onpointercancel={finish} onkeydown={navigate}>
     {#each stations as name, i (name)}
-      <button type="button" aria-current={active === name} title={name}
-        aria-label={copy.stop(name, byStation.get(name)!.length)}
-        onpointerdown={start} onpointermove={move} onpointerup={finish} onlostpointercapture={finish}
-        onpointercancel={finish} onclick={e => { if (!dragged || !e.detail) current = name; }}>
+      <span class="stop" aria-current={active === name} title={name} data-testid="station-dot" data-station={name}>
         <span class="dot" aria-hidden="true"></span>
         {#if i === 0 || i === stations.length - 1}
           <span class="endpoint">{i === 0 ? name : copy.chicago}</span>
         {/if}
-      </button>
+      </span>
     {/each}
   </div>
 </div>
@@ -89,20 +104,20 @@
   .station:focus-within { outline: 2px solid white; outline-offset: 2px; }
   select { position: absolute; inset: 0; height: 100%; width: 100%; margin: 0; padding: 0; opacity: 0; touch-action: pan-y; cursor: grab; }
   .line { display: flex; touch-action: pan-y; }
-  button { position: relative; flex: 1; padding: 0; margin: 0; min-width: 0; min-height: 38px;
+  .stop { position: relative; flex: 1; padding: 0; margin: 0; min-width: 0; min-height: 38px;
     font-size: 14px; background: transparent; color: #eee; cursor: grab; touch-action: pan-y;
     -webkit-touch-callout: none; }
-  button:active { cursor: grabbing; }
-  button::before { content: ''; position: absolute; inset: 16px 0 auto; height: 5px; background: var(--metra); }
-  button:first-child::before { left: 50%; }
-  button:last-child::before { right: 50%; }
-  button:focus-visible { outline-offset: -2px; }
+  .stop:active { cursor: grabbing; }
+  .stop::before { content: ''; position: absolute; inset: 16px 0 auto; height: 5px; background: var(--metra); }
+  .stop:first-child::before { left: 50%; }
+  .stop:last-child::before { right: 50%; }
+  .line:focus-visible { outline-offset: -2px; }
   .endpoint { position: absolute; top: 32px; white-space: nowrap; }
-  button:first-child .endpoint { left: 0; }
-  button:last-child .endpoint { right: 0; }
+  .stop:first-child .endpoint { left: 0; }
+  .stop:last-child .endpoint { right: 0; }
   .dot { position: absolute; left: 50%; top: 18.5px; transform: translate(-50%, -50%);
-    border: 3px solid var(--metra); border-radius: 50%; width: 14px; height: 14px; background: white; }
-  [aria-current=true] .dot { width: 21px; height: 21px; background: var(--gold); border-color: white;
+    border: 2px solid var(--metra); border-radius: 50%; width: clamp(9px, 2.8vw, 14px); height: clamp(9px, 2.8vw, 14px); background: white; }
+  [aria-current=true] .dot { width: 17px; height: 17px; background: var(--gold); border-color: white;
     box-shadow: 0 0 0 2px #111; z-index: 1; }
   [aria-current=true] .dot::before { content: ''; position: absolute; bottom: 100%; left: 50%; width: 4px;
     height: 12px; transform: translateX(-50%); background: var(--gold); border-radius: 2px; }

@@ -17,7 +17,7 @@ function project([lat, lon]: Point) {
 // North-up Web Mercator. Fit the station's full catalogue, then apply the
 // gesture to that frame so a filter never changes the streets in view.
 export function stationView(points: Point[], width: number, height: number, topInset = 0,
-  transform = { k: 1, x: 0, y: 0 }, coverage = points) {
+  transform = { k: 1, x: 0, y: 0 }, coverage = points, standalone: boolean[] = []) {
   const projected = coverage.map(project);
   const xs = projected.map(p => p.x), ys = projected.map(p => p.y);
   const west = Math.min(...xs), east = Math.max(...xs);
@@ -35,7 +35,7 @@ export function stationView(points: Point[], width: number, height: number, topI
   const cx = width / 2, cy = topInset + usableHeight / 2;
   const left = Math.round((west + east) * world / 2 - (cx * k + x));
   const top = Math.round((north + south) * world / 2 - (cy * k + y));
-  const targets = points.map(project).map(p => ({ x: Math.round(p.x * world - left), y: Math.round(p.y * world - top) }));
+  const projectedPins = points.map(project).map(p => ({ x: Math.round(p.x * world - left), y: Math.round(p.y * world - top) }));
   const tiles = [];
   for (let tx = Math.floor(left / tile); tx * tile < left + width; tx++) {
     for (let ty = Math.floor(top / tile); ty * tile < top + height; ty++) {
@@ -47,11 +47,31 @@ export function stationView(points: Point[], width: number, height: number, topI
   // the edges when dragging a group of overlapping venues past them.
   const centerX = cx * k + x, centerY = cy * k + y;
   const halfWidth = cx * Math.max(1, k), halfHeight = usableHeight / 2 * Math.max(1, k);
+  // The station stays independent. Dense neighbourhoods share a zoomable
+  // marker until there is room to display individual numbered venues.
+  const groups: number[][] = [[0]];
+  const targets = [projectedPins[0]];
+  for (let i = 1; i < projectedPins.length; i++) {
+    const { x, y } = projectedPins[i];
+    if (projectedPins.length > 21 && (x < -90 || x > width + 90 || y < -90 || y > height + 90)) continue;
+    const group = !standalone[i] && projectedPins.length > 21 && fitZoom + Math.log2(k) < 18
+      ? targets.findIndex((p, j) => j > 0 && !standalone[groups[j][0]] && Math.hypot(x - p.x, y - p.y) < 45)
+      : -1;
+    if (group < 0) {
+      targets.push(projectedPins[i]);
+      groups.push([i]);
+    } else {
+      groups[group].push(i);
+      const n = groups[group].length;
+      targets[group].x += (x - targets[group].x) / n;
+      targets[group].y += (y - targets[group].y) / n;
+    }
+  }
   const pins = separate(targets, {
     left: centerX - halfWidth + 28, right: centerX + halfWidth - 28,
     top: centerY - halfHeight + 28, bottom: centerY + halfHeight - 28
   });
-  return { tiles, tileSize: Math.ceil(tile), fitZoom, targets, pins };
+  return { tiles, tileSize: Math.ceil(tile), fitZoom, targets, pins, groups };
 }
 
 type Pixel = { x: number; y: number };

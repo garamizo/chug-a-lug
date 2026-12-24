@@ -4,7 +4,7 @@
   import IdeasSheet from './IdeasSheet.svelte';
   import { onMount, type Snippet } from 'svelte';
   import { currentSession, pb } from '$lib/pb';
-  import { copy, ideas, type Idea, type Emoji } from '$lib/labels';
+  import { copy, ideas, ideaMap, type Idea, type Emoji } from '$lib/labels';
   import ChatBox from '$lib/components/ChatBox.svelte';
   import Replies from './Replies.svelte';
   import { uploadBatch } from '$lib/live/upload';
@@ -17,6 +17,9 @@
     update: (result: Total[], before: Total | undefined) => void;
   } = $props();
   const venue = $derived(item.venue);
+  const osm = $derived(/^osm-([nwr])(\d+)$/.exec(item.id));
+  const source = $derived(osm && 'https://www.openstreetmap.org/' +
+    (osm[1] === 'n' ? 'node' : osm[1] === 'w' ? 'way' : 'relation') + '/' + osm[2]);
   const photo = $derived(venue && venuePhotos[item.id]);
   let photoState = $state<'loading' | 'ready' | 'failed'>('loading');
   let opened = $state(false);
@@ -98,9 +101,9 @@
     <div class="words">
       <span class="station">{venue.station}</span>
       <span class="title">{item.title}</span>
-      <span class="details"><b>★ {venue.rating.toFixed(1)}</b> {ideas.walk(venue.walkMin)}</span>
+      <span class="details"><b>{venue.rating === null ? ideaMap.unrated : '★ ' + venue.rating.toFixed(1)}</b> {ideas.walk(venue.walkMin)}</span>
       {#if item.text}<span class="text">{item.text}</span>{/if}
-      <span class="address">{venue.address}</span>
+      {#if venue.address}<span class="address">{venue.address}</span>{/if}
     </div>
     <div class="links">
       {#if photo}
@@ -108,8 +111,10 @@
           {#if photoState === 'failed'}{ideas.viewPhotos}
           {:else}{ideas.photo} {photo.source ? ideas.photoSources[photo.source] : item.title}{/if}
         </a>
+      {:else if source}
+        <a href={source} target="_blank" rel="noreferrer">{ideaMap.openStreetMap} ↗</a>
       {/if}
-      <a href={'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(venue.address + ', IL')} target="_blank" rel="noreferrer">{ideas.map} ↗</a>
+      <a href={'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(item.title + ', ' + (venue.address ? venue.address + ', IL' : venue.point.join(',')))} target="_blank" rel="noreferrer">{ideas.map} ↗</a>
     </div>
     <div class="discussion">{@render conversation()}</div>
   {:else}

@@ -1,5 +1,6 @@
 // The public page has a fixed list of topics, unrelated to any itinerary, stop or private comment.
-const topics = [
+const topics = new Set([
+  ...require(`${__hooks}/ideaDirectory.js`),
   'trip-hours', 'meetup', 'venue-picks', 'dinner', 'stations', 'important-stops',
   'roundhouse', 'whiskey', 'blume', 'orange', 'johnnys', 'open-door', 'barrel', 'irish', 'catrina', 'flapjack',
   'giordanos', 'galaxy', 'vistro', 'davanti', 'kama', 'gaia',
@@ -20,7 +21,7 @@ const topics = [
   'george-s-tavern', 'lavergne-s-tavern', 'el-rey-restaurant-bar', 'd-cache-latin-cafe', 'la-malquerida-latin-fusion-berwyn',
   'carbone-pizzeria-americano', 'little-toasted', 'slightly-toasted', 'canal-street-eatery-and-market', 'lou-mitchell-s',
   'sepia', 'greek-islands', 'skydeck-chicago'
-]
+])
 
 // Rolling minute budgets per address and across the page. A shared family Wi-Fi can still
 // browse after a burst of comments, and rotating the browser key buys no extra requests.
@@ -46,7 +47,7 @@ function summary(app, voter, topic) {
     MAX(kind = 'like' AND voter = {:voter}) AS mine FROM idea_feedback
     WHERE {:topic} = '' OR topic = {:topic} GROUP BY topic`)
     .bind({ voter, topic: topic || '' }).all(rows)
-  return rows.filter(r => topics.includes(r.topic)).map(r => ({ topic: r.topic, likes: r.likes, liked: !!r.mine, comments: r.comments }))
+  return rows.filter(r => topics.has(r.topic)).map(r => ({ topic: r.topic, likes: r.likes, liked: !!r.mine, comments: r.comments }))
 }
 
 function emptyReactions() {
@@ -109,7 +110,7 @@ exports.handle = function (e, route) {
   }
   const data = e.requestInfo().body || {}
   const topic = data.topic
-  if (action !== 'read' && !topics.includes(topic)) return e.json(400, {})
+  if (action !== 'read' && !topics.has(topic)) return e.json(400, {})
   const user = e.auth && e.auth.collection().name === 'users' ? e.auth : null
   if (!user && e.request.header.get('Authorization')) return e.json(401, {})
   // A guest comment belongs to this browser, even when someone is signed in.

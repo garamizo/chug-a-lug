@@ -16,7 +16,8 @@
   let transform = $state.raw(zoomIdentity);
   const height = $derived(334 + topInset);
   const view = $derived(stationView([ideaStations[station], ...places.map(p => p.venue.point)],
-    width, height, topInset, transform, [ideaStations[station], ...coverage]));
+    width, height, topInset, transform, [ideaStations[station], ...coverage],
+    [true, ...places.map(p => p.venue.rating !== null)]));
   const maxScale = $derived(2 ** (19 - view.fitZoom));
   const minScale = 1 / 16;
   const gestures = zoom<HTMLDivElement, unknown>().duration(0).clickDistance(4)
@@ -49,6 +50,13 @@
     tile.setAttribute('hidden', '');
     // A single missing tile should not take down the rest of a pannable map.
     failed = !surface.querySelector('img:not([hidden])');
+  }
+
+  function expand(target: { x: number; y: number }) {
+    const scale = Math.min(maxScale, transform.k * 2);
+    const [x, y] = transform.invert([target.x, target.y]);
+    gestures.transform(select(surface), zoomIdentity
+      .translate(width / 2, (height + topInset) / 2).scale(scale).translate(-x, -y));
   }
 
   function magnify(factor: number) {
@@ -104,12 +112,20 @@
       <svg class="train" viewBox="0 0 24 24" role="img" aria-label={copy.station} style:left="{view.pins[0].x}px" style:top="{view.pins[0].y}px">
         <rect x="5" y="3" width="14" height="15" rx="3"/><path d="M5 11h14M9 18l-3 4m9-4 3 4M8 14h2m4 0h2"/>
       </svg>
-      {#each places as place, i (place.id)}
+      {#each view.groups.slice(1) as group, i}
         {@const pin = view.pins[i + 1]}
+        {@const n = group[0]}
+        {@const place = places[n - 1]}
         {#if pin.x > 0 && pin.x < width && pin.y > topInset && pin.y < height - 36}
-          <button class="pin" onclick={() => onopen(place)} aria-label={copy.pin(i + 1, place.title, place.venue.rating)}
-            style:--rating="{100 * ratingFraction(place.venue.rating)}%" style:--color="var(--{place.type})"
-            style:left="{pin.x}px" style:top="{pin.y}px"><span>{i + 1}</span></button>
+          {#if group.length > 1}
+            <button class="cluster" aria-label={copy.cluster(group.length)} data-size={group.length}
+              style:left="{pin.x}px" style:top="{pin.y}px"
+              onclick={() => expand(view.targets[i + 1])}>{group.length}</button>
+          {:else}
+            <button class="pin" onclick={() => onopen(place)} aria-label={copy.pin(n, place.title, place.venue.rating)}
+              style:--rating="{100 * ratingFraction(place.venue.rating ?? 0)}%" style:--color="var(--{place.type})"
+              style:left="{pin.x}px" style:top="{pin.y}px"><span>{n}</span></button>
+          {/if}
         {/if}
       {/each}
     </div>
@@ -117,8 +133,8 @@
       <button aria-label={copy.zoomOut} disabled={transform.k <= minScale} onclick={() => magnify(0.5)}>−</button>
       <button aria-label={copy.zoomIn} disabled={transform.k >= maxScale} onclick={() => magnify(2)}>+</button>
     </div>
-    <a class="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">{copy.attribution}</a>
   {/if}
+  <a class="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">{copy.attribution}</a>
 </div>
 
 <style>
@@ -126,7 +142,7 @@
   .surface { position: absolute; inset: 0; cursor: grab; touch-action: pan-y; user-select: none; }
   .surface:active { cursor: grabbing; }
   .surface:focus-visible { outline: 3px solid #123667; outline-offset: -3px; }
-  img, svg, a, .pin { position: absolute; }
+  img, svg, a, .pin, .cluster { position: absolute; }
   img, svg { pointer-events: none; }
   .zoom { position: absolute; bottom: 6px; left: 6px; display: flex; background: white;
     border-radius: 10px; box-shadow: 0 1px 5px #0005; }
@@ -135,12 +151,15 @@
   .zoom button:focus-visible { outline: 3px solid #123667; }
   .zoom button:disabled { color: #777; cursor: default; }
   .zoom button + button { border-left: 1px solid #ddd; border-radius: 0 10px 10px 0; }
-  .train, .pin { transform: translate(-50%, -50%); box-shadow: 0 1px 5px #0009; }
+  .train, .pin, .cluster { transform: translate(-50%, -50%); box-shadow: 0 1px 5px #0009; }
   .train { border: 3px solid white; background: var(--station); width: 32px; fill: none; stroke: #fff; stroke-width: 1.8; border-radius: 8px; }
   .pin { padding: 4px; margin: 0; width: 36px; min-height: 36px; line-height: 28px; color: white;
     background: conic-gradient(#ffda00 var(--rating), white 0); font-weight: 800; border-radius: 50%; font-size: 15px; }
+  .cluster { padding: 0; margin: 0; min-height: 36px; width: 36px; border: 3px solid white;
+    border-radius: 50%; color: white; background: #153f69; box-shadow: 0 0 0 3px #153f6955;
+    font: 800 14px/1 system-ui; }
   .pin span { display: block; border-radius: 50%; background: var(--color); }
   .pin:focus-visible, .pin:hover { outline: 3px solid #111; }
   .credit { bottom: 0; right: 0; background: #fffe; color: #183451; padding: 4px 7px; font-size: 12px; line-height: 16px; }
-  p { margin: 0; padding: 16px; color: white; }
+  p { margin: 0; padding: 16px 16px 30px; color: white; }
 </style>

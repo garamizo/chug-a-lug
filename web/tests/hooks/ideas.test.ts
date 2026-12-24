@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { expect, it } from 'vitest';
 import { ADMIN_LOGIN_PASSWORD, PB, get, loginToken, patch, post, superuserToken } from './setup';
+import directory from '../../src/routes/ideas/directory.json';
 import { ideaSections } from '../../src/lib/labels';
 
 const base = '/api/crawl/ideas/';
@@ -20,6 +21,14 @@ it('accepts exactly the published topics and keeps private records out of the pu
     const ip = '192.0.2.' + (120 + Math.floor(index / 60));
     expect((await send('thread', { topic }, '', ip)).status, topic).toBe(200);
   }
+  // Compare the whole generated allowlist without spending one API call per place.
+  const generated = await readFile('../pocketbase/pb_hooks/ideaDirectory.js', 'utf8');
+  const ids = directory.places.map(place => place.id).sort();
+  expect(JSON.parse(generated.split('module.exports = ')[1])).toEqual(ids);
+  for (const topic of [ids[0], ids.at(-1)]) {
+    expect((await send('thread', { topic })).status).toBe(200);
+  }
+  expect((await send('thread', { topic: 'osm-n0000' })).status).toBe(400);
   const retired = ['start-time', 'aurora-9', 'dinner-30', 'seating', 'walk', 'rating', 'buffer', 'sightseeing', 'other'];
   for (const topic of retired) {
     expect((await send('thread', { topic }, '', '192.0.2.2')).status, topic).toBe(400);

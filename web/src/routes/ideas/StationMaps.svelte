@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, type Snippet } from 'svelte';
-  import { ideaMap as copy, ideas, ideaSections, ideaStations, type VenueType } from '$lib/labels';
+  import { ideaMap as copy, ideas, ideaStations, type VenueType } from '$lib/labels';
+  import { catalogue } from './catalogue';
   import type { Total } from './feedback';
   import type { MapPlace } from './stationView';
   import CountIcon from '$lib/components/CountIcon.svelte';
@@ -12,8 +13,6 @@
   } = $props();
   const types = Object.keys(copy.types) as VenueType[];
   const stations = Object.keys(ideaStations);
-  const catalogue: MapPlace[] = ideaSections.flatMap(({ id, items }) =>
-    id === 'rules' ? [] : items.flatMap(item => item.venue ? [{ ...item, venue: item.venue, type: id }] : []));
   const walks = [1, 2, 3, 4, 5, 10, 15, 20, 30];
   const ratings = [0, 3, 3.5, 4, 4.5, 4.6, 4.7, 4.8, 4.9, 5];
   let maxWalk = $state(15);
@@ -67,14 +66,14 @@
     section.scrollIntoView({ block: 'start' });
   }
 
-  const results = $derived(catalogue.filter(({ type, venue }) => enabled.includes(type) &&
-    venue.walkMin <= maxWalk && (rating ? venue.rating >= rating : venue.rating > 0)));
-  const byStation = $derived(new Map(stations.map(name => [name, results.filter(p => p.venue.station === name)])));
+  const byStation = $derived(new Map(stations.map(name => [name, catalogue.get(name)!.filter(
+    ({ type, venue }) => enabled.includes(type) && venue.walkMin <= maxWalk &&
+      (venue.rating === null || venue.rating >= rating))])));
   let topInset = $state(48);
   const places = $derived(byStation.get(current) ?? []);
 
   // Filtering must not move a map the reader has already positioned.
-  const coverage = $derived(catalogue.filter(p => p.venue.station === current).map(p => p.venue.point));
+  const coverage = $derived(catalogue.get(current)!.map(p => p.venue.point));
 </script>
 
 <section class:approaching bind:this={section} id="maps" aria-labelledby="heading-maps">

@@ -653,37 +653,51 @@ export const ideaMap = {
   score: (rating: number) => rating ? `≥ ${rating.toFixed(1)} ★` : '> 0 ★',
   stop: (name: string, n: number) => `${name}, ${n} ${n === 1 ? 'place' : 'places'}`,
   empty: 'No places match here.', noTiles: 'Street map unavailable.',
-  pin: (n: number, title: string, rating: number) => `Pin ${n} · ${title} · ${rating.toFixed(1)} stars`,
-  details: (type: string, rating: number, minutes: number) =>
-    `${type} · ★ ${rating.toFixed(1)} · ${ideas.walk(minutes)}`,
+  unrated: 'Unrated', openStreetMap: 'OpenStreetMap',
+  cluster: (count: number) => `Zoom in on ${count} places`,
+  pin: (n: number, title: string, rating: number | null) =>
+    `Pin ${n} · ${title} · ${rating === null ? 'Unrated' : rating.toFixed(1) + ' stars'}`,
+  details: (type: string, rating: number | null, minutes: number) =>
+    `${type} · ${rating === null ? 'Unrated' : '★ ' + rating.toFixed(1)} · ${ideas.walk(minutes)}`,
   attribution: '© OpenStreetMap contributors',
 };
 
 export type VenueType = keyof typeof ideaMap.types;
 
-// Metra GTFS stop coordinates in BNSF route order. Only stations with family suggestions.
+// Metra GTFS stop coordinates in BNSF route order.
 export type Point = [lat: number, lon: number];
 export const ideaStations: Record<string, Point> = {
   Aurora: [41.7608333, -88.3083333],
+  'Route 59': [41.7777778, -88.2086111],
   Naperville: [41.7797222, -88.1455556],
   Lisle: [41.7977778, -88.0719444],
   Belmont: [41.7952778, -88.0380556],
   'Downers Grove Main Street': [41.7952778, -88.0097222],
+  'Fairview Ave.': [41.7952778, -87.9936111],
   Westmont: [41.7955556, -87.9763889],
   'Clarendon Hills': [41.7969444, -87.9536111],
+  'West Hinsdale': [41.7988889, -87.9452778],
   Hinsdale: [41.8027778, -87.9283333],
+  Highlands: [41.8050000, -87.9183333],
   'Western Springs': [41.8088889, -87.9011111],
+  'Stone Ave.': [41.8141667, -87.8783333],
   'La Grange Road': [41.8158333, -87.8711111],
+  'Congress Park': [41.8188889, -87.8575000],
   Brookfield: [41.8219444, -87.8430556],
   Hollywood: [41.8244444, -87.8338889],
   Riverside: [41.8272222, -87.8200000],
+  'Harlem Ave.': [41.8313889, -87.8019444],
   Berwyn: [41.8330556, -87.7936111],
+  Lavergne: [41.8355556, -87.7833333],
+  Cicero: [41.8441667, -87.7455556],
+  'Western Avenue': [41.8577778, -87.6852778],
+  'Halsted Street': [41.8602778, -87.6472222],
   'Chicago Union Station': [41.8788889, -87.6388889]
 };
 
 export type Idea = {
   id: string; title: string; text: string;
-  venue?: { station: string; point: Point; walkMin: number; rating: number; address: string };
+  venue?: { station: string; point: Point; walkMin: number; rating: number | null; address: string };
 };
 
 // Short entries for the additional directory suggestions. IDs stay stable across edits.

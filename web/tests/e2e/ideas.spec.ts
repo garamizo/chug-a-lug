@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { login, sessionFor } from './helpers';
-import { ideaSections, ideaStations } from '../../src/lib/labels';
+import { catalogue } from '../../src/routes/ideas/catalogue';
+import { ideaStations } from '../../src/lib/labels';
 
 async function ticket(page: Page) {
   await page.getByTestId('menu').click();
@@ -232,7 +233,7 @@ test('the horizontal line and explicit filters show every matching suggestion at
   await page.goto('/ideas#maps');
   const maps = page.getByRole('region', { name: 'Station maps' });
   const station = maps.getByLabel('Choose a station');
-  const track = maps.getByRole('group', { name: 'Stations along the line' });
+  const track = maps.getByRole('slider', { name: 'Stations along the line' });
   const filters = maps.getByRole('group', { name: 'Map filters' });
   const walk = filters.getByLabel('Max walk');
   const rating = filters.getByLabel('Rating');
@@ -248,8 +249,8 @@ test('the horizontal line and explicit filters show every matching suggestion at
     expect(rect.right).toBeLessThanOrEqual(310);
   }
   await expect(station).toHaveValue('Aurora');
-  await expect(track.getByRole('button', { name: /Aurora/ })).toHaveAttribute('aria-current', 'true');
-  const dots = track.getByRole('button');
+  await expect(track.getByTitle(/Aurora/)).toHaveAttribute('aria-current', 'true');
+  const dots = track.getByTestId('station-dot');
   await expect(dots).toHaveCount(Object.keys(ideaStations).length);
   await expect(dots.first()).toHaveText('Aurora');
   await expect(dots.last()).toHaveText('Chicago');
@@ -261,32 +262,37 @@ test('the horizontal line and explicit filters show every matching suggestion at
   await expect(station).toHaveValue('Chicago Union Station');
   await expect(dots.last()).toHaveAttribute('aria-current', 'true');
   await expect(dots.first()).toBeInViewport({ ratio: 1 });
+  await track.press('Home');
+  await expect(station).toHaveValue('Aurora');
+  await track.press('ArrowRight');
+  await expect(station).toHaveValue('Route 59');
   await track.getByText('Aurora', { exact: true }).click();
   await expect(station).toHaveValue('Aurora');
   await walk.selectOption('30');
   await rating.selectOption('0');
-  const venues = ideaSections.flatMap(s => s.items).filter(i => i.venue);
   for (const name of Object.keys(ideaStations)) {
     await station.selectOption(name);
-    const count = venues.filter(i => i.venue!.station === name).length;
-    await expect(maps.getByRole('button', { name: /^Pin / })).toHaveCount(count);
+    const count = catalogue.get(name)!.length;
+    const markers = maps.getByRole('button', { name: /^(Pin |Zoom in on )/ });
+    await expect.poll(() => markers.evaluateAll(nodes =>
+      nodes.reduce((total, node) => total + Number(node.getAttribute('data-size') ?? 1), 0))).toBe(count);
     await expect(maps.locator('[data-testid^="venue-"]')).toHaveCount(count);
     const area = (await maps.getByTestId('street-map').boundingBox())!;
     const bar = (await filters.boundingBox())!;
     expect(bar.y).toBe(area.y);
     expect(bar.width).toBe(area.width);
-    const highest = await maps.getByRole('button', { name: /^Pin / }).evaluateAll(
+    const highest = await markers.evaluateAll(
       pins => Math.min(...pins.map(pin => pin.getBoundingClientRect().top)));
     expect(highest).toBeGreaterThan(bar.y + bar.height);
   }
   await station.selectOption('Aurora');
   await expect(maps.getByTestId('venue-roundhouse')).toBeVisible();
-  await track.getByRole('button', { name: /Naperville/ }).click();
+  await track.getByTitle(/Naperville/).click();
   await expect(station).toHaveValue('Naperville');
   await expect(maps.getByTestId('station-name')).toHaveText('Naperville');
-  await expect(track.getByRole('button', { name: /Naperville/ })).toBeInViewport();
+  await expect(track.getByTitle(/Naperville/)).toBeInViewport();
   await dots.first().click();
-  await track.getByRole('button', { name: /Lisle/ }).click();
+  await track.getByTitle(/Lisle/).click();
   await expect(station).toHaveValue('Lisle');
   await expect(maps.getByTestId('venue-whiskey')).toBeVisible();
   await walk.selectOption('5');
@@ -335,10 +341,10 @@ test('the horizontal line and explicit filters show every matching suggestion at
   for (const box of await filters.getByRole('checkbox').all()) await box.check();
   await walk.selectOption('15');
   await rating.selectOption('4');
-  await expect(maps.getByRole('checkbox', { checked: true })).toHaveCount(3);
+  await expect(filters.getByRole('checkbox', { checked: true })).toHaveCount(3);
   await expect(walk).toHaveValue('15');
   await expect(rating).toHaveValue('4');
-  await expect(track.getByRole('button', { name: /Downers Grove/ })).toHaveAttribute('aria-current', 'true');
+  await expect(track.getByTitle(/Downers Grove/)).toHaveAttribute('aria-current', 'true');
   await expect(station.locator('option')).toHaveCount(Object.keys(ideaStations).length);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });
@@ -404,19 +410,20 @@ test('filters leave every station selectable even with no local matches', async 
   await page.goto('/ideas#maps');
   const maps = page.getByRole('region', { name: 'Station maps' });
   const station = maps.getByLabel('Choose a station');
-  const track = maps.getByRole('group', { name: 'Stations along the line' });
+  const track = maps.getByRole('slider', { name: 'Stations along the line' });
   await station.selectOption('Lisle');
+  await maps.getByLabel('Max walk').selectOption('1');
   await maps.getByRole('checkbox', { name: 'Bars' }).uncheck();
   await maps.getByRole('checkbox', { name: 'Restaurants' }).uncheck();
   await expect(station).toHaveValue('Lisle');
   await expect(station.locator('option')).toHaveText(Object.keys(ideaStations));
-  await expect(track.getByRole('button')).toHaveCount(Object.keys(ideaStations).length);
-  await expect(track.getByRole('button', { name: /Lisle.*0 places/ })).toHaveAttribute('aria-current', 'true');
+  await expect(track.getByTestId('station-dot')).toHaveCount(Object.keys(ideaStations).length);
+  await expect(track).toHaveAttribute('aria-valuetext', 'Lisle, 0 places');
   await expect(maps.getByText(/No places match/)).toBeVisible();
   await expect(maps.getByRole('img', { name: 'Station' })).toBeVisible();
   await expect(maps.getByRole('button', { name: /^Pin / })).toHaveCount(0);
   await expect(maps.locator('[data-testid^="venue-"]')).toHaveCount(0);
-  await track.getByRole('button', { name: /Belmont/ }).click();
+  await track.getByTitle(/Belmont/).click();
   await expect(station).toHaveValue('Belmont');
   await maps.getByLabel('Rating').selectOption('4.5');
   await maps.getByLabel('Max walk').selectOption('1');
@@ -474,7 +481,7 @@ test('the street map pans and zooms without changing station or opening a venue'
   expect((await train.boundingBox())!.y).toBeCloseTo(before.y - 20, 0);
   const level = async () => Number(new URL((await map.locator('img').first().getAttribute('src'))!).pathname.split('/')[1]);
   const initial = await level();
-  await map.getByRole('button', { name: 'Zoom in' }).click();
+  await map.getByRole('button', { name: 'Zoom in', exact: true }).click();
   await expect.poll(level).toBe(initial + 1);
   await map.getByRole('button', { name: 'Zoom out' }).click();
   await expect.poll(level).toBe(initial);
@@ -561,10 +568,10 @@ test('chat dates split at Chicago midnight, including between older messages', a
 test('drag the dot to preview a station and release to change maps', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 650 });
   await page.goto('/ideas#maps');
-  const dots = page.getByRole('group', { name: 'Stations along the line' }).getByRole('button');
+  const dots = page.getByRole('slider', { name: 'Stations along the line' }).getByTestId('station-dot');
   const label = page.getByTestId('station-name');
   const start = (await dots.first().boundingBox())!;
-  const end = (await dots.nth(4).boundingBox())!;
+  const end = (await dots.nth(5).boundingBox())!;
   const client = await page.context().newCDPSession(page);
   const touch = (x: number) => [{ x, y: start.y + start.height / 2, id: 1 }];
   await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: touch(start.x + start.width / 2) });
@@ -648,7 +655,7 @@ test('the station header sticks, one finger scrolls the page and two move the ma
   expect((await heading.boundingBox())!.y).toBeCloseTo(y, 0);
   const relative = await train.evaluate(el => el.getBoundingClientRect().top - el.closest('[data-testid=street-map]')!.getBoundingClientRect().top);
   expect(relative).toBeCloseTo(before.y - 30 - box.y, 0);
-  await page.getByRole('button', { name: /^Naperville,/ }).click();
+  await page.getByTestId('station-dot').and(page.getByTitle('Naperville')).click();
   await expect.poll(async () => (await map.boundingBox())!.y).toBeCloseTo(box.y, 0);
   await expect(page.getByTestId('station-name')).toHaveText('Naperville');
 });
@@ -686,13 +693,13 @@ test('a first comment waits for a name, keeps the draft on cancel and sends it o
 test('swiping the station name selects relative stops without opening the dropdown', async ({ page }) => {
   await page.goto('/ideas#maps');
   const station = page.getByLabel('Choose a station');
-  const line = page.getByRole('group', { name: 'Stations along the line' });
+  const line = page.getByRole('slider', { name: 'Stations along the line' });
   const step = (await line.boundingBox())!.width / Object.keys(ideaStations).length;
   const start = (await station.boundingBox())!;
   const x = start.x + start.width / 2, y = start.y + start.height / 2;
   await page.mouse.move(x, y);
   await page.mouse.down();
-  await page.mouse.move(x + step * 4, y, { steps: 6 });
+  await page.mouse.move(x + step * 5, y, { steps: 6 });
   await expect(page.getByTestId('station-name')).toHaveText('Downers Grove Main Street');
   await page.mouse.up();
   await expect(station).toHaveValue('Downers Grove Main Street');
@@ -710,4 +717,42 @@ test('swiping the station name selects relative stops without opening the dropdo
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await expect(station).toHaveValue('Belmont');
+});
+
+test('the saved directory keeps unrated walks at every rating and shares votes across stations', async ({ page }) => {
+  await page.route('https://tile.openstreetmap.org/**', r => r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg"/>' }));
+  await page.goto('/ideas#maps');
+  const maps = page.locator('#maps');
+  const station = maps.getByLabel('Choose a station');
+  await expect(station.locator('option')).toHaveCount(26);
+  await station.selectOption('Chicago Union Station');
+  await maps.getByLabel('Max walk').selectOption('30');
+  const rating = maps.getByLabel('Rating');
+  await expect(rating.locator('option')).toHaveText(['> 0 ★', '≥ 3.0 ★', '≥ 3.5 ★', '≥ 4.0 ★', '≥ 4.5 ★', '≥ 4.6 ★', '≥ 4.7 ★', '≥ 4.8 ★', '≥ 4.9 ★', '≥ 5.0 ★']);
+  await expect(maps.getByTestId('venue-skydeck-chicago')).toBeVisible();
+  await expect(maps.locator('[data-testid^="venue-osm-"]').first()).toBeVisible();
+  await rating.selectOption('5');
+  await expect(maps.getByTestId('venue-skydeck-chicago')).toHaveCount(0);
+  const places = catalogue.get('Chicago Union Station')!;
+  await expect(maps.locator('[data-testid^="venue-osm-"]')).toHaveCount(places.filter(p => p.venue.rating === null).length);
+  await maps.getByRole('button', { name: /Zoom in on/ }).first().click();
+  const shared = places.find(p => p.venue.rating === null && catalogue.get('Halsted Street')!.some(q => q.id === p.id))!;
+  await maps.getByTestId('venue-' + shared.id).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('Unrated');
+  await expect(dialog.getByRole('link', { name: /OpenStreetMap/ })).toHaveAttribute('href', /^https:\/\/www.openstreetmap.org\/(node|way|relation)\/\d+$/);
+  await expect(dialog).not.toContainText('0.0');
+  await expect(dialog.getByRole('link', { name: /Google Maps/ })).toHaveAttribute('href', /google.com\/maps/);
+  await dialog.getByTestId('sheet-cheers').click();
+  await nameGuest(page);
+  await expect(dialog.getByTestId('sheet-cheers')).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Escape');
+  await station.selectOption('Halsted Street');
+  await expect(maps.getByTestId('like-' + shared.id)).toHaveAttribute('aria-pressed', 'true');
+  await rating.selectOption('4');
+  await expect(maps.getByTestId('venue-' + shared.id)).toBeVisible();
+  const type = { drinks: 'Bars', food: 'Restaurants', activity: 'Activities' }[shared.type];
+  await maps.getByRole('checkbox', { name: type }).uncheck();
+  await expect(maps.getByTestId('venue-' + shared.id)).toHaveCount(0);
+  await expect(station).toHaveValue('Halsted Street');
 });

@@ -120,13 +120,13 @@ and 90 reads per address, with page-wide caps of 60, 240 and 600 respectively. T
 also limits direct page loads to 90 per address and 600 in total per minute.
 
 The page snaps to Station maps as you scroll past the poster. The direct link `/ideas#maps`
-opens a directory of 15 BNSF stations, independent of any saved itinerary. The default maximum walk is
+opens a directory of all 26 BNSF stations, independent of any saved itinerary. The default maximum walk is
 15 minutes, the minimum rating is 4.0 stars, and all three category icons start selected.
 On a phone, scroll with one finger and pan or pinch with two. On a computer, drag to pan and use the zoom buttons or Ctrl-scroll to zoom. Changing a filter
 preserves the map position. Choosing another station fits its full set of venues.
 The yellow arc on each white pin ring shows the rating. It uses a logarithmic scale for
 the gap below five stars so small differences near five are easier to see.
-The line shows all 15 stations as dots from Aurora to Chicago Union Station.
+The line shows all 26 stations as dots from Aurora to Chicago Union Station.
 Drag the gold dot or station name, or tap any stop. Tap the selected name to open the full list.
 Aurora and Chicago stay below the line. Changing filters
 keeps that station selected even if only its train marker remains. A pin or numbered row opens the
@@ -135,7 +135,8 @@ When two markers would overlap, a connector marks the original position. The num
 without map tiles. Only the visible map requests tiles from
 [OpenStreetMap](https://operations.osmfoundation.org/policies/tiles/), sending the page origin.
 
-Station locations come from Metra GTFS. Venue ratings and coordinates are December 2026 snapshots
+Station locations come from Metra GTFS. The original 99 suggestions retain their IDs, photos
+and ratings. Their ratings and coordinates are December 2026 snapshots
 from the planner's venue directory and the following public listings.
 
 - [Blume & Ferris](https://tapped.steve.ly/bar/blume-ferris-public-house),
@@ -157,17 +158,45 @@ from the planner's venue directory and the following public listings.
   [La Grange Theatre](https://wanderlog.com/place/details/364970/classic-cinemas-la-grange-xq),
   [Skydeck Chicago](https://wanderlog.com/place/details/2070/skydeck)
 
-For `walkMin`, use the [OSRM foot route](https://routing.openstreetmap.de/about.html) from the
+For the original suggestions’ `walkMin`, use the [OSRM foot route](https://routing.openstreetmap.de/about.html) from the
 station pin to the venue pin, rounded up to a whole minute. The one exception is the
 [Skydeck's published estimate](https://theskydeck.com/group-information/) from Union Station,
 as the routing engine returned a long detour across the river. Recheck the walk if a pin changes.
 Platform access and crossing delays can vary.
 
-Each venue has a source link and a public image in `web/src/routes/ideas/venuePhotos.ts`, keyed by
+Each original suggestion has a source link and a public image in `web/src/routes/ideas/venuePhotos.ts`, keyed by
 the same ID as its feedback topic. Images come from venue websites, Restaurantji, Wanderlog,
 Restaurant Guru and Oak Park and Beyond. Only the open dialog requests a photo, without a referrer.
 If the image is unavailable, the source link stays visible. Private uploads, cached place files
 and live Places lookups stay out of the page.
+
+### Saved Ideas directory
+
+The expansion uses a one-time [Illinois extract from Geofabrik](https://download.geofabrik.de/north-america/us/illinois.html).
+The [directory](web/src/routes/ideas/directory.json) and the generated venue IDs are
+© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under
+the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+The app serves the saved snapshot with Ideas. It makes no directory search or routing requests
+when somebody opens the page. Map tiles, original photos and public feedback still use the network.
+
+Each venue gets one feedback ID across all stations. The importer calculates walks of up to
+30 minutes. For stations with over 100 candidates, it publishes at most 33 bars, 33 food
+venues and 33 activities, including the original suggestions. It ranks rated venues first by
+descending stars, then breaks ties and fills unrated slots by shortest walk, name and ID.
+Stations with 100 or fewer candidates keep all of them. This happens before the web build.
+The importer uses the connected walking network, the closest segment to each pin and
+80 metres per minute, rounded up. It includes the short distances from the pins to the network.
+These estimates can miss entrances, crossings and access restrictions. Coverage depends on
+mapped venues, category tags and connected paths. A station on the line does not imply
+every train stops there. An absent rating is stored as null and passes every star threshold.
+Walking time and category filters always apply. A blue count on the map zooms into nearby pins.
+
+For a deliberate refresh, use Node 22, Python 3 and a local Python environment with
+`osmium` 4 and `shapely` 2. From the repository root run
+`python3 scripts/idea_directory.py /path/to/illinois-latest.osm.pbf`.
+Inspect the snapshot and `pocketbase/pb_hooks/ideaDirectory.js` together before deploying.
+The source extract is only needed to regenerate the files. No job refreshes them on a schedule.
+The import reads no application database and writes no posts or votes.
 
 ## Getting started
 
