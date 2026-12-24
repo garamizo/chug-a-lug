@@ -17,19 +17,29 @@ test.beforeEach(async ({ page }) => {
   await page.route(/https:\/\/[^/]*(localdatacdn.com|wanderlogstatic.com|giordanos.com)\//, r => r.abort());
 });
 
-test('boarding instructions show eight rules with votes on the sheet edge', async ({ page }) => {
+test('boarding instructions show start and meeting proposals with votes on the sheet edge', async ({ page }) => {
   await page.goto('/ideas');
   await expect(page.getByText(/Tap a heart/i)).toHaveCount(0);
   await expect(page.getByText(/no sign-in needed/i)).toHaveCount(0);
   const rules = page.getByRole('region', { name: /proposed trip rules/i });
+  await expect(rules.getByText('These rules are a draft.')).toBeInViewport();
+  await expect(rules).toContainText('what to keep, change, or add');
+  await expect(page.getByRole('link', { name: 'Station maps' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Copy link' })).toHaveCount(0);
+  await expect(page.getByText(/Tap a pin|More yellow|Pan with two/i)).toHaveCount(0);
   const cards = rules.getByRole('article');
-  await expect(cards).toHaveCount(8);
+  await expect(cards).toHaveCount(10);
+  await expect(cards.first()).toHaveAttribute('id', 'idea-start-time');
+  await expect(cards.first().locator('strong')).toHaveText('10 AM');
+  await expect(cards.nth(1)).toHaveAttribute('id', 'idea-meetup');
+  await expect(cards.nth(1).locator('strong')).toHaveText(['Aurora station', 'breakfast nearby']);
   await expect(page.getByRole('heading', { name: /Boarding Instructions/i })).toBeVisible();
   await expect(rules).not.toContainText(/Thou shalt|Commandments/);
-  await expect(rules.getByText('8', { exact: true })).toBeVisible();
+  await expect(rules.getByText('10', { exact: true })).toBeVisible();
   await expect(rules).not.toContainText('**');
   for (const card of await cards.all()) await expect(card.locator('strong').first()).toBeVisible();
-  await expect(rules.locator('strong', { hasText: '5 minutes' })).toBeInViewport();
+  await expect(cards.first().locator('strong')).toBeInViewport();
+  await expect(rules.getByTestId('idea-walk').locator('strong')).toHaveText('5 minutes');
   await expect(rules.getByTestId('idea-dinner').locator('strong')).toContainText('5 and 7 PM');
   await expect(rules.getByTestId('idea-stations').locator('strong')).toContainText('at least 5 stations');
   await expect(rules.getByTestId('idea-dinner-30')).toHaveCount(0);
@@ -137,7 +147,7 @@ test('a family member can vote, discuss one paragraph or venue, and come back wi
   await page.keyboard.press('Escape');
   await ticket(page);
   await page.getByRole('button', { name: 'Comment anonymously' }).click();
-  await page.getByRole('link', { name: 'Station maps' }).click();
+  await page.locator('#maps').evaluate(el => el.scrollIntoView());
   await page.getByLabel('Choose a station').selectOption('Downers Grove Main Street');
   await page.getByTestId('venue-giordanos').click();
   const pizza = page.getByTestId('idea-giordanos');
@@ -147,7 +157,7 @@ test('a family member can vote, discuss one paragraph or venue, and come back wi
   await pizza.getByRole('textbox').fill('Deep dish!');
   await pizza.getByRole('button', { name: 'Send' }).click();
   await expect(pizza.getByText('Anonymous')).toBeVisible();
-  await expect(page).toHaveURL(/\/ideas#maps$/);
+  await expect(page).toHaveURL(/\/ideas$/);
 });
 
 test('members preview their public name and can retry a throttled comment without losing it', async ({ page }) => {
@@ -170,10 +180,9 @@ test('members preview their public name and can retry a throttled comment withou
   await expect(topic.locator('strong', { hasText: 'Family Tester' })).toHaveCount(0);
 });
 
-test('section shortcuts and tapping a suggestion bring the right discussion into view', async ({ page }) => {
+test('a direct station map link and a suggestion open the right discussion', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 560 });
-  await page.goto('/ideas');
-  await page.getByRole('link', { name: 'Station maps' }).click();
+  await page.goto('/ideas#maps');
   await page.getByLabel('Choose a station').selectOption('Downers Grove Main Street');
   await page.getByTestId('venue-giordanos').click();
   const pizza = page.getByTestId('idea-giordanos');
@@ -560,13 +569,39 @@ test('drag the dot to preview a station and release to change maps', async ({ pa
   await expect(page.getByLabel('Choose a station')).toHaveValue('Chicago Union Station');
 });
 
+test('a fast swipe across the last rule stops at the map before scrolling the venue list', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 740 });
+  await page.goto('/ideas');
+  const section = page.getByRole('region', { name: 'Station maps' });
+  const top = (await page.getByRole('banner').boundingBox())!.height;
+  await section.evaluate((el, top) => window.scrollBy(0, el.getBoundingClientRect().top - top - 320), top);
+  const client = await page.context().newCDPSession(page);
+  const touch = (y: number) => [{ x: 151, y, id: 1 }];
+  const settled = page.evaluate(() => new Promise<void>(resolve => {
+    document.addEventListener('scrollend', () => resolve(), { once: true });
+  }));
+  await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: touch(540) });
+  for (let y = 475; y >= 150; y -= 65) {
+    await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: touch(y) });
+  }
+  await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await settled;
+  await expect.poll(async () => Math.abs((await section.boundingBox())!.y - top)).toBeLessThan(2);
+});
+
 test('the station header sticks, one finger scrolls the page and two move the map', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 620 });
   await page.route('https://tile.openstreetmap.org/**', r => r.fulfill({
     contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"/>'
   }));
   await page.goto('/ideas');
-  await page.getByRole('link', { name: 'Station maps' }).click();
+  const section = page.getByRole('region', { name: 'Station maps' });
+  const bar = page.getByRole('banner');
+  await expect(bar).toBeVisible();
+  // End a scroll just short of the boundary: the map should settle under the app bar.
+  const top = (await bar.boundingBox())!.height;
+  await section.evaluate((el, top) => window.scrollBy(0, el.getBoundingClientRect().top - top - 45), top);
+  await expect.poll(async () => Math.abs((await section.boundingBox())!.y - top)).toBeLessThan(2);
   const map = page.getByTestId('street-map');
   const train = map.getByRole('img', { name: 'Station' });
   const heading = page.getByRole('heading', { name: 'Station maps' });

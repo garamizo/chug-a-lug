@@ -1,6 +1,6 @@
 // The public page has a fixed list of topics, unrelated to any itinerary, stop or private comment.
 const topics = [
-  'walk', 'dinner', 'stations', 'buffer', 'rating', 'sightseeing', 'aurora-9', 'other',
+  'start-time', 'meetup', 'walk', 'dinner', 'stations', 'buffer', 'rating', 'sightseeing', 'aurora-9', 'other',
   'roundhouse', 'whiskey', 'blume', 'orange', 'johnnys', 'open-door', 'barrel', 'irish', 'catrina', 'flapjack',
   'giordanos', 'galaxy', 'vistro', 'davanti', 'kama', 'gaia',
   'tavern-on-broadway', 'french-75', 'ballydoyle', 'jake-s-bagels-deli', 'la-quinta-de-los-reyes-aurora',

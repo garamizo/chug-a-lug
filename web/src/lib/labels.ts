@@ -620,7 +620,8 @@ export const ideas = {
   route: 'Aurora ⇄ Chicago Union Station',
   warning: 'Names, comments and photos are public. Don’t post personal information.',
   close: 'Close',
-  share: 'Copy link', copied: 'Link copied', copyLink: 'Copy this link',
+  draft: 'These rules are a draft.',
+  invitation: 'We’d love everyone’s help deciding what to keep, change, or add.',
   notes: 'Suggested places only. Ratings are out of 5, checked in December 2026. Check holiday hours before we go.',
   walk: (minutes: number) => `${minutes} min walk`,
   map: 'Google Maps', photo: 'Photo from', viewPhotos: 'View photos ↗', loadingPhoto: 'Loading photo…',
@@ -644,7 +645,7 @@ export const ideas = {
 
 export const ideaMap = {
   title: 'Station maps', choose: 'Choose a station', chicago: 'Chicago',
-  line: 'Stations along the line', close: 'Close details', intro: 'Tap a pin for details. More yellow means a higher rating. Pan with two fingers.',
+  line: 'Stations along the line', close: 'Close details',
   filters: 'Map filters', maxWalk: 'Max walk', rating: 'Rating', station: 'Station',
   zoomIn: 'Zoom in', zoomOut: 'Zoom out', explore: 'Street map. Use arrow keys to pan and plus or minus to zoom.',
   types: { drinks: 'Bars', food: 'Restaurants', activity: 'Activities' },
@@ -698,6 +699,8 @@ export const ideaSections: { id: 'rules' | VenueType; title?: string; items: Ide
   {
     id: 'rules', title: 'Proposed trip rules',
     items: [
+      { id: 'start-time', title: 'Start time', text: 'Let’s meet in Aurora at **10 AM**. Would an earlier or later start work better?' },
+      { id: 'meetup', title: 'Meeting point', text: 'Should we meet at **Aurora station** or get together for **breakfast nearby** before we board?' },
       { id: 'walk', title: 'Mind the walk', text: 'Walk no more than **5 minutes** each way from the station.' },
       { id: 'dinner', title: 'Dinner stop', text: 'Pull in for dinner together between **5 and 7 PM**.' },
       { id: 'stations', title: 'Make five stops', text: 'Visit **at least 5 stations**. Each counts once, with or without a bar.' },

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte';
+  import { onMount, type Snippet } from 'svelte';
   import { ideaMap as copy, ideas, ideaSections, ideaStations, type VenueType } from '$lib/labels';
   import type { Total } from './feedback';
   import type { MapPlace } from './stationView';
@@ -22,6 +22,43 @@
   let current = $state(stations[0]);
   let section: HTMLElement;
 
+  // A finger can drag past a snap point before the browser starts snapping.
+  // Limit the first swipe from the poster to one screen of the map. Once
+  // scrolling ends (or a new gesture starts), the entire list is available.
+  let approaching = $state(false);
+  onMount(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    function begin(event: TouchEvent) {
+      clearTimeout(timer);
+      const top = parseFloat(getComputedStyle(section).scrollMarginTop);
+      approaching = event.touches.length === 1 && !document.querySelector('dialog[open]') &&
+        section.getBoundingClientRect().top > top + 2;
+    }
+    function release() {
+      clearTimeout(timer);
+      approaching = false;
+    }
+    // Includes taps without a scroll and browsers without scrollend.
+    function afterMotion() {
+      if (!approaching) return;
+      clearTimeout(timer);
+      timer = setTimeout(release, 150);
+    }
+    window.addEventListener('touchstart', begin, { passive: true });
+    window.addEventListener('touchend', afterMotion);
+    window.addEventListener('touchcancel', release);
+    document.addEventListener('scroll', afterMotion);
+    document.addEventListener('scrollend', release);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('touchstart', begin);
+      window.removeEventListener('touchend', afterMotion);
+      window.removeEventListener('touchcancel', release);
+      document.removeEventListener('scroll', afterMotion);
+      document.removeEventListener('scrollend', release);
+    };
+  });
+
   // The pinned track stays reachable deep in the venue list. Bring the newly
   // selected station's map back into view without moving the page on filters.
   function choose(name: string) {
@@ -40,13 +77,13 @@
   const coverage = $derived(catalogue.filter(p => p.venue.station === current).map(p => p.venue.point));
 </script>
 
-<section bind:this={section} id="maps" aria-labelledby="heading-maps">
+<section class:approaching bind:this={section} id="maps" aria-labelledby="heading-maps">
   <header>
     <h2 id="heading-maps">{copy.title}</h2>
     <StationTrack {stations} {byStation} bind:current={() => current, choose} />
   </header>
   {#if current}
-    <p class="intro" class:empty={!places.length} aria-live="polite">{places.length ? copy.intro : copy.empty}</p>
+    {#if !places.length}<p class="empty" role="status">{copy.empty}</p>{/if}
     <div class="map-container">
       <div class="filters" role="group" aria-label={copy.filters} bind:clientHeight={topInset}>
         <label class="limit">
@@ -106,9 +143,13 @@
 </section>
 
 <style>
-  section { scroll-margin-top: var(--top-bar, 64px); padding-bottom: 10px;
+  /* Only the section boundary catches a swipe. The poster and venue list scroll freely. */
+  :global(html:has(#maps)) { scroll-snap-type: y proximity; }
+  .approaching { max-height: calc(100dvh - var(--top-bar, 64px)); overflow: clip; }
+  :global(main:has(#maps.approaching) + footer) { display: none; }
+  section { scroll-snap-align: start; scroll-snap-stop: always; scroll-margin-top: var(--top-bar, 64px); padding-bottom: 10px;
     --drinks: #07634f; --food: #a63313; --activity: #6644b1; --station: #193969; }
-  header { position: sticky; top: var(--top-bar, 64px); z-index: 3; background: #111; padding: 8px 0 7px; }
+  header { position: sticky; top: var(--top-bar, 64px); z-index: 3; background: #111; padding: 8px 0 12px; }
   .filters, .filters label, .row { display: flex; align-items: center; }
   h2 { margin: 0 0 7px; font-size: 25px; letter-spacing: -.025em; }
   button { margin: 0; padding: 0; min-height: 40px; }
@@ -133,8 +174,7 @@
     background: currentColor; box-shadow: 0 1px white; transform: rotate(-45deg); pointer-events: none; }
   p { margin: 4px 0; line-height: 1.4; color: #9ad8bd; font-size: 15px; font-weight: 600; }
   small { display: block; font-size: 13px; color: #bbb; margin-top: 3px; font-weight: 400; }
-  .intro { font-size: 15px; color: #eee; font-weight: 400; margin: 9px 0; }
-  .intro.empty { color: var(--gold-soft); font-weight: 600; }
+  .empty { margin: 0 0 10px; color: var(--gold-soft); }
   .row { scroll-margin-top: calc(var(--top-bar, 64px) + 144px); padding-right: 6px; background: #212121; border-bottom: 1px solid #444; }
   .details { display: flex; align-items: center; gap: 9px; padding: 10px; background: transparent;
     color: white; text-align: left; font-size: 16px; min-width: 0; }

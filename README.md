@@ -106,7 +106,7 @@ while staying signed in elsewhere. A blue check beside a name marks a signed-in 
 Only people using their account identity can share photos. These are public, separate from
 private chat, and the app renders a fresh JPEG without the original filename or embedded location data.
 
-The Boarding Instructions poster opens each rule’s discussion in a bottom sheet. A heart votes
+The Boarding Instructions poster invites everyone to shape the draft rules. Each rule opens its discussion in a bottom sheet. A heart votes
 for a rule or venue. The speech bubble opens its discussion. Both icons show the count in the
 top corner. The route planner uses the same icons for Cheers and Comments on routes and stops.
 
@@ -120,8 +120,8 @@ Clearing browser data resets the guest identity. These are informal preferences.
 and 90 reads per address, with page-wide caps of 60, 240 and 600 respectively. The web server
 also limits direct page loads to 90 per address and 600 in total per minute.
 
-The Station maps shortcut at `/ideas#maps` shows a curated directory, independent of any
-saved itinerary. It includes 99 suggestions at 15 BNSF stations. The default maximum walk is
+The page snaps to Station maps as you scroll past the poster. The direct link `/ideas#maps`
+opens a directory of 15 BNSF stations, independent of any saved itinerary. The default maximum walk is
 15 minutes, the minimum rating is 4.0 stars, and all three category icons start selected.
 On a phone, scroll with one finger and pan or pinch with two. On a computer, drag to pan and use the zoom buttons or Ctrl-scroll to zoom. Changing a filter
 preserves the map position. Choosing another station fits its full set of venues.
@@ -201,7 +201,7 @@ users see. Bars and restaurants keep their plain names.
 
 | Developer term | UI label | Origin | Notes |
 |---|---|---|---|
-| Public suggestions | **Boarding Instructions** | Rail | Share `/ideas` with Copy link. Like or comment on proposed trip rules, bars, restaurants and activities. |
+| Public suggestions | **Boarding Instructions** | Rail | Share `/ideas`. Like or comment on proposed trip rules, bars, restaurants and activities. |
 | Planning phase | **Route Planner** | Plain | |
 | Itinerary draft | **Draft** | Plain | |
 | Favorite route | **The Favorite Route** | Plain | The bottom tab and its page stay **The Route** |
