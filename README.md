@@ -122,6 +122,9 @@ also limits direct page loads to 90 per address and 600 in total per minute.
 The page snaps to Station maps as you scroll past the poster. The direct link `/ideas#maps`
 opens a directory of all 26 BNSF stations, independent of any saved itinerary. The default maximum walk is
 15 minutes, the minimum rating is 4.0 stars, and all three category icons start selected.
+Search by name filters both pins and rows locally. It accepts partial names, ignores accents
+and punctuation, and allows one typo per word from four characters or two from eight.
+The search stays active across stations. Clear it with the × to keep just the other filters.
 On a phone, scroll with one finger and pan or pinch with two. On a computer, drag to pan and use the zoom buttons or Ctrl-scroll to zoom. Changing a filter
 preserves the map position. Choosing another station fits its full set of venues.
 The yellow arc on each white pin ring shows the rating. It uses a logarithmic scale for

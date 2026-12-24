@@ -62,6 +62,8 @@ test('signed-out pages', async ({ page }) => {
     { name: 'station track, Chicago end', open: (p) => p.getByRole('slider', { name: 'Stations along the line' }).getByTestId('station-dot').last().click(), ready: (p) => p.getByTestId('venue-skydeck-chicago') },
     { name: 'unrated station venues', open: p => p.getByLabel('Rating').selectOption('5'), ready: p => p.locator('[data-testid^="venue-osm-"]').first() },
     { name: 'station maps', open: async (p) => { await p.getByLabel('Rating').selectOption('4'); await p.getByLabel('Choose a station').selectOption('Downers Grove Main Street'); }, ready: (p) => p.getByTestId('venue-giordanos') },
+    { name: 'venue name search', open: p => p.getByRole('searchbox').fill('giordnaos'), ready: p => p.getByRole('button', { name: 'Clear search' }) },
+    { name: 'cleared search', open: p => p.getByRole('button', { name: 'Clear search' }).click(), ready: p => p.getByTestId('venue-orange') },
     { name: 'zoomed map', open: (p) => p.getByRole('button', { name: 'Zoom in', exact: true }).click(), ready: (p) => p.getByRole('button', { name: 'Zoom out' }) },
     { name: 'map at original scale', open: (p) => p.getByRole('button', { name: 'Zoom out' }).click(), ready: (p) => p.getByTestId('venue-giordanos') },
     { name: 'venue dialog', open: (p) => p.getByTestId('venue-giordanos').click(), ready: (p) => p.getByRole('dialog').getByRole('textbox') },

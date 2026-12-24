@@ -758,3 +758,43 @@ test('the saved directory keeps unrated walks at every rating and shares votes a
   await expect(maps.getByTestId('venue-' + shared.id)).toHaveCount(0);
   await expect(station).toHaveValue('Halsted Street');
 });
+
+test('place name search tolerates typos and combines with the other filters without switching stations', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 650 });
+  await page.route('https://tile.openstreetmap.org/**', route => route.fulfill({
+    contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg"/>'
+  }));
+  await page.goto('/ideas#maps');
+  const maps = page.locator('#maps');
+  const search = maps.getByRole('searchbox', { name: 'Search by name' });
+  const station = maps.getByLabel('Choose a station');
+  const rows = maps.locator('[data-testid^="venue-"]');
+  await expect(search).toBeInViewport();
+  await search.fill('giordnaos');
+  await expect(maps.getByText('No places match here.')).toBeVisible();
+  await expect(station).toHaveValue('Aurora');
+  await station.selectOption('Downers Grove Main Street');
+  await expect(search).toHaveValue('giordnaos');
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText('Giordano’s');
+  await expect(maps.getByRole('button', { name: /Pin 1 .*Giordano/ })).toBeVisible();
+  await maps.getByLabel('Max walk').selectOption('1');
+  await expect(rows).toHaveCount(0);
+  await maps.getByLabel('Max walk').selectOption('10');
+  await maps.getByLabel('Rating').selectOption('4.5');
+  await expect(rows).toHaveCount(0);
+  await maps.getByLabel('Rating').selectOption('4');
+  await maps.getByLabel('Restaurants').uncheck();
+  await expect(rows).toHaveCount(0);
+  await maps.getByLabel('Restaurants').check();
+  await expect(rows).toHaveCount(1);
+  await rows.click();
+  await expect(page.getByRole('dialog')).toContainText('Giordano’s');
+  await page.keyboard.press('Escape');
+  await expect(search).toHaveValue('giordnaos');
+  await maps.getByRole('button', { name: 'Clear search' }).click();
+  await expect(search).toHaveValue('');
+  await expect(maps.getByTestId('venue-orange')).toBeVisible();
+  await expect(station).toHaveValue('Downers Grove Main Street');
+  await expect(maps.getByLabel('Max walk')).toHaveValue('10');
+});

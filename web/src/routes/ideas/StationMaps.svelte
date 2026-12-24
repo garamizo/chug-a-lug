@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, type Snippet } from 'svelte';
   import { ideaMap as copy, ideas, ideaStations, type VenueType } from '$lib/labels';
+  import { nameFilter } from './nameFilter';
   import { catalogue } from './catalogue';
   import type { Total } from './feedback';
   import type { MapPlace } from './stationView';
@@ -15,6 +16,8 @@
   const stations = Object.keys(ideaStations);
   const walks = [1, 2, 3, 4, 5, 10, 15, 20, 30];
   const ratings = [0, 3, 3.5, 4, 4.5, 4.6, 4.7, 4.8, 4.9, 5];
+  let query = $state('');
+  const matches = $derived(nameFilter(query));
   let maxWalk = $state(15);
   let rating = $state(4);
   let enabled = $state([...types]);
@@ -67,8 +70,8 @@
   }
 
   const byStation = $derived(new Map(stations.map(name => [name, catalogue.get(name)!.filter(
-    ({ type, venue }) => enabled.includes(type) && venue.walkMin <= maxWalk &&
-      (venue.rating === null || venue.rating >= rating))])));
+    ({ type, venue, title }) => enabled.includes(type) && venue.walkMin <= maxWalk &&
+      (venue.rating === null || venue.rating >= rating) && matches(title))])));
   let topInset = $state(48);
   const places = $derived(byStation.get(current) ?? []);
 
@@ -78,7 +81,25 @@
 
 <section class:approaching bind:this={section} id="maps" aria-labelledby="heading-maps">
   <header>
-    <h2 id="heading-maps">{copy.title}</h2>
+    <div class="heading">
+      <h2 id="heading-maps">{copy.title}</h2>
+      <div class="finder">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>
+        </svg>
+        <input type="search" aria-label={copy.searchName} placeholder={copy.searchPlaceholder}
+          bind:value={query} maxlength="80" autocomplete="off" spellcheck="false" enterkeyhint="search"
+          onkeydown={e => {
+            if (e.key === 'Enter' && !e.isComposing) e.currentTarget.blur();
+            if (e.key === 'Escape') query = '';
+          }} />
+        {#if query}
+          <button type="button" aria-label={copy.clearSearch} onclick={() => query = ''}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+          </button>
+        {/if}
+      </div>
+    </div>
     <StationTrack {stations} {byStation} bind:current={() => current, choose} />
   </header>
   {#if current}
@@ -146,7 +167,19 @@
     --drinks: #07634f; --food: #a63313; --activity: #6644b1; --station: #193969; }
   header { position: sticky; top: var(--top-bar, 64px); z-index: 3; background: #111; padding: 8px 0 12px; }
   .filters, .filters label, .row { display: flex; align-items: center; }
-  h2 { margin: 0 0 7px; font-size: 25px; letter-spacing: -.025em; }
+  .heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 7px; }
+  h2 { margin: 0; font-size: clamp(18px, 6vw, 25px); letter-spacing: -.025em; white-space: nowrap; }
+  .finder { flex: 1; max-width: 260px; min-width: 0; position: relative; }
+  .finder input { appearance: none; width: 100%; min-width: 0; margin: 0; height: 36px; padding: 0 32px;
+    border-radius: 20px; background: #242424; color: white; border: 1px solid #666; font-size: 16px; }
+  .finder input:placeholder-shown { padding-right: 8px; }
+  .finder input::placeholder { color: #ccc; }
+  .finder input:focus { outline: 2px solid var(--gold); }
+  .finder input::-webkit-search-cancel-button { appearance: none; }
+  .finder svg { width: 17px; stroke: currentColor; stroke-width: 2; fill: none; stroke-linecap: round; }
+  .finder > svg { position: absolute; top: 9px; left: 10px; color: #ccc; pointer-events: none; }
+  .finder button { position: absolute; right: 1px; top: 1px; width: 34px; min-height: 34px;
+    display: grid; place-items: center; border-radius: 50%; background: transparent; color: white; }
   button { margin: 0; padding: 0; min-height: 40px; }
   button:disabled { opacity: .45; cursor: default; }
   .map-container { position: relative; isolation: isolate; }

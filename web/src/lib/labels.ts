@@ -645,6 +645,7 @@ export const ideas = {
 export const ideaMap = {
   title: 'Station maps', choose: 'Choose a station', chicago: 'Chicago',
   line: 'Stations along the line', close: 'Close details',
+  searchName: copy.searchByName, searchPlaceholder: 'Place name', clearSearch: 'Clear search',
   filters: 'Map filters', maxWalk: 'Max walk', rating: 'Rating', station: 'Station',
   zoomIn: 'Zoom in', zoomOut: 'Zoom out', explore: 'Street map. Use arrow keys to pan and plus or minus to zoom.',
   types: { drinks: 'Bars', food: 'Restaurants', activity: 'Activities' },
