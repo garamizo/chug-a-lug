@@ -2,12 +2,12 @@
   import ActionIcon from './ActionIcon.svelte';
   import { tick } from 'svelte';
   import { auth } from '$lib/pb';
-  import { copy, ideas, ideaMap, type Idea } from '$lib/labels';
+  import { copy, ideas, type Idea } from '$lib/labels';
   import { fmtDateTime } from '$lib/time';
   import { failure, request, type Thread, type Total } from './feedback';
 
-  let { item, numeral, hidden, showStation, guest, total, ready, name = $bindable(), remember, update }: {
-    item: Idea; numeral?: string; hidden: boolean; showStation: (station: string) => void;
+  let { item, numeral, message = $bindable(''), guest, total, ready, name = $bindable(), remember, update }: {
+    item: Idea; numeral?: string; message?: string;
     guest: string; total: Total | undefined; ready: boolean;
     name: string; remember: (value: string) => void; update: (result: Total[]) => void;
   } = $props();
@@ -18,7 +18,6 @@
   let pendingLike = $state(false);
   let thread = $state<Thread | null>(null);
   let posted = $state(false);
-  let message = $state('');
   let error = $state('');
 
   async function run(action: 'thread' | 'like' | 'comment' | 'remove', id = '') {
@@ -64,7 +63,7 @@
   }
 </script>
 
-<article {hidden} id="idea-{item.id}" data-testid="idea-{item.id}" class:opened class:rule={!!numeral}>
+<article id="idea-{item.id}" data-testid="idea-{item.id}" class:opened class:rule={!!numeral}>
   <button class="topic" disabled={pendingLike} aria-expanded={opened} aria-controls="discussion-{item.id}" onclick={toggle}>
     {#if venue?.photo && !photoFailed}
       <img src={venue.photo} alt="" loading="lazy" referrerpolicy="no-referrer" onerror={() => photoFailed = true} />
@@ -78,16 +77,15 @@
       {#if venue}
         <span class="details"><b>★ {venue.rating.toFixed(1)}</b> {ideas.walk(venue.walkMin)}</span>
       {/if}
-      <span class="text">{item.text}</span>
+      {#if item.text}<span class="text">{item.text}</span>{/if}
+      {#if venue}<span class="address">{venue.address}</span>{/if}
     </span>
   </button>
   {#if venue}
-    {@const station = venue.station}
     <div class="links">
       {#if venue.site && !photoFailed}
-        <a class="photo" href={venue.site} target="_blank" rel="noreferrer">{ideas.photo} {item.title}</a>
+        <a href={venue.site} target="_blank" rel="noreferrer">{ideas.photo} {item.title}</a>
       {/if}
-      <a href="#maps" onclick={() => showStation(station)}>{ideaMap.back}</a>
       <a href={'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(venue.address + ', IL')} target="_blank" rel="noreferrer">{ideas.map} ↗</a>
     </div>
   {/if}
@@ -98,7 +96,7 @@
     </button>
     <button disabled={pendingLike} aria-expanded={opened} aria-controls="discussion-{item.id}" onclick={toggle}>
       <ActionIcon />
-      {opened ? ideas.close : ideas.comment} {#if total?.comments}<span>{total.comments}</span>{/if}
+      {opened ? (venue ? ideas.hideComments : ideas.close) : ideas.comment} {#if total?.comments}<span>{total.comments}</span>{/if}
     </button>
   </div>
   {#if error && !opened}<p role="alert" class="error">{error}</p>{/if}
@@ -143,7 +141,7 @@
 
 <style>
   article { scroll-margin-top: calc(var(--top-bar, 64px) + 74px); background: #1d1e1f; border-radius: 15px; border: 1px solid #373838; margin: 0 0 14px; overflow-wrap: anywhere; }
-  article:target { outline: 2px solid var(--gold-soft); }
+  .address { font-weight: 400; font-size: 15px; color: #ccc; }
   article.opened { border-color: #ae8536; }
   .topic { text-align: left; padding: 0; margin: 0; color: inherit; background: none; border-radius: 15px; }
   img { width: 100%; display: block; aspect-ratio: 2.25; object-fit: cover; border-radius: 14px 14px 0 0; }
@@ -164,13 +162,13 @@
   .text { font-size: 16px; font-weight: 400; line-height: 1.5; color: #d0d0d0; }
   .links { display: flex; flex-wrap: wrap; gap: 0 12px; align-items: center; margin: -12px 16px 6px; font-size: 13px; }
   .links a { padding: 10px 0; color: #bbb; }
-  @media (max-width: 510px) { .links .photo { flex-basis: 100%; padding-bottom: 3px; } }
-  .links a[href="#maps"] { color: var(--gold-soft); font-size: 15px; }
   .links a:last-child { margin-left: auto; color: var(--gold-soft); white-space: nowrap; font-size: 15px; }
-  .actions { display: flex; padding: 9px; gap: 8px; }
+  .actions { display: flex; flex-wrap: wrap; padding: 6px 11px; gap: 7px; }
   .actions button, .refresh { display: flex; align-items: center; justify-content: center; gap: 6px; background: transparent;
     color: #eee; margin: 0; padding: 9px 3px; font-size: 16px; }
-  .actions button { border: 1px solid #75674e; background: #ffffff08; }
+  .actions button { width: auto; min-height: 36px; padding: 6px 11px; gap: 5px; font-size: 14px;
+    border: 1px solid #75674e; background: #ffffff08; border-radius: 18px; }
+  .actions :global(svg) { width: 16px; height: 16px; }
   .actions span { font-size: 14px; padding: 1px 6px; border-radius: 12px; background: #ffffff20; }
   .actions [aria-pressed=true] span { background: #0002; }
   .actions [aria-pressed] { color: var(--gold-soft); border-color: #ac8233; }
@@ -180,6 +178,7 @@
   [role=status] { color: #9ad8bd; font-weight: bold; }
   article > div[id], article > .error { padding: 0 16px; }
   article > div[id] { scroll-margin-top: calc(var(--top-bar, 64px) + 132px); }
+  article:not(.rule) > div[id] { scroll-margin-top: 105px; }
   form { margin: 0 0 16px; }
   label:focus-within { outline: none; }
   label { margin-top: 10px; font-weight: 600; }

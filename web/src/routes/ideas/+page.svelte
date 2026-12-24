@@ -1,19 +1,28 @@
 <script lang="ts">
   import { auth } from '$lib/pb';
-  import { ideas, ideaSections, ideaMap, ideaStations } from '$lib/labels';
+  import { ideas, ideaSections, ideaMap } from '$lib/labels';
   import { failure, guestKey, readLocal, request, writeLocal, type Total } from './feedback';
   import ActionIcon from './ActionIcon.svelte';
   import StationMaps from './StationMaps.svelte';
-  import type { Filters, MapPlace } from './stationView';
+  import type { MapPlace } from './stationView';
   import Topic from './Topic.svelte';
 
-  const places: MapPlace[] = ideaSections.flatMap(section => section.items.flatMap(item =>
-    item.venue ? [{ id: item.id, title: item.title, type: section.id, ...item.venue }] : []));
-  let station = $state(Object.keys(ideaStations)[0]);
-  let filters = $state<Filters>({ maxWalk: 0, rating: 0, type: '' });
-  const filtered = $derived(!!(filters.type || filters.rating || filters.maxWalk));
-  const results = $derived(places.filter(place => (!filters.type || place.type === filters.type) &&
-    (!filters.maxWalk || place.walkMin <= filters.maxWalk) && place.rating >= filters.rating));
+  const rules = ideaSections[0];
+  let selected = $state<MapPlace>();
+  let dialog = $state<HTMLDialogElement>();
+  let drafts = $state<Record<string, string>>({});
+
+  $effect(() => {
+    if (selected && dialog && !dialog.open) {
+      dialog.showModal();
+      dialog.scrollTop = 0;
+    }
+  });
+
+  function showVenue(place: MapPlace) {
+    drafts[place.id] ??= '';
+    selected = place;
+  }
 
   const guest = guestKey();
   let name = $state(readLocal('name'));
@@ -24,6 +33,13 @@
   let fallback = $state('');
   let refresh = $state(0);
   const account = $derived($auth.user?.id ?? '');
+
+  $effect(() => {
+    void account;
+    drafts = {};
+    selected = undefined;
+    dialog?.close();
+  });
 
   $effect(() => {
     void account;
@@ -68,10 +84,8 @@
   <div class="hint"><ActionIcon /><span>{ideas.discuss}</span></div>
 </div>
 <nav aria-label={ideas.jump}>
-  {#each ideaSections as section}
-    {#if section.id === 'drinks'}<a href="#maps">{ideaMap.nav}</a>{/if}
-    <a href="#{section.id}">{section.nav}</a>
-  {/each}
+  <a href="#rules">{rules.nav}</a>
+  <a href="#maps">{ideaMap.title}</a>
 </nav>
 {#if error}
   <div role="alert">{error}<button class="secondary" onclick={() => refresh++}>{ideas.retry}</button></div>
@@ -79,33 +93,29 @@
 
 {#key account}
   {@const sender = account}
-  {#each ideaSections as section}
-    {#if section.id === 'drinks'}
-      <StationMaps bind:station bind:filters {results} {filtered} />
+  <section id="rules" aria-labelledby="heading-rules">
+    <h2 id="heading-rules"><span>{ideas.commandments}</span> {rules.title}</h2>
+    <p>{rules.intro}</p>
+    {#each rules.items as item, index (item.id)}
+      <Topic numeral={ideas.numerals[index]} {item} {guest} {ready} bind:name {remember}
+        total={totals.find(t => t.topic === item.id)}
+        update={(results) => updateTopic(sender, item.id, results)} />
+    {/each}
+  </section>
+  <StationMaps {totals} onopen={showVenue} />
+  <dialog bind:this={dialog} aria-label={selected?.title} onclose={() => selected = undefined}
+    onclick={e => { if (e.target === dialog) dialog?.close(); }}>
+    {#if selected}
+      {@const item = selected}
+      <div class="modal-heading">
+        <strong>{ideaMap.kind[item.type]}</strong>
+        <button onclick={() => dialog?.close()} aria-label={ideaMap.close}>{ideas.close} ×</button>
+      </div>
+      <Topic {item} {guest} {ready} bind:name {remember} bind:message={drafts[item.id]}
+        total={totals.find(t => t.topic === item.id)}
+        update={(results) => updateTopic(sender, item.id, results)} />
     {/if}
-    <section id={section.id} aria-labelledby="heading-{section.id}">
-      <h2 id="heading-{section.id}">
-        {#if section.id === 'rules'}<span>{ideas.commandments}</span> {/if}
-        {section.title}
-      </h2>
-      {#if section.id !== 'rules' && filtered}
-        <p>{results.some(p => p.type === section.id) ? ideaMap.filtered : ideaMap.none}
-          <a href="#maps">{ideaMap.edit}</a>
-        </p>
-      {:else if section.intro}
-        <p>{section.intro}</p>
-      {/if}
-      {#if section.id !== 'rules'}<p class="notes">{ideas.notes}</p>{/if}
-      {#each section.items as item, index (item.id)}
-        <Topic numeral={section.id === 'rules' ? ideas.numerals[index] : undefined}
-          hidden={!!item.venue && !results.some(p => p.id === item.id)}
-          showStation={value => station = value}
-          {item} {guest} {ready} bind:name {remember}
-          total={totals.find(t => t.topic === item.id)}
-          update={(results) => updateTopic(sender, item.id, results)} />
-      {/each}
-    </section>
-  {/each}
+  </dialog>
 {/key}
 
 <div>
@@ -128,7 +138,6 @@
   nav { display: flex; position: sticky; top: var(--top-bar, 64px); background: #111; z-index: 3;
     gap: 6px; padding: 8px 0; border-bottom: 1px solid #353535; }
   nav a { flex: 1; text-align: center; border: 1px solid #605339; padding: 12px 5px; border-radius: 8px; font-weight: 650; text-decoration: none; }
-  nav a:first-child { flex: 1.8; }
   nav a:hover { background: #302516; }
   section { scroll-margin-top: calc(var(--top-bar, 64px) + 64px); padding-top: 14px; }
   h2 { font-size: 25px; letter-spacing: -.025em; margin: 0; }
@@ -137,7 +146,13 @@
     color: var(--gold-soft); font: bold 15px Georgia, serif; letter-spacing: .12em; text-transform: uppercase; }
   #rules h2 span::before, #rules h2 span::after { content: ''; flex: 1; border-top: 3px double #a38348; }
   #rules p { text-align: center; margin: 5px 0 12px; text-wrap: balance; }
-  .notes { font-size: 14px; color: #aaa; }
+  dialog { padding: 0; width: min(500px, 96vw); max-width: 96vw; max-height: 90dvh; color: #fff;
+    border-radius: 16px; border: 1px solid #77613b; background: #1d1e1f; overscroll-behavior: contain; }
+  dialog::backdrop { background: #000b; }
+  :global(body:has(dialog[open])) { overflow: hidden; }
+  .modal-heading { display: flex; position: sticky; top: 0; z-index: 1; align-items: center; padding: 5px 12px;
+    background: #23211e; justify-content: space-between; color: var(--gold-soft); }
+  .modal-heading button { width: auto; min-height: 36px; padding: 6px 12px; margin: 0; font-size: 15px; }
   .share { display: flex; align-items: center; justify-content: center; gap: 6px; color: var(--gold-soft); background: transparent; font-size: 16px; }
   .share svg { width: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; }
   [role=alert] { color: var(--danger); margin-top: 12px; }

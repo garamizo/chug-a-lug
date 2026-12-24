@@ -2,7 +2,24 @@
 const topics = [
   'walk', 'dinner', 'bars', 'buffer', 'other',
   'roundhouse', 'whiskey', 'blume', 'orange', 'johnnys', 'open-door', 'barrel', 'irish', 'catrina', 'flapjack',
-  'giordanos', 'galaxy', 'vistro', 'davanti', 'kama', 'gaia'
+  'giordanos', 'galaxy', 'vistro', 'davanti', 'kama', 'gaia',
+  'tavern-on-broadway', 'french-75', 'ballydoyle', 'jake-s-bagels-deli', 'la-quinta-de-los-reyes-aurora',
+  'amore-mio-restaurant-piano-bar', 'alice-s-corner-bolivian-cuisine', 'craft-urban-aurora', 'aurora-regional-fire-museum', 'paramount-theatre',
+  'northcott-liquorette', 'quigleys-irish-pub', 'dupage-childrens-museum', 'rosebud-naperville', 'evviva-bar-eatery',
+  'nels-old-time-inn', 'urban-wine-kitchen', 'luigi-s-pasta-pizza', 'yerbabuena-mexican-cuisine', 'the-fat-guy-sandwich-shop',
+  'raymes-steak-fish-house', 'dans-pizza', 'pierce-tavern', 'another-round-bar-grill', 'cellar-door',
+  'ballydoyle-irish-pub-restaurant', 'entourage-downers-grove', 'cadence-kitchen-co', 'sushi-house', 'gia-mia-downers-grove',
+  'the-foxtail', 'tivoli', 'whiskey-hill-brewery-kitchen', 'rail-rye-westmont', 'pot-belly-pub',
+  'tapatio-mexican-grill', 'taurasi-restaurant', 'j-flemings-absolutely-delicious', 'dolce-restaurant-wine-bar', 'kim-s-uncle-pizza',
+  'the-country-house', 'il-mio', 'fuller-house', 'petite-vie', 'hillgrove-tap',
+  'palmer-place', 'milk-money-brewing', 'lucca-s-pizzeria-ristorante', 'wooden-paddle', 'fourteensixteen',
+  'gp-italiano', 'the-elm', 'la-grange-theatre', 'phil-s-sports-bar-grill', 'sebastian-s-ale-and-whiskey-house',
+  'the-little-owl-social-pub', 'pub-78', 'ryan-s-public-house', 'brookfield-breakfast', 'paisans-pizzeria',
+  'brookfield-zoo-chicago', 'vinette', 'quincy-street-distillery', 'london-ice-cream-shop', 'la-estancia',
+  'empanadus', 'la-barra-riverside', 'the-chew-chew', 'the-garage-smoke-house-bar', 'windsor-tap',
+  'george-s-tavern', 'lavergne-s-tavern', 'el-rey-restaurant-bar', 'd-cache-latin-cafe', 'la-malquerida-latin-fusion-berwyn',
+  'carbone-pizzeria-americano', 'little-toasted', 'slightly-toasted', 'canal-street-eatery-and-market', 'lou-mitchell-s',
+  'sepia', 'greek-islands', 'skydeck-chicago'
 ]
 
 // Rolling minute budgets per address and across the page. A shared family Wi-Fi can still

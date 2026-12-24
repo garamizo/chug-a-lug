@@ -14,7 +14,11 @@ function send(action: string, body: object = {}, token = '', ip = '192.0.2.1') {
 it('accepts exactly the published topics and keeps private records out of the public response', async () => {
   const topics = ideaSections.flatMap(s => s.items.map(item => item.id));
   expect(new Set(topics).size).toBe(topics.length);
-  for (const topic of topics) expect((await send('thread', { topic })).status, topic).toBe(200);
+  // Check every published ID without exhausting a single reader's rolling budget.
+  for (const [index, topic] of topics.entries()) {
+    const ip = '192.0.2.' + (120 + Math.floor(index / 60));
+    expect((await send('thread', { topic }, '', ip)).status, topic).toBe(200);
+  }
   for (const topic of ['unknown', 'constructor', 'toString', '', {}]) {
     expect((await send('comment', { topic, body: 'hi' }, '', '192.0.2.2')).status).toBe(400);
   }

@@ -32,3 +32,14 @@ it('fits all pins and covers the viewport with just the visible street tiles', (
     }
   }
 });
+
+it('keeps crowded markers tappable and retains the street position for each connector', () => {
+  const origin = ideaStations.Aurora;
+  const { pins, targets } = stationView(Array(13).fill(origin), 270, 288);
+  expect(pins[0]).toEqual(targets[0]);
+  expect(targets.every(p => p.x === pins[0].x && p.y === pins[0].y)).toBe(true);
+  for (const [i, p] of pins.entries()) {
+    expect(Math.min(p.x, 270 - p.x, p.y, 288 - p.y)).toBeGreaterThanOrEqual(28);
+    for (const q of pins.slice(i + 1)) expect(Math.hypot(q.x - p.x, q.y - p.y)).toBeGreaterThan(36);
+  }
+});

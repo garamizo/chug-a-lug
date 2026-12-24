@@ -623,9 +623,9 @@ export const ideas = {
   discuss: 'Tap Comment to read or add a suggestion.',
   commandments: 'The Chug-a-Lug',
   numerals: ['I', 'II', 'III', 'IV', 'V'],
-  close: 'Close', posted: 'Comment posted.',
+  close: 'Close', hideComments: 'Hide comments', posted: 'Comment posted.',
   jump: 'Jump to a section', share: 'Copy link', copied: 'Link copied', copyLink: 'Copy this link',
-  notes: 'Google Maps ratings out of 5, checked in December 2026. Walk times from the station are estimates. Check holiday hours before we go.',
+  notes: 'Suggested places only. Ratings are out of 5, checked in December 2026. Check holiday hours before we go.',
   walk: (minutes: number) => `${minutes} min walk`,
   map: 'Google Maps', photo: 'Photo from', like: 'Like', liked: 'Liked', comment: 'Comment',
   nickname: 'Name (optional)', placeholder: 'Nickname or leave blank', guest: 'Guest', anonymous: 'Anonymous',
@@ -640,27 +640,33 @@ export const ideas = {
 };
 
 export const ideaMap = {
-  nav: 'Maps', title: 'Station maps', choose: 'Choose a station', next: 'Next station', previous: 'Previous station',
-  intro: 'Tap a pin or a name to vote or comment.',
-  maxWalk: 'Max walk', rating: 'Rating', type: 'Type', any: 'Any', bars: 'Bars', restaurants: 'Restaurants',
-  bar: 'Bar', restaurant: 'Restaurant', reset: 'Reset', back: 'Station map', station: 'Station',
-  limit: (minutes: number) => `${minutes} min`,
-  score: (rating: number) => `${rating.toFixed(1)}+`,
-  results: (places: number, stations: number) => `${places} ${places === 1 ? 'place' : 'places'} at ${stations} ${stations === 1 ? 'station' : 'stations'}`,
-  empty: 'No places match. Try changing a filter or tap Reset.',
-  filtered: 'Showing filtered results.', edit: 'Change filters', none: 'No matches here.',
+  title: 'Station maps', choose: 'Choose a station', next: 'Next station', previous: 'Previous station',
+  stopName: (name: string) => name === 'Downers Grove Main Street' ? 'Downers Grove' : name === 'Chicago Union Station' ? 'Union Station' : name,
+  line: 'Stations along the line', close: 'Close details', intro: 'Tap a pin or a name for details and voting.',
+  maxWalk: 'Max walk', rating: 'Rating', reset: 'Reset', station: 'Station',
+  types: { drinks: 'Bars', food: 'Restaurants', activity: 'Activities' },
+  kind: { drinks: 'Bar', food: 'Restaurant', activity: 'Activity' },
+  limit: (minutes: number) => `≤ ${minutes} min`,
+  score: (rating: number) => rating ? `≥ ${rating.toFixed(1)} ★` : '> 0 ★',
+  results: (places: number, stations: number) => `${places} ${places === 1 ? 'suggestion' : 'suggestions'} at ${stations} ${stations === 1 ? 'station' : 'stations'}`,
+  comments: (n: number) => n === 1 ? '1 comment' : `${n} comments`,
+  count: (n: number) => n === 1 ? '1 place' : `${n} places`,
+  empty: 'No places match. Change a filter or tap Reset.',
   pin: (n: number, title: string) => `Pin ${n} · ${title}`,
   details: (type: string, rating: number, minutes: number) =>
     `${type} · ★ ${rating.toFixed(1)} · ${ideas.walk(minutes)}`,
-  walkNote: 'Estimated walks from the station. Crossings may add time.',
+  walkNote: 'Walks are estimates from the station. Crossings may add time.',
   routing: 'OSRM', fixMap: 'Fix the map',
   attribution: '© OpenStreetMap contributors', unavailable: 'Street map unavailable. Choose a place below.',
 };
+
+export type VenueType = keyof typeof ideaMap.types;
 
 // Metra GTFS stop coordinates in BNSF route order. Only stations with family suggestions.
 export type Point = [lat: number, lon: number];
 export const ideaStations: Record<string, Point> = {
   Aurora: [41.7608333, -88.3083333],
+  Naperville: [41.7797222, -88.1455556],
   Lisle: [41.7977778, -88.0719444],
   Belmont: [41.7952778, -88.0380556],
   'Downers Grove Main Street': [41.7952778, -88.0097222],
@@ -670,8 +676,10 @@ export const ideaStations: Record<string, Point> = {
   'Western Springs': [41.8088889, -87.9011111],
   'La Grange Road': [41.8158333, -87.8711111],
   Brookfield: [41.8219444, -87.8430556],
+  Hollywood: [41.8244444, -87.8338889],
   Riverside: [41.8272222, -87.8200000],
-  Berwyn: [41.8330556, -87.7936111]
+  Berwyn: [41.8330556, -87.7936111],
+  'Chicago Union Station': [41.8788889, -87.6388889]
 };
 
 export type Idea = {
@@ -679,7 +687,13 @@ export type Idea = {
   venue?: { station: string; point: Point; walkMin: number; rating: number; address: string; photo?: string; site?: string };
 };
 
-export const ideaSections: { id: string; nav: string; title: string; intro: string; items: Idea[] }[] = [
+// Short entries for the additional directory suggestions. IDs stay stable across edits.
+function place(id: string, title: string, station: string, point: Point, walkMin: number,
+  rating: number, address: string, text = ''): Idea {
+  return { id, title, text, venue: { station, point, walkMin, rating, address } };
+}
+
+export const ideaSections: { id: 'rules' | VenueType; nav?: string; title?: string; intro?: string; items: Idea[] }[] = [
   {
     id: 'rules', nav: 'Commandments', title: 'Commandments', intro: 'Vote on our rules. Nothing’s carved in stone.',
     items: [
@@ -691,7 +705,7 @@ export const ideaSections: { id: string; nav: string; title: string; intro: stri
     ]
   },
   {
-    id: 'drinks', nav: 'Bars', title: 'Bars near the train', intro: 'From Aurora toward Chicago. Pick as many as you like for either direction.',
+    id: 'drinks',
     items: [
       { id: 'roundhouse', title: 'Two Brothers Roundhouse', text: 'Start or finish the trip in a historic railroad roundhouse.', venue: {
         station: 'Aurora', point: [41.7606176, -88.3089262], walkMin: 3, rating: 4.4, address: '205 N Broadway, Aurora' } },
@@ -715,11 +729,44 @@ export const ideaSections: { id: string; nav: string; title: string; intro: stri
       { id: 'catrina', title: 'Catrina Tequila Bar', text: 'A change from beer with margaritas near the station.', venue: {
         station: 'Riverside', point: [41.827915, -87.8194512], walkMin: 2, rating: 4.8, address: '7 Longcommon Rd, Riverside' } },
       { id: 'flapjack', title: 'Flapjack Brewery', text: 'Split a wood-fired pizza with a round of house beers.', venue: {
-        station: 'Berwyn', point: [41.8333904, -87.7945749], walkMin: 2, rating: 4.7, address: '6833 Stanley Ave, Berwyn' } }
+        station: 'Berwyn', point: [41.8333904, -87.7945749], walkMin: 2, rating: 4.7, address: '6833 Stanley Ave, Berwyn' } },
+      place('tavern-on-broadway', 'Tavern On Broadway', 'Aurora', [41.7578911, -88.3125128], 8, 4.7, '24 N Broadway, Aurora'),
+      place('french-75', 'French 75', 'Aurora', [41.7574395, -88.313127], 10, 4.9, '56 E Galena Blvd, Aurora'),
+      place('ballydoyle', 'Ballydoyle', 'Aurora', [41.7593022, -88.3149973], 11, 4, '28 W New York St, Aurora'),
+      place('northcott-liquorette', 'Northcott Liquorette', 'Naperville', [41.7712964, -88.1492456], 16, 4.2, '40 W Chicago Ave, Naperville'),
+      place('quigleys-irish-pub', 'Quigley’s Irish Pub', 'Naperville', [41.7730688, -88.146332], 12, 4.5, '43 E Jefferson Ave, Naperville'),
+      place('evviva-bar-eatery', 'Evviva! Bar & Eatery', 'Lisle', [41.7969987, -88.0738712], 4, 4.4, '1017 Front St, Lisle'),
+      place('nels-old-time-inn', 'Nels Old Time Inn', 'Lisle', [41.7965641, -88.0741842], 5, 4.4, '4907 Main St, Lisle'),
+      place('urban-wine-kitchen', 'Urban Wine + Kitchen', 'Lisle', [41.7993731, -88.0749434], 7, 4.3, '4738 Main St, Lisle'),
+      place('pierce-tavern', 'Pierce Tavern', 'Downers Grove Main Street', [41.793879, -88.010146], 3, 4.6, '5135 Main St, Downers Grove'),
+      place('another-round-bar-grill', 'Another Round Bar & Grill', 'Downers Grove Main Street', [41.7934716, -88.009923], 4, 4.2, '5141 Main St, Downers Grove'),
+      place('cellar-door', 'Cellar Door', 'Downers Grove Main Street', [41.7932881, -88.0105318], 4, 4.6, '5150 Main St A, Downers Grove'),
+      place('ballydoyle-irish-pub-restaurant', 'Ballydoyle Irish Pub & Restaurant', 'Downers Grove Main Street', [41.7929917, -88.0100541], 5, 4.3, '5157 Main St, Downers Grove'),
+      place('whiskey-hill-brewery-kitchen', 'Whiskey Hill Brewery & Kitchen', 'Westmont', [41.795105, -87.9758279], 4, 4, '5 W Quincy St, Westmont'),
+      place('rail-rye-westmont', 'Rail & Rye Westmont', 'Westmont', [41.7950118, -87.9757585], 4, 4.2, '7 W Quincy St, Westmont'),
+      place('pot-belly-pub', 'Pot Belly Pub', 'Westmont', [41.7968244, -87.9756082], 5, 4.2, '24 N Cass Ave, Westmont'),
+      place('the-country-house', 'The Country House', 'Clarendon Hills', [41.78853, -87.9551443], 17, 4.5, '241 55th St, Clarendon Hills'),
+      place('fuller-house', 'Fuller House', 'Hinsdale', [41.8017978, -87.9275868], 3, 4.5, '35 E 1st St, Hinsdale'),
+      place('hillgrove-tap', 'Hillgrove Tap', 'Western Springs', [41.8101098, -87.8989214], 4, 4.4, '800 Hillgrove Ave, Western Springs'),
+      place('palmer-place', 'Palmer Place', 'La Grange Road', [41.8134995, -87.8699741], 6, 4.2, '56 LaGrange Rd, La Grange'),
+      place('milk-money-brewing', 'Milk Money Brewing', 'La Grange Road', [41.8131161, -87.8691878], 8, 4.3, '75 LaGrange Rd, La Grange'),
+      place('phil-s-sports-bar-grill', 'Phil’s Sports Bar & Grill', 'Brookfield', [41.8213889, -87.8441667], 2, 4.2, '8901 Burlington Ave, Brookfield'),
+      place('sebastian-s-ale-and-whiskey-house', 'Sebastian’s Ale and Whiskey House', 'Brookfield', [41.822434, -87.844508], 3, 4.3, '8900 Fairview Ave, Brookfield'),
+      place('the-little-owl-social-pub', 'The Little Owl Social Pub', 'Brookfield', [41.8227511, -87.8444205], 3, 4.6, '3747 Grand Blvd, Brookfield'),
+      place('pub-78', 'Pub 78', 'Brookfield', [41.8231925, -87.8448257], 4, 4.7, '3733 Grand Blvd, Brookfield'),
+      place('ryan-s-public-house', 'Ryan’s Public House', 'Brookfield', [41.8169326, -87.8462828], 11, 4.5, '8942 Ogden Ave, Brookfield'),
+      place('vinette', 'Vinette', 'Riverside', [41.8271165, -87.820115], 2, 5, '90 Bloomingbank Rd, Riverside'),
+      place('quincy-street-distillery', 'Quincy Street Distillery', 'Riverside', [41.8272858, -87.8174667], 4, 4.7, '39 E Quincy St, Riverside'),
+      place('the-garage-smoke-house-bar', 'The Garage Smoke House & Bar', 'Berwyn', [41.8339322, -87.7942764], 2, 4.2, '3202 Grove Ave, Berwyn'),
+      place('windsor-tap', 'Windsor Tap', 'Berwyn', [41.8339412, -87.7944765], 3, 4.7, '6840 32nd St, Berwyn'),
+      place('george-s-tavern', 'George’s Tavern', 'Berwyn', [41.8338558, -87.7925875], 2, 4.4, '6741 Stanley Ave, Berwyn'),
+      place('lavergne-s-tavern', 'Lavergne’s Tavern', 'Berwyn', [41.8342247, -87.7877887], 8, 4.5, '6546 Windsor Ave, Berwyn'),
+      place('little-toasted', 'Little Toasted', 'Chicago Union Station', [41.8776503, -87.6386301], 3, 4.3, '300 S Riverside Plaza, Chicago'),
+      place('slightly-toasted', 'Slightly Toasted', 'Chicago Union Station', [41.8824347, -87.6413706], 8, 4.3, '22 N Clinton St, Chicago')
     ]
   },
   {
-    id: 'food', nav: 'Dinner', title: 'Where should we eat?', intro: 'Pick a dinner spot and flag anything we should check before booking.',
+    id: 'food',
     items: [
       { id: 'giordanos', title: 'Giordano’s', text: 'Chicago-style stuffed deep dish. Allow extra time for the pizza to bake.', venue: {
         station: 'Downers Grove Main Street', point: [41.7945616, -88.0102183], walkMin: 2, rating: 4.3, address: '5115 Main St, Downers Grove',
@@ -734,7 +781,62 @@ export const ideaSections: { id: string; nav: string; title: string; intro: stri
       { id: 'kama', title: 'Kama', text: 'Indian curries and naan, a short walk from Barrel House Social.', venue: {
         station: 'La Grange Road', point: [41.8155616, -87.8694034], walkMin: 3, rating: 4.5, address: '9 S La Grange Rd, La Grange' } },
       { id: 'gaia', title: 'Gaia Ristorante Italiano', text: 'Pasta by the tracks, close enough to pair with Flapjack Brewery.', venue: {
-        station: 'Berwyn', point: [41.8328081, -87.7941921], walkMin: 1, rating: 4.6, address: '6822 Windsor Ave, Berwyn' } }
+        station: 'Berwyn', point: [41.8328081, -87.7941921], walkMin: 1, rating: 4.6, address: '6822 Windsor Ave, Berwyn' } },
+      place('jake-s-bagels-deli', 'Jake’s Bagels & Deli', 'Aurora', [41.7606392, -88.3102035], 5, 4.8, '220 N Broadway, Aurora'),
+      place('la-quinta-de-los-reyes-aurora', 'La Quinta de los Reyes Aurora', 'Aurora', [41.758438, -88.312187], 8, 4.1, '36 E New York St, Aurora'),
+      place('amore-mio-restaurant-piano-bar', 'Amore Mio Restaurant & Piano Bar', 'Aurora', [41.7596554, -88.3148724], 11, 4.1, '33 W New York St, Aurora'),
+      place('alice-s-corner-bolivian-cuisine', 'Alice’s Corner Bolivian Cuisine', 'Aurora', [41.7597565, -88.3150827], 12, 4.9, '37 W New York St, Aurora'),
+      place('craft-urban-aurora', 'Craft Urban Aurora', 'Aurora', [41.75746, -88.316293], 14, 4.4, '41 S Stolp Ave, Aurora'),
+      place('rosebud-naperville', 'Rosebud Naperville', 'Naperville', [41.771204, -88.147812], 15, 4.1, '22 E Chicago Ave, Naperville'),
+      place('luigi-s-pasta-pizza', 'Luigi’s Pasta & Pizza', 'Lisle', [41.7992653, -88.0750179], 8, 4.8, '4740 Main St Unit B, Lisle'),
+      place('yerbabuena-mexican-cuisine', 'Yerbabuena Mexican Cuisine', 'Lisle', [41.799529, -88.0749597], 7, 4.3, '4734 Main St, Lisle'),
+      place('the-fat-guy-sandwich-shop', 'The Fat Guy Sandwich Shop', 'Lisle', [41.8003957, -88.0749947], 9, 4.9, '4714 Main St, Lisle'),
+      place('raymes-steak-fish-house', 'Raymes Steak & Fish House', 'Lisle', [41.7978585, -88.0765959], 10, 4.3, '4801 Lincoln Ave, Lisle'),
+      place('dans-pizza', 'Dan’s Pizza', 'Belmont', [41.7859911, -88.0510663], 30, 4.7, '2738 Maple Ave, Downers Grove'),
+      place('entourage-downers-grove', 'Entourage Downers Grove', 'Downers Grove Main Street', [41.7950326, -88.0100982], 2, 4.7, '5101 Main St, Downers Grove'),
+      place('cadence-kitchen-co', 'Cadence Kitchen & Co', 'Downers Grove Main Street', [41.7948761, -88.0088261], 2, 4.6, '5101 Mochel Dr, Downers Grove'),
+      place('sushi-house', 'Sushi House', 'Downers Grove Main Street', [41.7961113, -88.0097383], 3, 4.4, '950 Warren Ave, Downers Grove'),
+      place('gia-mia-downers-grove', 'GIA MIA Downers Grove', 'Downers Grove Main Street', [41.7960612, -88.0102473], 2, 4.6, '994 Warren Ave, Downers Grove'),
+      place('the-foxtail', 'The Foxtail', 'Downers Grove Main Street', [41.7917162, -88.0099896], 7, 4.7, '5237 Main St, Downers Grove'),
+      place('tapatio-mexican-grill', 'Tapatío Mexican Grill', 'Westmont', [41.7950059, -87.9759908], 4, 4.5, '11 W Quincy St, Westmont'),
+      place('taurasi-restaurant', 'Taurasi Restaurant', 'Westmont', [41.796415, -87.975524], 5, 4.7, '14 N Cass Ave, Westmont'),
+      place('j-flemings-absolutely-delicious', 'J. Flemings Absolutely Delicious', 'Westmont', [41.7965767, -87.975492], 5, 4.4, '18 N Cass Ave, Westmont'),
+      place('dolce-restaurant-wine-bar', 'Dolce Restaurant & Wine Bar', 'Westmont', [41.796435, -87.9749843], 6, 4.6, '13 N Cass Ave, Westmont'),
+      place('kim-s-uncle-pizza', 'Kim’s Uncle Pizza', 'Westmont', [41.7999543, -87.9752734], 10, 4.4, '207 N Cass Ave, Westmont'),
+      place('il-mio', 'Il Mio', 'Clarendon Hills', [41.7959166, -87.954711], 4, 4.3, '30 S Prospect Ave, Clarendon Hills'),
+      place('petite-vie', 'Petite Vie', 'Western Springs', [41.8086899, -87.9008953], 2, 4.7, '909 Burlington Ave, Western Springs'),
+      place('lucca-s-pizzeria-ristorante', 'Lucca’s Pizzeria & Ristorante', 'La Grange Road', [41.8154263, -87.8712069], 2, 4.3, '108 W Burlington Ave, La Grange'),
+      place('wooden-paddle', 'Wooden Paddle', 'La Grange Road', [41.8150441, -87.8708647], 3, 4.6, '23 Calendar Ave, La Grange'),
+      place('fourteensixteen', 'fourteensixteen', 'La Grange Road', [41.8147736, -87.8703621], 4, 4.5, '14 Calendar Ave, La Grange'),
+      place('gp-italiano', 'GP Italiano', 'La Grange Road', [41.8158935, -87.8692837], 3, 4.4, '1 LaGrange Rd, La Grange'),
+      place('the-elm', 'The Elm', 'La Grange Road', [41.8140877, -87.8707987], 4, 4.4, '23 W Harris Ave, La Grange'),
+      place('brookfield-breakfast', 'Brookfield Breakfast', 'Brookfield', [41.8226681, -87.8441542], 3, 4.5, '3755 Grand Blvd, Brookfield'),
+      place('paisans-pizzeria', 'Paisans Pizzeria', 'Brookfield', [41.8231192, -87.8456037], 5, 4.3, '3720 Grand Blvd, Brookfield'),
+      place('london-ice-cream-shop', 'London Ice Cream Shop', 'Riverside', [41.827975, -87.8205338], 3, 4.9, '38 East Ave, Riverside'),
+      place('la-estancia', 'La Estancia', 'Riverside', [41.8280687, -87.8203652], 3, 4.4, '25 Forest Ave, Riverside'),
+      place('empanadus', 'Empanadus', 'Riverside', [41.8280316, -87.8191565], 3, 4.5, '7 E Burlington St, Riverside'),
+      place('la-barra-riverside', 'La Barra Riverside', 'Riverside', [41.8282687, -87.8194999], 3, 4.3, '2 E Burlington St, Riverside'),
+      place('the-chew-chew', 'The Chew Chew', 'Riverside', [41.8282991, -87.8180237], 4, 4.6, '33 E Burlington St, Riverside'),
+      place('el-rey-restaurant-bar', 'El Rey Restaurant & Bar', 'Berwyn', [41.8326391, -87.7930753], 2, 4.9, '3240 S Oak Park Ave, Berwyn'),
+      place('d-cache-latin-cafe', 'D’Cache Latin Cafe', 'Berwyn', [41.8324473, -87.7930156], 3, 4.6, '3246 S Oak Park Ave #3244, Berwyn'),
+      place('la-malquerida-latin-fusion-berwyn', 'La Malquerida Latin Fusion Berwyn', 'Berwyn', [41.832447, -87.7955169], 3, 4.5, '6906 Windsor Ave, Berwyn'),
+      place('carbone-pizzeria-americano', 'Carbone Pizzeria Americano', 'Berwyn', [41.8320038, -87.7971976], 5, 4.9, '6950 Windsor Ave, Berwyn'),
+      place('canal-street-eatery-and-market', 'Canal Street Eatery and Market', 'Chicago Union Station', [41.877212, -87.6400529], 4, 4.3, '314 S Canal St, Chicago'),
+      place('lou-mitchell-s', 'Lou Mitchell’s', 'Chicago Union Station', [41.8779176, -87.6421428], 5, 4.6, '565 W Jackson Blvd, Chicago'),
+      place('sepia', 'Sepia', 'Chicago Union Station', [41.8839596, -87.6425789], 12, 4.6, '123 N Jefferson St, Chicago'),
+      place('greek-islands', 'Greek Islands', 'Chicago Union Station', [41.8790063, -87.6475439], 11, 4.6, '200 S Halsted St, Chicago')
+    ]
+  },
+  {
+    id: 'activity',
+    items: [
+      place('aurora-regional-fire-museum', 'Aurora Regional Fire Museum', 'Aurora', [41.758242, -88.311405], 7, 4.7, '53 N Broadway, Aurora', 'Explore the old fire station and its collection of fire engines.'),
+      place('paramount-theatre', 'Paramount Theatre', 'Aurora', [41.757787, -88.31458], 11, 4.8, '23 E Galena Blvd, Aurora', 'Check showtimes and tickets before adding a performance to our day.'),
+      place('dupage-childrens-museum', 'DuPage Children’s Museum', 'Naperville', [41.778596, -88.14816], 5, 4.4, '301 N Washington St, Naperville', 'A hands-on museum stop for anyone bringing kids.'),
+      place('tivoli', 'Tivoli Theatre', 'Downers Grove Main Street', [41.795958, -88.009175], 4, 4.8, '5021 Highland Ave, Downers Grove', 'Catch a movie if we have a long break between trains.'),
+      place('la-grange-theatre', 'La Grange Theatre', 'La Grange Road', [41.812649, -87.869771], 7, 4.6, '80 S La Grange Rd, La Grange', 'Check the movie times before voting for a matinee.'),
+      place('brookfield-zoo-chicago', 'Brookfield Zoo Chicago', 'Hollywood', [41.830707, -87.8320922], 12, 4.5, '3100 Golf Rd, Brookfield', 'Allow time for the walk to the gate and a longer visit inside.'),
+      place('skydeck-chicago', 'Skydeck Chicago', 'Chicago Union Station', [41.878876, -87.635915], 5, 4.6, '233 S Wacker Dr, Chicago', 'The walk starts at the Jackson Boulevard exit. Check entry times and tickets first.')
     ]
   }
 ];

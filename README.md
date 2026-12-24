@@ -103,21 +103,42 @@ identity. These are informal preferences. Rolling limits per minute are 10 comme
 and 90 reads per address, with page-wide caps of 60, 240 and 600 respectively. The web server
 also limits direct page loads to 90 per address and 600 in total per minute.
 
-The Maps shortcut at `/ideas#maps` shows one BNSF station at a time in route order. Its maximum walk time,
-minimum rating and type filters also apply to the voting cards. Browsing or filtering leaves the
-commandments and unsent comments intact. The map loads only the visible station's street tiles
-from [OpenStreetMap](https://operations.osmfoundation.org/policies/tiles/). Each tile request
-sends the page origin. The numbered venue links also work without street tiles.
+The Station maps shortcut at `/ideas#maps` shows a curated directory, independent of any
+saved itinerary. It includes 99 suggestions at 15 BNSF stations. The default maximum walk is
+30 minutes, the rating must be above zero, and all three categories are checked. The horizontal
+line lists matching stations in travel order with their counts. A pin or numbered row opens the
+same venue dialog. Closing it preserves an unsent comment for that venue while the page stays open.
+When two markers would overlap, a connector marks the original position. The numbered rows work
+without map tiles. Only the visible map requests tiles from
+[OpenStreetMap](https://operations.osmfoundation.org/policies/tiles/), sending the page origin.
 
-Station locations come from Metra GTFS. Venue ratings and coordinates are December 2026 snapshots from the planner's venue directory and
-public listings for [Belmont](https://tapped.steve.ly/bar/blume-ferris-public-house),
-[Clarendon Hills](https://letsgonook.com/chicago-il/bars/the-open-door-taproom-bottle-shop-53268/),
-[Hinsdale](https://gql.hungru.co/restaurants/vistro-prime-hinsdale) and
-[Western Springs](https://restaurantguru.com/Davanti-Enoteca-Chicago-3).
-Each `walkMin` is a December 2026 snapshot of the [OSRM foot route](https://routing.openstreetmap.de/about.html)
-from the station pin to the venue pin, using OpenStreetMap data. Round the duration up to the next
-whole minute. The map, venue cards and maximum walk filter share this value. Refresh it if a pin
-changes. Platform access and crossing delays can vary. Selected photos load from venue
+Station locations come from Metra GTFS. Venue ratings and coordinates are December 2026 snapshots
+from the planner's venue directory and the following public listings.
+
+- [Blume & Ferris](https://tapped.steve.ly/bar/blume-ferris-public-house),
+  [The Open Door](https://letsgonook.com/chicago-il/bars/the-open-door-taproom-bottle-shop-53268/),
+  [Vistro Prime](https://gql.hungru.co/restaurants/vistro-prime-hinsdale),
+  [Davanti Enoteca](https://restaurantguru.com/Davanti-Enoteca-Chicago-3)
+- [Fuller House](https://restaurantguru.com/Fuller-House-Chicago),
+  [The Country House](https://restaurantguru.com/Country-House-Chicago),
+  [Il Mio](https://restaurantguru.com/IL-Mio-Italian-Restaurant-Clarendon-Hills),
+  [Quigley’s](https://restaurantguru.com/Quigleys-Irish-Pub-Naperville),
+  [Petite Vie](https://restaurantguru.com/Petite-Vie-Brasserie-Western-Springs),
+  [Dan’s Pizza](https://restaurantguru.com/Dans-Pizza-Chicago),
+  [Hillgrove Tap](https://restaurantguru.com/Hillgrove-Tap-Western-Springs),
+  [Rosebud](https://wanderlog.com/place/details/2642405/rosebud-naperville)
+- [Aurora Regional Fire Museum](https://wanderlog.com/place/details/297036/aurora-regional-fire-museum),
+  [Paramount Theatre](https://wanderlog.com/place/details/297032/paramount-theatre),
+  [DuPage Children’s Museum](https://wanderlog.com/place/details/277421/dupage-childrens-museum),
+  [Tivoli Theatre](https://wanderlog.com/place/details/246116/classic-cinemas-tivoli-theatre),
+  [La Grange Theatre](https://wanderlog.com/place/details/364970/classic-cinemas-la-grange-xq),
+  [Skydeck Chicago](https://wanderlog.com/place/details/2070/skydeck)
+
+For `walkMin`, use the [OSRM foot route](https://routing.openstreetmap.de/about.html) from the
+station pin to the venue pin, rounded up to a whole minute. The one exception is the
+[Skydeck's published estimate](https://theskydeck.com/group-information/) from Union Station,
+as the routing engine returned a long detour across the river. Recheck the walk if a pin changes.
+Platform access and crossing delays can vary. Selected photos load from venue
 websites with no referrer. Private uploads, cached place files and live Places lookups stay out of the page.
 
 ## Getting started
@@ -151,7 +172,7 @@ users see. Bars and restaurants keep their plain names.
 
 | Developer term | UI label | Origin | Notes |
 |---|---|---|---|
-| Public suggestions | **Help pick our stops** | Plain | Share `/ideas` with Copy link. Like or comment on the Chug-a-Lug Commandments, bars and dinner ideas. |
+| Public suggestions | **Help pick our stops** | Plain | Share `/ideas` with Copy link. Like or comment on the Chug-a-Lug Commandments, bars, restaurants and activities. |
 | Planning phase | **Route Planner** | Plain | |
 | Itinerary draft | **Draft** | Plain | |
 | Favorite route | **The Favorite Route** | Plain | The bottom tab and its page stay **The Route** |

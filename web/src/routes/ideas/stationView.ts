@@ -1,4 +1,4 @@
-import type { Point } from '$lib/labels';
+import type { Idea, Point, VenueType } from '$lib/labels';
 
 // North-up Web Mercator. One fixed close-up lets people scroll the page over the
 // map without accidentally panning it or losing the train station.
@@ -20,18 +20,42 @@ export function stationView(points: Point[], width: number, height: number) {
   const world = tile * 2 ** z;
   const left = Math.round((west + east) * world / 2 - width / 2);
   const top = Math.round((north + south) * world / 2 - (height - bottomInset) / 2);
-  const pins = projected.map(p => ({ x: Math.round(p.x * world - left), y: Math.round(p.y * world - top) }));
+  const targets = projected.map(p => ({ x: Math.round(p.x * world - left), y: Math.round(p.y * world - top) }));
   const tiles = [];
   for (let x = Math.floor(left / tile); x * tile < left + width; x++) {
     for (let y = Math.floor(top / tile); y * tile < top + height; y++) {
       tiles.push({ x: x * tile - left, y: y * tile - top, url: `https://tile.openstreetmap.org/${z}/${x}/${y}.png` });
     }
   }
-  return { tiles, pins };
+  return { tiles, targets, pins: separate(targets, width, height) };
 }
 
-export type MapPlace = {
-  id: string; title: string; type: string;
-  station: string; point: Point; rating: number; walkMin: number;
-};
-export type Filters = { maxWalk: number; rating: number; type: string };
+type Pixel = { x: number; y: number };
+
+// Keep the station fixed. When markers would overlap, use the closest free
+// position on an expanding ring and draw a connector to the original point.
+function separate(targets: Pixel[], width: number, height: number) {
+  const pins: Pixel[] = [];
+  for (const target of targets) {
+    const clear = (x: number, y: number) => pins.every(p => Math.hypot(x - p.x, y - p.y) >= 38);
+    let pin = target;
+    if (!clear(pin.x, pin.y)) {
+      search: for (let radius = 4; radius <= Math.max(width, height); radius += 4) {
+        const steps = Math.ceil(radius * Math.PI / 3);
+        for (let i = 0; i < steps; i++) {
+          const angle = i * Math.PI * 2 / steps;
+          const x = target.x + Math.round(radius * Math.cos(angle));
+          const y = target.y + Math.round(radius * Math.sin(angle));
+          if (x >= 28 && x <= width - 28 && y >= 28 && y <= height - 44 && clear(x, y)) {
+            pin = { x, y };
+            break search;
+          }
+        }
+      }
+    }
+    pins.push(pin);
+  }
+  return pins;
+}
+
+export type MapPlace = Idea & { type: VenueType; venue: NonNullable<Idea['venue']> };

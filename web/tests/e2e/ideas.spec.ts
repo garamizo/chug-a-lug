@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { login } from './helpers';
+import { ideaSections, ideaStations } from '../../src/lib/labels';
 
 test.beforeEach(async ({ page }) => {
   await page.route('https://tile.openstreetmap.org/**', r => r.abort());
@@ -33,6 +34,9 @@ test('a family member can vote, discuss one paragraph or venue, and come back wi
   await expect(page.getByText(/public.*personal information/i)).toBeVisible();
   const walk = page.getByTestId('idea-walk');
   const like = walk.getByRole('button', { name: /Like/ });
+  const size = await like.boundingBox();
+  expect(size!.width).toBeLessThan(125);
+  expect(size!.height).toBeLessThanOrEqual(40);
   await like.click();
   await expect(like).toHaveAttribute('aria-pressed', 'true');
   await expect(like).toContainText('Liked');
@@ -48,6 +52,9 @@ test('a family member can vote, discuss one paragraph or venue, and come back wi
   await expect(like).toHaveAttribute('aria-pressed', 'false');
   await walk.getByRole('button', { name: /Comment/ }).click();
   await expect(walk.getByText('Pip', { exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Station maps' }).click();
+  await page.getByLabel('Choose a station').selectOption('Downers Grove Main Street');
+  await page.getByTestId('venue-giordanos').click();
   const pizza = page.getByTestId('idea-giordanos');
   await pizza.getByText(/Giordano/).first().click();
   await expect(pizza.getByLabel('Name')).toHaveValue('Pip');
@@ -56,7 +63,7 @@ test('a family member can vote, discuss one paragraph or venue, and come back wi
   await pizza.locator('textarea').fill('Deep dish!');
   await pizza.getByRole('button', { name: 'Post comment' }).click();
   await expect(pizza.getByText('Anonymous')).toBeVisible();
-  await expect(page).toHaveURL(/\/ideas$/);
+  await expect(page).toHaveURL(/\/ideas#maps$/);
 });
 
 test('members preview their public name and can retry a throttled comment without losing it', async ({ page }) => {
@@ -80,7 +87,9 @@ test('members preview their public name and can retry a throttled comment withou
 test('section shortcuts and tapping a suggestion bring the right discussion into view', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 560 });
   await page.goto('/ideas');
-  await page.getByRole('link', { name: 'Dinner', exact: true }).click();
+  await page.getByRole('link', { name: 'Station maps' }).click();
+  await page.getByLabel('Choose a station').selectOption('Downers Grove Main Street');
+  await page.getByTestId('venue-giordanos').click();
   const pizza = page.getByTestId('idea-giordanos');
   await pizza.getByText('Giordano’s', { exact: true }).click();
   await expect(pizza.locator('textarea')).toBeInViewport({ ratio: 0.9 });
@@ -102,67 +111,95 @@ test('a reader sees other people’s comments and the updated count when opening
   await expect(topic.getByRole('button', { name: /Close/ })).toContainText('1');
 });
 
-test('station maps link the right pins to vote cards and filter the whole trip', async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 560 });
+test('the horizontal line and explicit filters show every matching suggestion at the selected station', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 650 });
   await page.route('https://tile.openstreetmap.org/**', r => r.fulfill({
     contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"/>'
   }));
-  await page.goto('/ideas');
-  await page.getByRole('link', { name: 'Maps', exact: true }).click();
+  await page.goto('/ideas#maps');
   const maps = page.getByRole('region', { name: 'Station maps' });
   const station = maps.getByLabel('Choose a station');
-  await expect(station.locator('option')).toHaveCount(12);
-  await expect(station).toHaveValue('Aurora');
-  await maps.getByRole('button', { name: 'Next station' }).click();
-  await expect(station).toHaveValue('Lisle');
-  await maps.getByRole('button', { name: 'Previous station' }).click();
-  await expect(station).toHaveValue('Aurora');
-  await station.selectOption('Downers Grove Main Street');
-  const pizza = page.getByTestId('idea-giordanos');
-  const pin = maps.getByRole('link', { name: /Pin .*Giordano/ });
-  await expect(maps.getByRole('link', { name: /Pin / })).toHaveCount(2);
-  await pin.click();
-  await expect(pizza).toBeInViewport();
-  await pizza.getByRole('button', { name: /Comment/ }).click();
-  await pizza.locator('textarea').fill('How long for pizza?');
-  await pizza.getByRole('link', { name: 'Station map' }).click();
-  await expect(station).toHaveValue('Downers Grove Main Street');
-  await expect(maps.getByRole('link', { name: /Giordano.*Restaurant/ })).toContainText('2 min walk');
-  await expect(pizza).toContainText('2 min walk');
-  await expect(page.locator('main')).not.toContainText(/\b\d+ m\b|straight.line/i);
+  const track = maps.getByRole('group', { name: 'Stations along the line' });
   const walk = maps.getByLabel('Max walk');
-  await walk.selectOption({ label: '5 min' });
-  await expect(page.getByTestId('idea-whiskey')).toBeHidden();
-  await expect(page.getByTestId('idea-blume')).toBeHidden();
-  await expect(page.getByTestId('idea-johnnys')).toBeVisible();
-  await expect(station.locator('option')).toHaveCount(10);
-  await station.selectOption('Berwyn');
-  await walk.selectOption({ label: '1 min' });
-  await expect(maps.getByRole('link', { name: /Pin / })).toHaveCount(1);
-  await expect(maps.getByRole('link', { name: /Pin .*Gaia/ })).toBeVisible();
-  await expect(maps.getByText('Restaurant', { exact: true })).toBeVisible();
-  await expect(maps.getByText('Bar', { exact: true })).toHaveCount(0);
-  await expect(page.getByTestId('idea-flapjack')).toBeHidden();
-  await walk.selectOption({ label: '2 min' });
-  await maps.getByLabel('Rating').selectOption({ label: '4.7+' });
-  await expect(pizza).toBeHidden();
-  await expect(station.locator('option')).toHaveCount(3);
-  await maps.getByLabel('Type').selectOption({ label: 'Restaurants' });
+  const rating = maps.getByLabel('Rating');
+  await expect(walk).toHaveValue('30');
+  await expect(rating).toHaveValue('0');
+  await expect(maps.getByRole('checkbox', { checked: true })).toHaveCount(3);
+  await expect(station).toHaveValue('Aurora');
+  await expect(track.getByRole('button', { name: /Aurora/ })).toHaveAttribute('aria-current', 'true');
+  const venues = ideaSections.flatMap(s => s.items).filter(i => i.venue);
+  await expect(maps.getByRole('status')).toContainText(`${venues.length} suggestions`);
+  for (const name of Object.keys(ideaStations)) {
+    await station.selectOption(name);
+    const count = venues.filter(i => i.venue!.station === name).length;
+    await expect(maps.getByRole('button', { name: /^Pin / })).toHaveCount(count);
+    await expect(maps.locator('[data-testid^="venue-"]')).toHaveCount(count);
+  }
+  await station.selectOption('Aurora');
+  await expect(maps.getByTestId('venue-roundhouse')).toBeVisible();
+  await maps.getByRole('button', { name: 'Next station' }).click();
+  await expect(station).toHaveValue('Naperville');
+  await expect(track.getByRole('button', { name: /Naperville/ })).toBeInViewport();
+  await maps.getByRole('button', { name: 'Previous station' }).click();
+  await track.getByRole('button', { name: /Lisle/ }).click();
+  await expect(station).toHaveValue('Lisle');
+  await expect(maps.getByTestId('venue-whiskey')).toBeVisible();
+  await walk.selectOption('5');
+  await expect(maps.getByTestId('venue-whiskey')).toBeHidden();
+  await station.selectOption('Downers Grove Main Street');
+  await expect(maps.getByTestId('venue-giordanos')).toBeVisible();
+  await expect(maps.getByTestId('venue-orange')).toBeVisible();
+  await rating.selectOption('4.5');
+  await expect(maps.getByTestId('venue-giordanos')).toBeHidden();
+  await expect(maps.getByTestId('venue-orange')).toBeVisible();
+  await maps.getByRole('checkbox', { name: 'Bars' }).uncheck();
+  await maps.getByRole('checkbox', { name: 'Restaurants' }).uncheck();
+  await expect(maps.getByTestId('venue-orange')).toBeHidden();
+  await expect(maps.getByTestId('venue-tivoli')).toBeVisible();
+  await maps.getByTestId('venue-tivoli').click();
+  const modal = page.getByRole('dialog');
+  await expect(modal).toContainText('Tivoli Theatre');
+  await modal.getByRole('button', { name: /Like/ }).click();
+  await expect(modal.getByRole('button', { name: /Liked/ })).toBeVisible();
+  await modal.getByRole('button', { name: 'Close details' }).click();
+  await maps.getByRole('checkbox', { name: 'Activities' }).uncheck();
   await expect(maps.getByText(/No places match/)).toBeVisible();
-  await expect(page.getByTestId('idea-walk')).toBeVisible();
   await maps.getByRole('button', { name: 'Reset' }).click();
-  await expect(station.locator('option')).toHaveCount(12);
-  await expect(pizza.locator('textarea')).toHaveValue('How long for pizza?');
-  await maps.getByLabel('Type').selectOption({ label: 'Restaurants' });
-  await expect(station.locator('option')).toHaveCount(6);
-  await expect(page.getByTestId('idea-orange')).toBeHidden();
-  await expect(pizza).toBeVisible();
+  await expect(maps.getByRole('checkbox', { checked: true })).toHaveCount(3);
+  await expect(walk).toHaveValue('30');
+  await expect(rating).toHaveValue('0');
+  await expect(station.locator('option')).toHaveCount(Object.keys(ideaStations).length);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });
 
-test('a missing street map still leaves the venue links usable', async ({ page }) => {
+test('pins and compact rows open the same details and preserve votes, drafts, and map position', async ({ page }) => {
+  await page.route('https://tile.openstreetmap.org/**', r => r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"/>' }));
+  await page.goto('/ideas#maps');
+  const maps = page.getByRole('region', { name: 'Station maps' });
+  await maps.getByLabel('Choose a station').selectOption('Downers Grove Main Street');
+  const pin = maps.getByRole('button', { name: /Pin .*Orange & Brew/ });
+  const modal = page.getByRole('dialog');
+  await expect(page.getByTestId('idea-orange')).toHaveCount(0);
+  await pin.click();
+  await expect(modal).toContainText('Orange & Brew');
+  await modal.getByRole('button', { name: /Comment/ }).click();
+  await modal.locator('textarea').fill('Who likes a taproom?');
+  await page.keyboard.press('Escape');
+  await expect(modal).toBeHidden();
+  await expect(pin).toBeFocused();
+  await maps.getByTestId('venue-giordanos').click();
+  await modal.getByRole('button', { name: /Comment/ }).click();
+  await expect(modal.locator('textarea')).toHaveValue('');
+  await page.keyboard.press('Escape');
+  await maps.getByTestId('venue-orange').click();
+  await modal.getByRole('button', { name: /Comment/ }).click();
+  await expect(modal.locator('textarea')).toHaveValue('Who likes a taproom?');
+  await expect(page.locator('main')).not.toContainText(/\b\d+ m\b|straight.line/i);
+});
+
+test('a missing street map still leaves venue buttons usable', async ({ page }) => {
   await page.goto('/ideas#maps');
   await expect(page.getByText(/Street map unavailable/)).toBeVisible();
-  await page.getByRole('link', { name: /Two Brothers Roundhouse/ }).click();
-  await expect(page.getByTestId('idea-roundhouse')).toBeInViewport();
+  await page.getByTestId('venue-roundhouse').click();
+  await expect(page.getByRole('dialog')).toContainText('Two Brothers Roundhouse');
 });
