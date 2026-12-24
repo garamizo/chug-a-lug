@@ -78,12 +78,18 @@
       {#if venue}
         <span class="station">{venue.station}</span>
       {/if}
-      {#if numeral}<span class="numeral" aria-hidden="true">{numeral}</span>{/if}
+      {#if numeral}<span class="numeral" class:long={numeral.length > 2} aria-hidden="true">{numeral}</span>{/if}
       <span class="title">{item.title}</span>
       {#if venue}
         <span class="details"><b>★ {venue.rating.toFixed(1)}</b> {ideas.walk(venue.walkMin)}</span>
       {/if}
-      {#if item.text}<span class="text">{item.text}</span>{/if}
+      {#if numeral}
+        <span class="text">
+          {#each item.text.split('**') as part, i}{#if i % 2}<strong>{part}</strong>{:else}{part}{/if}{/each}
+        </span>
+      {:else if item.text}
+        <span class="text">{item.text}</span>
+      {/if}
       {#if venue}<span class="address">{venue.address}</span>{/if}
     </span>
   </button>
@@ -158,15 +164,18 @@
   .photo img { position: absolute; width: 100%; height: 100%; object-fit: contain; }
   .words { display: grid; gap: 6px; padding: 16px; }
   .title { font-size: 20px; letter-spacing: -.02em; line-height: 1.25; }
-  .rule { border-color: #ad8341; background: #251f19; }
-  .rule .topic { background: linear-gradient(120deg, #f6dfab, #fff4d9 58%, #f9e5ba); color: #482519;
-    border-radius: 14px 14px 0 0; }
-  .rule .words { grid-template-columns: auto 1fr; align-items: center; gap: 8px 10px; padding: 17px 16px;
-    outline: 1px solid #c39758; outline-offset: -6px; border-radius: 14px 14px 0 0; }
+  .rule { border: 0; background: transparent; }
+  .rule.opened { background: #251f19; box-shadow: 0 0 0 1px #ad8341; }
+  .rule .topic { display: block; border: 1px solid #ad8341; background: linear-gradient(120deg, #f6dfab, #fff4d9 58%, #f9e5ba); color: #482519;
+    border-radius: 15px; }
+  .rule .words { grid-template-columns: auto 1fr; align-items: center; gap: 8px 10px; padding: 16px 16px 25px;
+    outline: 1px solid #c39758; outline-offset: -6px; border-radius: 14px; }
   .numeral { color: #fff1cb; background: #793321; border-radius: 50%; border: 3px double #f4d799;
-    font: bold 17px/32px Georgia, serif; width: 38px; text-align: center; }
+    font: bold 17px/32px Georgia, serif; width: 38px; text-align: center; white-space: nowrap; }
+  .numeral.long { font-size: 13px; }
   .rule .title { font: bold clamp(21px, 5.6vw, 27px)/1.12 Georgia, serif; letter-spacing: -.025em; text-wrap: balance; }
   .rule .text { grid-column: 1 / -1; color: #35291f; line-height: 1.4; }
+  .rule .text strong { display: inline-block; color: #752b15; font-weight: 800; }
   .station { color: #9ad8bd; font: 700 13px var(--mono); text-transform: uppercase; letter-spacing: .04em; }
   .details { color: #ddd; font-size: 14px; font-weight: 500; }
   .details b { color: var(--gold-soft); margin-right: 8px; }
@@ -174,13 +183,16 @@
   .links { display: flex; flex-wrap: wrap; gap: 0 12px; align-items: center; margin: -12px 16px 6px; font-size: 13px; }
   .links a { padding: 10px 0; color: #bbb; }
   .links a:last-child { margin-left: auto; color: var(--gold-soft); white-space: nowrap; font-size: 15px; }
-  .actions { display: flex; flex-wrap: wrap; padding: 6px 11px; gap: 7px; }
+  .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 10px auto; }
+  .rule .actions { position: relative; width: fit-content; margin: -14px auto 0; }
   .actions button, .refresh { display: flex; align-items: center; justify-content: center; gap: 6px; background: transparent;
     color: #eee; margin: 0; padding: 9px 3px; font-size: 16px; }
-  .actions button { width: auto; min-height: 36px; padding: 6px 11px; gap: 5px; font-size: 14px;
-    border: 1px solid #75674e; background: #ffffff08; border-radius: 18px; }
-  .actions :global(svg) { width: 16px; height: 16px; }
-  .actions span { font-size: 14px; padding: 1px 6px; border-radius: 12px; background: #ffffff20; }
+  .actions button { position: relative; width: auto; min-height: 28px; padding: 3px 8px; gap: 4px;
+    font-size: 13px; line-height: 18px; border: 1px solid #af935f; background: #251f19; border-radius: 16px; }
+  /* Extend the touch area beyond the small visible button. */
+  .actions button::after { content: ''; position: absolute; inset: -6px -3px; }
+  .actions :global(svg) { width: 14px; height: 14px; }
+  .actions span { font-size: 12px; line-height: 16px; padding: 0 5px; border-radius: 10px; background: #ffffff20; }
   .actions [aria-pressed=true] span { background: #0002; }
   .actions [aria-pressed] { color: var(--gold-soft); border-color: #ac8233; }
   .actions [aria-pressed=true] { color: #211606; background: var(--gold-soft); }

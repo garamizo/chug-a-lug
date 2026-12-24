@@ -622,7 +622,7 @@ export const ideas = {
   vote: 'Tap Like on as many ideas as you want.',
   discuss: 'Tap Comment to read or add a suggestion.',
   commandments: 'The Chug-a-Lug',
-  numerals: ['I', 'II', 'III', 'IV', 'V'],
+  numerals: ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'],
   close: 'Close', hideComments: 'Hide comments', posted: 'Comment posted.',
   jump: 'Jump to a section', share: 'Copy link', copied: 'Link copied', copyLink: 'Copy this link',
   notes: 'Suggested places only. Ratings are out of 5, checked in December 2026. Check holiday hours before we go.',
@@ -698,11 +698,16 @@ export const ideaSections: { id: 'rules' | VenueType; nav?: string; title?: stri
   {
     id: 'rules', nav: 'Commandments', title: 'Commandments', intro: 'Vote on our rules. Nothing’s carved in stone.',
     items: [
-      { id: 'walk', title: 'Thou shalt spare thy soles.', text: 'Walk no more than five minutes each way from the station.' },
-      { id: 'dinner', title: 'Thou shalt break bread.', text: 'Sit down for dinner together between 5 and 7 PM. What time works for you?' },
-      { id: 'bars', title: 'Thou shalt not stop at four.', text: 'Visit at least five bars. Two near the same station count as two.' },
-      { id: 'buffer', title: 'Thou shalt honor the timetable.', text: 'Get back to the platform ten minutes before each train leaves.' },
-      { id: 'other', title: 'Thou shalt speak thy mind.', text: 'What did we miss? Suggest another stop, a food preference or anything that would make the day easier.' }
+      { id: 'walk', title: 'Thou shalt spare thy soles.', text: 'Walk no more than **5 minutes** each way from the station.' },
+      { id: 'dinner', title: 'Thou shalt break bread.', text: 'Sit down for dinner together between **5 and 7 PM**. What time works for you?' },
+      { id: 'bars', title: 'Thou shalt not stop at four.', text: 'Visit **at least 5 bars**. Two near the same station count as two.' },
+      { id: 'buffer', title: 'Thou shalt honor the timetable.', text: 'Get back to the platform **10 minutes** before each train leaves.' },
+      { id: 'rating', title: 'Thou shalt heed the stars.', text: 'Choose places rated **4.0 stars or higher**. Know a hidden gem worth an exception?' },
+      { id: 'sightseeing', title: 'Thou shalt see the sights.', text: 'Is **one sightseeing stop** in Chicago worth a longer walk? **Macy’s windows** on State Street or a group photo at **the Bean**?' },
+      { id: 'budget', title: 'Thou shalt mind thy purse.', text: 'Set a **dinner budget**. How much per person feels right before tax and tip?' },
+      { id: 'soft-drinks', title: 'Thou shalt toast thy way.', text: 'Pick bars with **alcohol-free options**. Who makes a great mocktail?' },
+      { id: 'return-train', title: 'Thou shalt plan thy return.', text: 'Pick our **train home** before we set out. What time should we be back in Aurora?' },
+      { id: 'other', title: 'Thou shalt speak thy mind.', text: '**What did we miss?** Suggest another stop, a food preference or anything that would make the day easier.' }
     ]
   },
   {

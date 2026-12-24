@@ -13,11 +13,21 @@ test('first-time visitors can see how to vote and which rules are up for debate'
   await expect(page.getByText(/tap Comment .*read/i)).toBeInViewport();
   await expect(page.getByText(/no sign-in needed/i)).toBeVisible();
   const rules = page.getByRole('region', { name: /Chug-a-Lug Commandments/i });
-  await expect(rules.getByRole('article')).toHaveCount(5);
-  await expect(rules.getByText(/^Thou shalt/)).toHaveCount(5);
-  await expect(rules.getByText(/five minutes/)).toBeInViewport();
-  await expect(rules.getByText(/between 5 and 7 PM/)).toBeVisible();
-  await expect(rules.getByText(/at least five bars/)).toBeVisible();
+  const cards = rules.getByRole('article');
+  await expect(cards).toHaveCount(10);
+  await expect(rules.getByText(/^Thou shalt/)).toHaveCount(10);
+  await expect(rules.getByText('X', { exact: true })).toBeVisible();
+  const eight = rules.getByText('VIII', { exact: true });
+  expect(await eight.evaluate(el => el.clientHeight === el.clientWidth && el.scrollWidth <= el.clientWidth)).toBe(true);
+  await expect(rules).not.toContainText('**');
+  for (const card of await cards.all()) await expect(card.locator('strong').first()).toBeVisible();
+  await expect(rules.locator('strong', { hasText: '5 minutes' })).toBeInViewport();
+  await expect(rules.getByTestId('idea-dinner').locator('strong')).toContainText('5 and 7 PM');
+  await expect(rules.getByTestId('idea-bars').locator('strong')).toContainText('at least 5 bars');
+  await expect(rules.getByTestId('idea-buffer').locator('strong')).toContainText('10 minutes');
+  await expect(rules.getByTestId('idea-rating').locator('strong')).toContainText('4.0 stars');
+  const outing = rules.getByTestId('idea-sightseeing');
+  await expect(outing.locator('strong')).toHaveText([/one sightseeing stop/, /Macy’s/, /the Bean/]);
   const walk = page.getByTestId('idea-walk');
   await expect(walk.getByRole('button', { name: /Like/ })).toBeInViewport({ ratio: 1 });
   await walk.getByRole('button', { name: /Comment/ }).click();
@@ -29,19 +39,38 @@ test('first-time visitors can see how to vote and which rules are up for debate'
   await expect(walk.locator('textarea')).toHaveValue('Shorter, please.');
 });
 
+test('the rating and sightseeing votes have separate discussions', async ({ page }) => {
+  await page.goto('/ideas#rules');
+  const rating = page.getByTestId('idea-rating');
+  const outing = page.getByTestId('idea-sightseeing');
+  await rating.getByRole('button', { name: /Like/ }).click();
+  await expect(rating.getByRole('button', { name: /Liked/ })).toBeVisible();
+  await expect(outing.getByRole('button', { name: /^Like/ })).toHaveAttribute('aria-pressed', 'false');
+  await outing.getByText('the Bean', { exact: true }).click();
+  await outing.locator('textarea').fill('Group photo at the Bean!');
+  await outing.getByRole('button', { name: 'Post comment' }).click();
+  await expect(outing.getByText('Group photo at the Bean!')).toBeVisible();
+  await rating.getByRole('button', { name: /Comment/ }).click();
+  await expect(rating.getByText('Be the first to comment.')).toBeVisible();
+});
+
 test('a family member can vote, discuss one paragraph or venue, and come back without signing in', async ({ page }) => {
   await page.goto('/ideas');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   await expect(page.getByText(/public.*personal information/i)).toBeVisible();
   const walk = page.getByTestId('idea-walk');
   const like = walk.getByRole('button', { name: /Like/ });
-  const size = await like.boundingBox();
-  expect(size!.width).toBeLessThan(125);
-  expect(size!.height).toBeLessThanOrEqual(40);
+  const card = (await walk.getByRole('button', { name: /Thou shalt/ }).boundingBox())!;
+  for (const action of [like, walk.getByRole('button', { name: /^Comment/ })]) {
+    const size = (await action.boundingBox())!;
+    expect(size.height).toBeLessThanOrEqual(28);
+    expect(size.height).toBeGreaterThanOrEqual(24);
+    expect(size.y + size.height / 2).toBeCloseTo(card.y + card.height, 0);
+  }
   await like.click();
   await expect(like).toHaveAttribute('aria-pressed', 'true');
   await expect(like).toContainText('Liked');
-  await walk.getByText(/five minutes/i).first().click();
+  await walk.getByText('5 minutes', { exact: true }).click();
   await walk.getByLabel('Name').fill('Pip');
   await walk.locator('textarea').fill('<b>Short walks!</b>');
   await walk.getByRole('button', { name: 'Post comment' }).click();
@@ -59,6 +88,7 @@ test('a family member can vote, discuss one paragraph or venue, and come back wi
   const pizza = page.getByTestId('idea-giordanos');
   await pizza.getByText(/Giordano/).first().click();
   await expect(pizza.getByLabel('Name')).toHaveValue('Pip');
+  expect((await pizza.getByRole('button', { name: /^Like/ }).boundingBox())!.height).toBeLessThanOrEqual(28);
   await expect(pizza.getByText('<b>Short walks!</b>')).toHaveCount(0);
   await pizza.getByLabel('Name').fill('');
   await pizza.locator('textarea').fill('Deep dish!');
