@@ -23,7 +23,11 @@ test('first-time visitors can see how to vote and which rules are up for debate'
   for (const card of await cards.all()) await expect(card.locator('strong').first()).toBeVisible();
   await expect(rules.locator('strong', { hasText: '5 minutes' })).toBeInViewport();
   await expect(rules.getByTestId('idea-dinner').locator('strong')).toContainText('5 and 7 PM');
-  await expect(rules.getByTestId('idea-bars').locator('strong')).toContainText('at least 5 bars');
+  await expect(rules.getByTestId('idea-stations').locator('strong')).toContainText('at least 5 stations');
+  await expect(rules.getByTestId('idea-dinner-30').locator('strong')).toContainText('$30 per person');
+  await expect(rules.getByTestId('idea-seating').locator('strong')).toContainText('sit together');
+  await expect(rules.getByTestId('idea-aurora-9').locator('strong')).toContainText('9 PM');
+  await expect(page.getByRole('navigation', { name: 'Jump to a section' })).toHaveCount(0);
   await expect(rules.getByTestId('idea-buffer').locator('strong')).toContainText('10 minutes');
   await expect(rules.getByTestId('idea-rating').locator('strong')).toContainText('4.0 stars');
   const outing = rules.getByTestId('idea-sightseeing');
@@ -130,15 +134,15 @@ test('section shortcuts and tapping a suggestion bring the right discussion into
 
 test('a reader sees other people’s comments and the updated count when opening a topic', async ({ page, request }) => {
   await page.goto('/ideas');
-  const topic = page.getByTestId('idea-bars');
+  const topic = page.getByTestId('idea-stations');
   await expect(topic.getByRole('button', { name: /Like/ })).toBeEnabled();
   const res = await request.post(process.env.PB_URL + '/api/crawl/ideas/comment', {
-    data: { guest: crypto.randomUUID(), topic: 'bars', body: 'Two near each other would be great.' }
+    data: { guest: crypto.randomUUID(), topic: 'stations', body: 'Let’s try five stops.' }
   });
   expect(res.ok()).toBe(true);
   const comments = topic.getByRole('button', { name: /Comment/ });
   await comments.click();
-  await expect(topic.getByText('Two near each other would be great.')).toBeVisible();
+  await expect(topic.getByText('Let’s try five stops.')).toBeVisible();
   await expect(topic.getByRole('button', { name: /Close/ })).toContainText('1');
 });
 
@@ -157,7 +161,14 @@ test('the horizontal line and explicit filters show every matching suggestion at
   await expect(walk).toHaveValue('15');
   await expect(rating).toHaveValue('4');
   await expect(filters.getByRole('checkbox', { checked: true })).toHaveCount(3);
-  await expect(filters.getByRole('button', { name: 'Reset' })).toBeDisabled();
+  await expect(filters.getByRole('button', { name: 'Reset' })).toHaveCount(0);
+  const controls = await filters.locator('select, input').evaluateAll(els => els.map(e => e.getBoundingClientRect()));
+  expect(controls).toHaveLength(5);
+  for (const rect of controls) {
+    expect(rect.top + rect.height / 2).toBeCloseTo(controls[0].top + controls[0].height / 2, 0);
+    expect(rect.left).toBeGreaterThanOrEqual(10);
+    expect(rect.right).toBeLessThanOrEqual(310);
+  }
   await expect(station).toHaveValue('Aurora');
   await expect(track.getByRole('button', { name: /Aurora/ })).toHaveAttribute('aria-current', 'true');
   const dots = track.getByRole('button');
@@ -219,7 +230,10 @@ test('the horizontal line and explicit filters show every matching suggestion at
   await modal.getByRole('button', { name: 'Close details' }).click();
   await maps.getByRole('checkbox', { name: 'Activities' }).uncheck();
   await expect(maps.getByText(/No places match/)).toBeVisible();
-  await filters.getByRole('button', { name: 'Reset' }).click();
+  await expect(maps.getByText(/Reset/)).toHaveCount(0);
+  for (const box of await filters.getByRole('checkbox').all()) await box.check();
+  await walk.selectOption('15');
+  await rating.selectOption('4');
   await expect(maps.getByRole('checkbox', { checked: true })).toHaveCount(3);
   await expect(walk).toHaveValue('15');
   await expect(rating).toHaveValue('4');
@@ -260,7 +274,7 @@ test('a missing street map still leaves venue buttons usable', async ({ page }) 
   const filters = page.getByRole('group', { name: 'Map filters' });
   await filters.getByRole('checkbox', { name: 'Bars' }).uncheck();
   await expect(page.getByTestId('venue-roundhouse')).toBeHidden();
-  await filters.getByRole('button', { name: 'Reset' }).click();
+  await filters.getByRole('checkbox', { name: 'Bars' }).check();
   await page.getByTestId('venue-roundhouse').click();
   await expect(page.getByRole('dialog')).toContainText('Two Brothers Roundhouse');
 });
@@ -290,7 +304,8 @@ test('filters leave every station selectable even with no local matches', async 
   await maps.getByLabel('Rating').selectOption('4.5');
   await maps.getByLabel('Max walk').selectOption('1');
   await expect(station).toHaveValue('Belmont');
-  await maps.getByRole('button', { name: 'Reset' }).click();
+  await maps.getByLabel('Max walk').selectOption('15');
+  await maps.getByRole('checkbox', { name: 'Bars' }).check();
   await expect(station).toHaveValue('Belmont');
   await expect(maps.getByTestId('venue-blume')).toBeVisible();
   await expect(maps.getByText(/No places match/)).toHaveCount(0);
@@ -320,4 +335,55 @@ test('venue photos load only in the dialog and a failed photo leaves details usa
   await expect(modal.locator('img')).toHaveCount(0);
   await expect(modal.getByRole('link', { name: /View photos/ })).toBeVisible();
   await expect(modal.getByRole('button', { name: /Comment/ })).toBeEnabled();
+});
+
+test('the street map pans and zooms without changing station or opening a venue', async ({ page }) => {
+  await page.route('https://tile.openstreetmap.org/**', r => r.fulfill({
+    contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"/>'
+  }));
+  await page.goto('/ideas#maps');
+  const map = page.getByTestId('street-map');
+  const train = map.getByRole('img', { name: 'Station' });
+  const pin = map.getByRole('button', { name: /Pin .*Two Brothers Roundhouse.*4.4/ });
+  await expect(pin).toBeVisible();
+  await expect(pin).toHaveCSS('background-image', /conic-gradient/);
+  const before = (await train.boundingBox())!;
+  const frame = (await map.boundingBox())!;
+  await page.mouse.move(frame.x + 55, frame.y + 105);
+  await page.mouse.down();
+  await page.mouse.move(frame.x + 85, frame.y + 85, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(async () => (await train.boundingBox())!.x).toBeCloseTo(before.x + 30, 0);
+  expect((await train.boundingBox())!.y).toBeCloseTo(before.y - 20, 0);
+  const level = async () => Number(new URL((await map.locator('img').first().getAttribute('src'))!).pathname.split('/')[1]);
+  const initial = await level();
+  await map.getByRole('button', { name: 'Zoom in' }).click();
+  await expect.poll(level).toBe(initial + 1);
+  await map.getByRole('button', { name: 'Zoom out' }).click();
+  await expect.poll(level).toBe(initial);
+  await page.getByLabel('Rating').selectOption('4.5');
+  await expect(pin).toHaveCount(0);
+  await expect(page.getByLabel('Choose a station')).toHaveValue('Aurora');
+  await expect(page.getByRole('dialog')).toBeHidden();
+});
+
+test('pinch zoom works even when a street tile fails', async ({ page }) => {
+  let requests = 0;
+  await page.route('https://tile.openstreetmap.org/**', r => ++requests === 1 ? r.abort() : r.fulfill({
+    contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"/>'
+  }));
+  await page.goto('/ideas#maps');
+  const map = page.getByTestId('street-map');
+  await expect(map.locator('img:not([hidden])').first()).toHaveJSProperty('naturalWidth', 256);
+  const level = async () => Number(new URL((await map.locator('img').first().getAttribute('src'))!).pathname.split('/')[1]);
+  const initial = await level();
+  const frame = (await map.boundingBox())!;
+  const client = await page.context().newCDPSession(page);
+  const fingers = (spread: number) => [-1, 1].map((side, id) =>
+    ({ x: frame.x + frame.width / 2 + side * spread, y: frame.y + frame.height / 2, id }));
+  await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: fingers(40) });
+  await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: fingers(80) });
+  await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect.poll(level).toBe(initial + 1);
+  await expect(page.getByRole('dialog')).toBeHidden();
 });

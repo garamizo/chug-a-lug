@@ -11,26 +11,20 @@
     id === 'rules' ? [] : items.flatMap(item => item.venue ? [{ ...item, venue: item.venue, type: id }] : []));
   const walks = [1, 2, 3, 4, 5, 10, 15, 20, 30];
   const ratings = [0, 3, 3.5, 4, 4.5, 4.6, 4.7, 4.8, 4.9, 5];
-  const defaultWalk = 15;
-  const defaultRating = 4;
-  let maxWalk = $state(defaultWalk);
-  let rating = $state(defaultRating);
+  let maxWalk = $state(15);
+  let rating = $state(4);
   let enabled = $state([...types]);
   let current = $state(stations[0]);
-  const filtered = $derived(maxWalk !== defaultWalk || rating !== defaultRating || enabled.length !== types.length);
   const results = $derived(catalogue.filter(({ type, venue }) => enabled.includes(type) &&
     venue.walkMin <= maxWalk && (rating ? venue.rating >= rating : venue.rating > 0)));
   const byStation = $derived(new Map(stations.map(name => [name, results.filter(p => p.venue.station === name)])));
   const matchingStations = $derived(stations.filter(name => byStation.get(name)!.length).length);
-  let topInset = $state(90);
+  let topInset = $state(48);
   const places = $derived(byStation.get(current) ?? []);
   const index = $derived(stations.indexOf(current));
 
-  function reset() {
-    maxWalk = defaultWalk;
-    rating = defaultRating;
-    enabled = [...types];
-  }
+  // Filtering must not move a map the reader has already positioned.
+  const coverage = $derived(catalogue.filter(p => p.venue.station === current).map(p => p.venue.point));
 </script>
 
 <section id="maps" aria-labelledby="heading-maps">
@@ -59,37 +53,39 @@
     <p class="intro" class:empty={!places.length} aria-live="polite">{places.length ? copy.intro : copy.empty}</p>
     <div class="map-container">
       <div class="filters" role="group" aria-label={copy.filters} bind:clientHeight={topInset}>
-        <div class="limits">
-          <label class="walk">
+        <label class="limit">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="14" cy="4" r="2" fill="currentColor"/>
+            <path d="m5 13 1-4 6-2 4 5 4 1m-8-6-2 7 5 3 1 5m-6-8-2 5-4 3"/>
+          </svg>
+          {copy.limit(maxWalk)}
+          <select aria-label={copy.maxWalk} bind:value={maxWalk}>
+            {#each walks as limit}<option value={limit}>{copy.limit(limit)}</option>{/each}
+          </select>
+        </label>
+        <label class="limit">
+          {copy.score(rating)}
+          <select aria-label={copy.rating} bind:value={rating}>
+            {#each ratings as score}<option value={score}>{copy.score(score)}</option>{/each}
+          </select>
+        </label>
+        {#each types as type}
+          <label class="type" style:--color="var(--{type})" title={copy.types[type]}>
+            <input type="checkbox" aria-label={copy.types[type]} value={type} bind:group={enabled} />
             <svg viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="14" cy="4" r="2" fill="currentColor"/>
-              <path d="m5 13 1-4 6-2 4 5 4 1m-8-6-2 7 5 3 1 5m-6-8-2 5-4 3"/>
+              {#if type === 'drinks'}
+                <path d="M3 4h18l-9 10zM12 14v7m-5 0h10M7 8h10"/>
+              {:else if type === 'food'}
+                <path d="M4 3v6a3 3 0 0 0 6 0V3M7 3v18m12 0V3q-5 3-5 11h5"/>
+              {:else}
+                <path d="M3 5h18v4a3 3 0 0 0 0 6v4H3v-4a3 3 0 0 0 0-6zM14 5v2m0 4v2m0 4v2" transform="rotate(-25 12 12)"/>
+              {/if}
             </svg>
-            <select aria-label={copy.maxWalk} bind:value={maxWalk}>
-              {#each walks as limit}<option value={limit}>{copy.limit(limit)}</option>{/each}
-            </select>
           </label>
-          <label>
-            <select aria-label={copy.rating} bind:value={rating}>
-              {#each ratings as score}<option value={score}>{copy.score(score)}</option>{/each}
-            </select>
-          </label>
-          <button disabled={!filtered} onclick={reset}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/></svg>
-            {copy.reset}
-          </button>
-        </div>
-        <div class="types">
-          {#each types as type}
-            <label style:--color="var(--{type})">
-              <input type="checkbox" value={type} bind:group={enabled} />
-              {copy.types[type]}
-            </label>
-          {/each}
-        </div>
+        {/each}
       </div>
       {#key current}
-        <StreetMap station={current} {places} {topInset} {onopen} />
+        <StreetMap station={current} {places} {coverage} {topInset} {onopen} />
       {/key}
     </div>
     {#each places as place, i (place.id)}
@@ -114,36 +110,30 @@
 </section>
 
 <style>
-  section { scroll-margin-top: calc(var(--top-bar, 64px) + 64px); padding: 10px 0;
+  section { scroll-margin-top: var(--top-bar, 64px); padding: 10px 0;
     --drinks: #07634f; --food: #a63313; --activity: #6644b1; --station: #193969; }
-  .picker, .filters, .filters div, .filters label, .filters button, .row { display: flex; align-items: center; }
+  .picker, .filters, .filters label, .row { display: flex; align-items: center; }
   h2 { margin: 0; font-size: 25px; letter-spacing: -.025em; }
   button { margin: 0; padding: 0; min-height: 40px; }
   button:disabled { opacity: .45; cursor: default; }
   .map-container { position: relative; isolation: isolate; }
-  .filters { position: absolute; inset: 0 0 auto; z-index: 1; padding: 10px 6px 0; color-scheme: light; }
-  .filters, .filters div { justify-content: center; flex-wrap: wrap; gap: 7px; }
-  .filters label, .filters button { position: relative; margin: 0; min-height: 36px; width: auto;
-    background: white; color: #182633; font: 650 14px system-ui; cursor: pointer;
-    border-radius: 24px; box-shadow: 0 1px 3px #0005, 0 2px 8px #0002; }
-  .filters label:focus-within, .filters button:focus-visible { outline: 3px solid #123667; outline-offset: 2px; }
-  .filters select:focus, .filters input:focus { outline: none; }
-  .filters svg { width: 18px; stroke: currentColor; stroke-width: 2.2; fill: none; stroke-linecap: round; stroke-linejoin: round; }
-  .filters button { gap: 4px; padding: 0 12px; color: #164d93; }
-  .filters button:disabled { opacity: 1; color: #656971; cursor: default; }
-  .walk svg { position: absolute; left: 9px; pointer-events: none; }
-  .limits select { appearance: none; border: 0; background: transparent; color: inherit; cursor: pointer;
-    font: inherit; height: 36px; padding: 0 26px 0 12px; border-radius: inherit; }
-  .limits .walk select { padding-left: 30px; }
-  .limits label::after { content: ''; position: absolute; right: 12px; pointer-events: none;
-    width: 6px; height: 6px; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); }
-  .types label { gap: 2px; padding: 0 11px 0 6px; }
-  .types label:has(:checked) { background: var(--color); color: white; }
-  .types input { appearance: none; display: grid; place-items: center; padding: 0; cursor: pointer;
-    margin: 0; width: 24px; height: 24px; border: 0; background: transparent; }
-  .types input::before { content: ''; width: 13px; height: 13px; border-radius: 4px; border: 2px solid var(--color); }
-  .types input:checked::before { width: 6px; height: 12px; border: solid white; border-width: 0 2px 2px 0;
-    border-radius: 0; transform: translateY(-2px) rotate(45deg); }
+  .filters { position: absolute; inset: 0 0 auto; z-index: 2; padding: 10px 5px 0; color-scheme: light;
+    justify-content: center; gap: clamp(4px, 1.5vw, 9px); pointer-events: none; --size: clamp(32px, 10vw, 40px); }
+  .filters label { margin: 0; position: relative; height: var(--size); justify-content: center;
+    background: white; color: #182633; font: 650 clamp(12px, 3.65vw, 15px) system-ui;
+    border-radius: 24px; box-shadow: 0 1px 3px #0005, 0 2px 8px #0002; white-space: nowrap; pointer-events: auto; }
+  .filters label:focus-within { outline: 3px solid #123667; outline-offset: 2px; }
+  .filters svg { width: 55%; stroke: currentColor; stroke-width: 2; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  .filters select, .filters input { position: absolute; inset: 0; opacity: 0; cursor: pointer;
+    width: 100%; height: 100%; padding: 0; margin: 0; font-size: 16px; }
+  .limit { gap: 3px; padding: 0 10px; }
+  .limit svg { width: 1.15em; }
+  .limit::after { content: ''; width: 5px; height: 5px; margin: -3px 0 0 2px;
+    border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+  .filters .type { flex: 0 0 var(--size); border-radius: 50%; color: var(--color); }
+  .type:has(:checked) { background: var(--color); color: white; }
+  .type:not(:has(:checked))::after { content: ''; width: 70%; position: absolute; height: 2px;
+    background: currentColor; box-shadow: 0 1px white; transform: rotate(-45deg); pointer-events: none; }
   p { margin: 4px 0; line-height: 1.4; color: #9ad8bd; font-size: 15px; font-weight: 600; }
   .line { display: flex; padding-bottom: 17px; }
   .line button { position: relative; flex: 1; min-width: 0; min-height: 36px;
@@ -182,9 +172,6 @@
   .row > span:last-child { font-size: 24px; color: var(--gold-soft); }
   .notes { color: #bbb; font-size: 14px; font-weight: 400; margin: 12px 0; }
   @media (max-width: 374px) {
-    .filters div { gap: 4px; }
-    .filters label, .filters button { font-size: 13px; }
-    .filters button { padding: 0 8px; }
-    .types label { gap: 0; padding: 0 7px 0 3px; }
+    .limit { padding: 0 7px; gap: 2px; }
   }
 </style>

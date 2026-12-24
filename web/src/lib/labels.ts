@@ -624,7 +624,7 @@ export const ideas = {
   commandments: 'The Chug-a-Lug',
   numerals: ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'],
   close: 'Close', hideComments: 'Hide comments', posted: 'Comment posted.',
-  jump: 'Jump to a section', share: 'Copy link', copied: 'Link copied', copyLink: 'Copy this link',
+  share: 'Copy link', copied: 'Link copied', copyLink: 'Copy this link',
   notes: 'Suggested places only. Ratings are out of 5, checked in December 2026. Check holiday hours before we go.',
   walk: (minutes: number) => `${minutes} min walk`,
   map: 'Google Maps', photo: 'Photo from', viewPhotos: 'View photos ↗', loadingPhoto: 'Loading photo…',
@@ -643,8 +643,9 @@ export const ideas = {
 
 export const ideaMap = {
   title: 'Station maps', choose: 'Choose a station', next: 'Next station', previous: 'Previous station',
-  line: 'Stations along the line', close: 'Close details', intro: 'Tap a pin or a name for details and voting.',
-  filters: 'Map filters', maxWalk: 'Max walk', rating: 'Rating', reset: 'Reset', station: 'Station',
+  line: 'Stations along the line', close: 'Close details', intro: 'Tap a pin for details. More yellow means a higher rating.',
+  filters: 'Map filters', maxWalk: 'Max walk', rating: 'Rating', station: 'Station',
+  zoomIn: 'Zoom in', zoomOut: 'Zoom out', explore: 'Street map. Use arrow keys to pan and plus or minus to zoom.',
   types: { drinks: 'Bars', food: 'Restaurants', activity: 'Activities' },
   kind: { drinks: 'Bar', food: 'Restaurant', activity: 'Activity' },
   limit: (minutes: number) => `≤ ${minutes} min`,
@@ -652,8 +653,8 @@ export const ideaMap = {
   results: (places: number, stations: number) => `${places} ${places === 1 ? 'suggestion' : 'suggestions'} at ${stations} ${stations === 1 ? 'station' : 'stations'}`,
   comments: (n: number) => n === 1 ? '1 comment' : `${n} comments`,
   stop: (name: string, n: number) => `${name}, ${n} ${n === 1 ? 'place' : 'places'}`,
-  empty: 'No places match here. Try Reset.', noTiles: 'Street map unavailable.',
-  pin: (n: number, title: string) => `Pin ${n} · ${title}`,
+  empty: 'No places match here. Try changing the filters.', noTiles: 'Street map unavailable.',
+  pin: (n: number, title: string, rating: number) => `Pin ${n} · ${title} · ${rating.toFixed(1)} stars`,
   details: (type: string, rating: number, minutes: number) =>
     `${type} · ★ ${rating.toFixed(1)} · ${ideas.walk(minutes)}`,
   walkNote: 'Walks are estimates from the station. Crossings may add time.',
@@ -694,19 +695,19 @@ function place(id: string, title: string, station: string, point: Point, walkMin
   return { id, title, text, venue: { station, point, walkMin, rating, address } };
 }
 
-export const ideaSections: { id: 'rules' | VenueType; nav?: string; title?: string; intro?: string; items: Idea[] }[] = [
+export const ideaSections: { id: 'rules' | VenueType; title?: string; intro?: string; items: Idea[] }[] = [
   {
-    id: 'rules', nav: 'Commandments', title: 'Commandments', intro: 'Vote on our rules. Nothing’s carved in stone.',
+    id: 'rules', title: 'Commandments', intro: 'Vote on our rules. Nothing’s carved in stone.',
     items: [
       { id: 'walk', title: 'Thou shalt spare thy soles.', text: 'Walk no more than **5 minutes** each way from the station.' },
       { id: 'dinner', title: 'Thou shalt break bread.', text: 'Sit down for dinner together between **5 and 7 PM**. What time works for you?' },
-      { id: 'bars', title: 'Thou shalt not stop at four.', text: 'Visit **at least 5 bars**. Two near the same station count as two.' },
+      { id: 'stations', title: 'Thou shalt not stop at four.', text: 'Visit **at least 5 stations**. Each station counts once, even if we skip the bars.' },
       { id: 'buffer', title: 'Thou shalt honor the timetable.', text: 'Get back to the platform **10 minutes** before each train leaves.' },
       { id: 'rating', title: 'Thou shalt heed the stars.', text: 'Choose places rated **4.0 stars or higher**. Know a hidden gem worth an exception?' },
       { id: 'sightseeing', title: 'Thou shalt see the sights.', text: 'Is **one sightseeing stop** in Chicago worth a longer walk? **Macy’s windows** on State Street or a group photo at **the Bean**?' },
-      { id: 'budget', title: 'Thou shalt mind thy purse.', text: 'Set a **dinner budget**. How much per person feels right before tax and tip?' },
-      { id: 'soft-drinks', title: 'Thou shalt toast thy way.', text: 'Pick bars with **alcohol-free options**. Who makes a great mocktail?' },
-      { id: 'return-train', title: 'Thou shalt plan thy return.', text: 'Pick our **train home** before we set out. What time should we be back in Aurora?' },
+      { id: 'dinner-30', title: 'Thou shalt mind thy purse.', text: 'Budget **$30 per person** for dinner before tax and tip. Does that work for you?' },
+      { id: 'seating', title: 'Thou shalt make room for thy kin.', text: 'Pick places where we can all **sit together**. Which spots have room for the whole crew?' },
+      { id: 'aurora-9', title: 'Thou shalt plan thy return.', text: 'Aim to be back in Aurora by **9 PM**. Too early, too late, or just right?' },
       { id: 'other', title: 'Thou shalt speak thy mind.', text: '**What did we miss?** Suggest another stop, a food preference or anything that would make the day easier.' }
     ]
   },

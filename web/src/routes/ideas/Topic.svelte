@@ -155,7 +155,7 @@
 </article>
 
 <style>
-  article { scroll-margin-top: calc(var(--top-bar, 64px) + 74px); background: #1d1e1f; border-radius: 15px; border: 1px solid #373838; margin: 0 0 14px; overflow-wrap: anywhere; }
+  article { scroll-margin-top: calc(var(--top-bar, 64px) + 10px); background: #1d1e1f; border-radius: 15px; border: 1px solid #373838; margin: 0 0 14px; overflow-wrap: anywhere; }
   .address { font-weight: 400; font-size: 15px; color: #ccc; }
   article.opened { border-color: #ae8536; }
   .topic { text-align: left; padding: 0; margin: 0; color: inherit; background: none; border-radius: 15px; }
@@ -200,7 +200,7 @@
   h3 { font-size: 17px; margin: 4px 0 0; color: #ffe2a0; }
   [role=status] { color: #9ad8bd; font-weight: bold; }
   article > div[id], article > .error { padding: 0 16px; }
-  article > div[id] { scroll-margin-top: calc(var(--top-bar, 64px) + 132px); }
+  article > div[id] { scroll-margin-top: calc(var(--top-bar, 64px) + 68px); }
   article:not(.rule) > div[id] { scroll-margin-top: 105px; }
   form { margin: 0 0 16px; }
   label:focus-within { outline: none; }

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { ideaSections, ideaStations } from '../../src/lib/labels';
 import { venuePhotos } from '../../src/routes/ideas/venuePhotos';
-import { stationView } from '../../src/routes/ideas/stationView';
+import { stationView, ratingFraction } from '../../src/routes/ideas/stationView';
 
 it('all station suggestions have a positive whole-minute walking estimate', () => {
   const venues = ideaSections.flatMap(s => s.items.flatMap(item => item.venue ?? []));
@@ -53,4 +53,33 @@ it('gives every venue a photo with a source and keeps them off the commandments'
     expect(photo.src, item.title).toMatch(/^https:\/\//);
     expect(photo.site, item.title).toMatch(/^https:\/\//);
   }
+});
+
+it('fills the yellow ring from zero to five with more resolution at the top', () => {
+  expect(ratingFraction(0)).toBe(0);
+  expect(ratingFraction(5)).toBe(1);
+  const steps = Array.from({ length: 51 }, (_, i) => ratingFraction(i / 10));
+  for (let i = 1; i < steps.length; i++) expect(steps[i]).toBeGreaterThan(steps[i - 1]);
+  expect(steps[49] - steps[48]).toBeGreaterThan(steps[41] - steps[40]);
+});
+
+it('moves tiles, station, pins and connector targets together when panning', () => {
+  const points = [ideaStations.Aurora, ideaStations.Aurora];
+  const base = stationView(points, 360, 380, 50);
+  const moved = stationView(points, 360, 380, 50, { k: 1, x: 34, y: -20 });
+  for (const key of ['targets', 'pins'] as const) {
+    expect(moved[key]).toEqual(base[key].map(p => ({ x: p.x + 34, y: p.y - 20 })));
+  }
+  const tile = moved.tiles.find(t => base.tiles.some(b => b.url === t.url))!;
+  const original = base.tiles.find(t => t.url === tile.url)!;
+  expect(tile.x).toBe(original.x + 34);
+  expect(tile.y).toBe(original.y - 20);
+});
+
+it('keeps crowded pins near their actual location when zoomed in off-center', () => {
+  const end: [number, number] = [ideaStations.Aurora[0], ideaStations.Aurora[1] + 0.019];
+  const { pins, targets } = stationView([ideaStations.Aurora, end, end], 360, 380, 50,
+    { k: 8, x: -2000, y: -1500 });
+  expect(Math.abs(pins[2].x - targets[2].x)).toBeLessThan(50);
+  expect(Math.hypot(pins[2].x - pins[1].x, pins[2].y - pins[1].y)).toBeGreaterThan(36);
 });

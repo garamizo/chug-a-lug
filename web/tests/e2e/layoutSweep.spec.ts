@@ -49,6 +49,8 @@ test('signed-out pages', async ({ page }) => {
     { name: 'ideas, comment', open: (p) => p.getByTestId('idea-walk').getByRole('button', { name: /Comment/ }).click(), ready: (p) => p.locator('textarea') },
     { name: 'station track, Chicago end', open: (p) => p.getByRole('group', { name: 'Stations along the line' }).getByRole('button').last().click(), ready: (p) => p.getByTestId('venue-skydeck-chicago') },
     { name: 'station maps', open: (p) => p.getByLabel('Choose a station').selectOption('Downers Grove Main Street'), ready: (p) => p.getByTestId('venue-giordanos') },
+    { name: 'zoomed map', open: (p) => p.getByRole('button', { name: 'Zoom in' }).click(), ready: (p) => p.getByRole('button', { name: 'Zoom out' }) },
+    { name: 'map at original scale', open: (p) => p.getByRole('button', { name: 'Zoom out' }).click(), ready: (p) => p.getByTestId('venue-giordanos') },
     { name: 'venue dialog', open: (p) => p.getByTestId('venue-giordanos').click(), ready: (p) => p.getByRole('dialog') },
     { name: 'venue comment', open: (p) => p.getByRole('dialog').getByRole('button', { name: /Comment/ }).click(), ready: (p) => p.getByRole('dialog').locator('textarea') },
     { name: 'filtered maps', open: async (p) => { await p.keyboard.press('Escape'); await p.getByLabel('Max walk').selectOption('5'); }, ready: (p) => p.getByTestId('venue-giordanos') },

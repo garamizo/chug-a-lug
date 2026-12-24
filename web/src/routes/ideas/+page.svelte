@@ -79,14 +79,10 @@
 <div class="mast">
   <div class="kicker">{ideas.line}</div>
   <h1>{ideas.title}</h1>
-  <p>{ideas.route}</p>
+  <p>{ideas.route} <a href="#maps">{ideaMap.title} <span aria-hidden="true">↓</span></a></p>
   <div class="hint"><ActionIcon like /><span>{ideas.vote}</span></div>
   <div class="hint"><ActionIcon /><span>{ideas.discuss}</span></div>
 </div>
-<nav aria-label={ideas.jump}>
-  <a href="#rules">{rules.nav}</a>
-  <a href="#maps">{ideaMap.title}</a>
-</nav>
 {#if error}
   <div role="alert">{error}<button class="secondary" onclick={() => refresh++}>{ideas.retry}</button></div>
 {/if}
@@ -135,11 +131,8 @@
   p { color: #ccc; line-height: 1.45; margin: 4px 0 8px; }
   .hint { display: grid; grid-template-columns: auto 1fr; gap: 10px; color: var(--gold-soft); margin-top: 5px; }
   .hint span { color: #fafafa; line-height: 1.4; }
-  nav { display: flex; position: sticky; top: var(--top-bar, 64px); background: #111; z-index: 3;
-    gap: 6px; padding: 8px 0; border-bottom: 1px solid #353535; }
-  nav a { flex: 1; text-align: center; border: 1px solid #605339; padding: 12px 5px; border-radius: 8px; font-weight: 650; text-decoration: none; }
-  nav a:hover { background: #302516; }
-  section { scroll-margin-top: calc(var(--top-bar, 64px) + 64px); padding-top: 14px; }
+  .mast a { white-space: nowrap; }
+  section { scroll-margin-top: var(--top-bar, 64px); padding-top: 14px; }
   h2 { font-size: 25px; letter-spacing: -.025em; margin: 0; }
   #rules h2 { font: bold clamp(32px, 9vw, 44px)/1.08 Georgia, serif; text-align: center; color: #ffe2a0; }
   #rules h2 span { display: flex; align-items: center; gap: 12px; margin-bottom: 3px;
@@ -156,5 +149,4 @@
   .share { display: flex; align-items: center; justify-content: center; gap: 6px; color: var(--gold-soft); background: transparent; font-size: 16px; }
   .share svg { width: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; }
   [role=alert] { color: var(--danger); margin-top: 12px; }
-  @media(max-width:370px) { nav { gap: 4px; } nav a { font-size: 14px; padding-inline: 3px; } }
 </style>

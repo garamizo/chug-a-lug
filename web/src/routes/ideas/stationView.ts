@@ -1,53 +1,77 @@
 import type { Idea, Point, VenueType } from '$lib/labels';
 
-// North-up Web Mercator. One fixed close-up lets people scroll the page over the
-// map without accidentally panning it or losing the train station.
-export function stationView(points: Point[], width: number, height: number, topInset = 0) {
-  const projected = points.map(([lat, lon]) => ({
+// Measure the remaining tenths below five on a log scale. A tenth takes up
+// more of the ring near five stars, with a finite, full ring at exactly five.
+export function ratingFraction(stars: number) {
+  const gap = 5 - Math.max(0, Math.min(5, stars));
+  return 1 - Math.log1p(10 * gap) / Math.log1p(50);
+}
+
+function project([lat, lon]: Point) {
+  return {
     x: (lon + 180) / 360,
     y: (1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2
-  }));
+  };
+}
+
+// North-up Web Mercator. Fit the station's full catalogue, then apply the
+// gesture to that frame so a filter never changes the streets in view.
+export function stationView(points: Point[], width: number, height: number, topInset = 0,
+  transform = { k: 1, x: 0, y: 0 }, coverage = points) {
+  const projected = coverage.map(project);
   const xs = projected.map(p => p.x), ys = projected.map(p => p.y);
   const west = Math.min(...xs), east = Math.max(...xs);
   const north = Math.min(...ys), south = Math.max(...ys);
-  const tile = 256;
-  // Fit markers between the floating filters and attribution, but draw tiles edge to edge.
-  const bottomInset = 16;
-  const usableHeight = height - topInset - bottomInset;
-  let z = 18;
-  while (z > 1 && ((east - west) * tile * 2 ** z > width - 64 ||
-    (south - north) * tile * 2 ** z > usableHeight - 64)) z--;
+  // Leave room at the bottom for attribution and zoom buttons.
+  const usableHeight = height - topInset - 36;
+  let fitZoom = 18;
+  while (fitZoom > 1 && ((east - west) * 256 * 2 ** fitZoom > width - 64 ||
+    (south - north) * 256 * 2 ** fitZoom > usableHeight - 64)) fitZoom--;
 
-  const world = tile * 2 ** z;
-  const left = Math.round((west + east) * world / 2 - width / 2);
-  const top = Math.round((north + south) * world / 2 - usableHeight / 2) - topInset;
-  const targets = projected.map(p => ({ x: Math.round(p.x * world - left), y: Math.round(p.y * world - top) }));
+  const { k, x, y } = transform;
+  const z = Math.min(19, Math.round(fitZoom + Math.log2(k)));
+  const world = 256 * 2 ** fitZoom * k;
+  const tile = world / 2 ** z;
+  const cx = width / 2, cy = topInset + usableHeight / 2;
+  const left = Math.round((west + east) * world / 2 - (cx * k + x));
+  const top = Math.round((north + south) * world / 2 - (cy * k + y));
+  const targets = points.map(project).map(p => ({ x: Math.round(p.x * world - left), y: Math.round(p.y * world - top) }));
   const tiles = [];
-  for (let x = Math.floor(left / tile); x * tile < left + width; x++) {
-    for (let y = Math.floor(top / tile); y * tile < top + height; y++) {
-      tiles.push({ x: x * tile - left, y: y * tile - top, url: `https://tile.openstreetmap.org/${z}/${x}/${y}.png` });
+  for (let tx = Math.floor(left / tile); tx * tile < left + width; tx++) {
+    for (let ty = Math.floor(top / tile); ty * tile < top + height; ty++) {
+      tiles.push({ x: Math.round(tx * tile) - left, y: Math.round(ty * tile) - top,
+        url: `https://tile.openstreetmap.org/${z}/${tx}/${ty}.png` });
     }
   }
-  return { tiles, targets, pins: separate(targets, width, height, topInset) };
+  // Move the collision bounds with the map. Otherwise pins would stick to
+  // the edges when dragging a group of overlapping venues past them.
+  const centerX = cx * k + x, centerY = cy * k + y;
+  const halfWidth = cx * Math.max(1, k), halfHeight = usableHeight / 2 * Math.max(1, k);
+  const pins = separate(targets, {
+    left: centerX - halfWidth + 28, right: centerX + halfWidth - 28,
+    top: centerY - halfHeight + 28, bottom: centerY + halfHeight - 28
+  });
+  return { tiles, tileSize: Math.ceil(tile), fitZoom, targets, pins };
 }
 
 type Pixel = { x: number; y: number };
 
 // Keep the station fixed. When markers would overlap, use the closest free
 // position on an expanding ring and draw a connector to the original point.
-function separate(targets: Pixel[], width: number, height: number, topInset: number) {
+function separate(targets: Pixel[], bounds: { left: number; right: number; top: number; bottom: number }) {
   const pins: Pixel[] = [];
   for (const target of targets) {
     const clear = (x: number, y: number) => pins.every(p => Math.hypot(x - p.x, y - p.y) >= 38);
     let pin = target;
     if (!clear(pin.x, pin.y)) {
-      search: for (let radius = 4; radius <= Math.max(width, height); radius += 4) {
+      search: for (let radius = 4; radius <= 200; radius += 4) {
         const steps = Math.ceil(radius * Math.PI / 3);
         for (let i = 0; i < steps; i++) {
           const angle = i * Math.PI * 2 / steps;
           const x = target.x + Math.round(radius * Math.cos(angle));
           const y = target.y + Math.round(radius * Math.sin(angle));
-          if (x >= 28 && x <= width - 28 && y >= topInset + 28 && y <= height - 44 && clear(x, y)) {
+          if (x >= bounds.left && x <= bounds.right && y >= bounds.top &&
+              y <= bounds.bottom && clear(x, y)) {
             pin = { x, y };
             break search;
           }
