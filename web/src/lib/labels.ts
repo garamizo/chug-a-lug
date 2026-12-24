@@ -627,7 +627,9 @@ export const ideas = {
   jump: 'Jump to a section', share: 'Copy link', copied: 'Link copied', copyLink: 'Copy this link',
   notes: 'Suggested places only. Ratings are out of 5, checked in December 2026. Check holiday hours before we go.',
   walk: (minutes: number) => `${minutes} min walk`,
-  map: 'Google Maps', photo: 'Photo from', like: 'Like', liked: 'Liked', comment: 'Comment',
+  map: 'Google Maps', photo: 'Photo from', viewPhotos: 'View photos ↗', loadingPhoto: 'Loading photo…',
+  photoSources: { restaurantji: 'Restaurantji', wanderlog: 'Wanderlog', guru: 'Restaurant Guru', tourism: 'Oak Park and Beyond' },
+  venuePhoto: (name: string) => `Photos of ${name}`, like: 'Like', liked: 'Liked', comment: 'Comment',
   nickname: 'Name (optional)', placeholder: 'Nickname or leave blank', guest: 'Guest', anonymous: 'Anonymous',
   by: (name: string) => `Your public comment will show your name, ${name}.`,
   message: 'Your comment', send: 'Post comment', more: 'Older comments', refresh: 'Refresh comments',
@@ -651,7 +653,7 @@ export const ideaMap = {
   results: (places: number, stations: number) => `${places} ${places === 1 ? 'suggestion' : 'suggestions'} at ${stations} ${stations === 1 ? 'station' : 'stations'}`,
   comments: (n: number) => n === 1 ? '1 comment' : `${n} comments`,
   count: (n: number) => n === 1 ? '1 place' : `${n} places`,
-  empty: 'No places match. Change a filter or tap Reset.',
+  empty: 'No places match here. Try Reset.', noTiles: 'Street map unavailable.',
   pin: (n: number, title: string) => `Pin ${n} · ${title}`,
   details: (type: string, rating: number, minutes: number) =>
     `${type} · ★ ${rating.toFixed(1)} · ${ideas.walk(minutes)}`,
@@ -684,7 +686,7 @@ export const ideaStations: Record<string, Point> = {
 
 export type Idea = {
   id: string; title: string; text: string;
-  venue?: { station: string; point: Point; walkMin: number; rating: number; address: string; photo?: string; site?: string };
+  venue?: { station: string; point: Point; walkMin: number; rating: number; address: string };
 };
 
 // Short entries for the additional directory suggestions. IDs stay stable across edits.
@@ -712,20 +714,17 @@ export const ideaSections: { id: 'rules' | VenueType; nav?: string; title?: stri
       { id: 'whiskey', title: 'NWB Next Whiskey Bar', text: 'A whiskey flight or a bite to eat on Main Street.', venue: {
         station: 'Lisle', point: [41.7996151, -88.0750071], walkMin: 8, rating: 4.6, address: '4732 Main St, Lisle' } },
       { id: 'blume', title: 'Blume & Ferris Public House', text: 'An Irish pub with its own beer and a traditional music session planned for Saturday evening.', venue: {
-        station: 'Belmont', point: [41.7923, -88.0384], walkMin: 7, rating: 4.8, address: 'Blume & Ferris Public House, Downers Grove',
-        site: 'https://www.blumeandferris.com/', photo: 'https://static.wixstatic.com/media/7b515f_8747f461d9d74e659fcb5363901c092e~mv2.jpg/v1/fill/w_760,h_420,al_c,q_80/house.jpg' } },
+        station: 'Belmont', point: [41.7923, -88.0384], walkMin: 7, rating: 4.8, address: 'Blume & Ferris Public House, Downers Grove' } },
       { id: 'orange', title: 'Orange & Brew', text: 'Try a local craft beer in a small taproom by the tracks.', venue: {
         station: 'Downers Grove Main Street', point: [41.794912, -88.0109076], walkMin: 2, rating: 4.8, address: '1027 Burlington Ave, Downers Grove' } },
       { id: 'johnnys', title: 'Johnny’s Blitz Bar and Grill', text: 'A neighborhood blues bar just up Cass Avenue.', venue: {
         station: 'Westmont', point: [41.7966639, -87.9756167], walkMin: 5, rating: 4.6, address: '20 N Cass Ave, Westmont' } },
       { id: 'open-door', title: 'The Open Door Taproom', text: 'Local beer, wine and spirits in a family-run bottle shop.', venue: {
-        station: 'Clarendon Hills', point: [41.7961476, -87.954865], walkMin: 3, rating: 4.9, address: '20 S Prospect Ave, Clarendon Hills',
-        site: 'https://www.theopendoortaproom.com/', photo: 'https://static.wixstatic.com/media/d0d557_49d86be2d7374aaf9756cbc9d34c2e0e~mv2.jpg/v1/fill/w_760,h_420,al_c,q_80/taproom.jpg' } },
+        station: 'Clarendon Hills', point: [41.7961476, -87.954865], walkMin: 3, rating: 4.9, address: '20 S Prospect Ave, Clarendon Hills' } },
       { id: 'barrel', title: 'Barrel House Social', text: 'A quick stop across from the station, with a full food menu.', venue: {
         station: 'La Grange Road', point: [41.8155422, -87.8709702], walkMin: 2, rating: 4.4, address: '100 W Burlington Ave, La Grange' } },
       { id: 'irish', title: 'Irish Times', text: 'A cozy pub for a pint and a plate of fish and chips.', venue: {
-        station: 'Brookfield', point: [41.8214634, -87.8437869], walkMin: 2, rating: 4.6, address: '8869 Burlington Ave, Brookfield',
-        site: 'https://irishtimespub.com/', photo: 'https://cdn.prod.website-files.com/69d47117dd60c8d317955d8b/69d479615b63d54b0f035ab3_Irish-Times-Exterior2-p-800.jpg' } },
+        station: 'Brookfield', point: [41.8214634, -87.8437869], walkMin: 2, rating: 4.6, address: '8869 Burlington Ave, Brookfield' } },
       { id: 'catrina', title: 'Catrina Tequila Bar', text: 'A change from beer with margaritas near the station.', venue: {
         station: 'Riverside', point: [41.827915, -87.8194512], walkMin: 2, rating: 4.8, address: '7 Longcommon Rd, Riverside' } },
       { id: 'flapjack', title: 'Flapjack Brewery', text: 'Split a wood-fired pizza with a round of house beers.', venue: {
@@ -769,15 +768,13 @@ export const ideaSections: { id: 'rules' | VenueType; nav?: string; title?: stri
     id: 'food',
     items: [
       { id: 'giordanos', title: 'Giordano’s', text: 'Chicago-style stuffed deep dish. Allow extra time for the pizza to bake.', venue: {
-        station: 'Downers Grove Main Street', point: [41.7945616, -88.0102183], walkMin: 2, rating: 4.3, address: '5115 Main St, Downers Grove',
-        site: 'https://giordanos.com/locations/downers-grove/', photo: 'https://giordanos.com/wp-content/uploads/2026/09/89830.jpg' } },
+        station: 'Downers Grove Main Street', point: [41.7945616, -88.0102183], walkMin: 2, rating: 4.3, address: '5115 Main St, Downers Grove' } },
       { id: 'galaxy', title: 'Galaxy Sushi & Ramen', text: 'A warm bowl of ramen or rolls to share near the platform.', venue: {
         station: 'Westmont', point: [41.7950304, -87.9762064], walkMin: 4, rating: 4.6, address: '15 W Quincy St, Westmont' } },
       { id: 'vistro', title: 'Vistro Prime', text: 'A steakhouse if we’re in the mood for a longer sit-down dinner.', venue: {
         station: 'Hinsdale', point: [41.8010962, -87.9294479], walkMin: 4, rating: 4.6, address: '112 S Washington St, Hinsdale' } },
       { id: 'davanti', title: 'Davanti Enoteca', text: 'Italian small plates for passing around the table.', venue: {
-        station: 'Western Springs', point: [41.8101265, -87.898911], walkMin: 4, rating: 4.6, address: '800 Hillgrove Ave, Western Springs',
-        site: 'https://www.davantienoteca.com/location/western-springs/', photo: 'https://images.getbento.com/accounts/30db25a3ab29c3fd1eabc0593b9bc49f/media/images/94339erickleinberg_20220311_Davanit-Web_0002.jpg?w=750' } },
+        station: 'Western Springs', point: [41.8101265, -87.898911], walkMin: 4, rating: 4.6, address: '800 Hillgrove Ave, Western Springs' } },
       { id: 'kama', title: 'Kama', text: 'Indian curries and naan, a short walk from Barrel House Social.', venue: {
         station: 'La Grange Road', point: [41.8155616, -87.8694034], walkMin: 3, rating: 4.5, address: '9 S La Grange Rd, La Grange' } },
       { id: 'gaia', title: 'Gaia Ristorante Italiano', text: 'Pasta by the tracks, close enough to pair with Flapjack Brewery.', venue: {

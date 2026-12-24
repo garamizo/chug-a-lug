@@ -4,6 +4,7 @@ import { ideaSections, ideaStations } from '../../src/lib/labels';
 
 test.beforeEach(async ({ page }) => {
   await page.route('https://tile.openstreetmap.org/**', r => r.abort());
+  await page.route(/https:\/\/[^/]*(localdatacdn.com|wanderlogstatic.com|giordanos.com)\//, r => r.abort());
 });
 
 test('first-time visitors can see how to vote and which rules are up for debate', async ({ page }) => {
@@ -215,4 +216,61 @@ test('a missing street map still leaves venue buttons usable', async ({ page }) 
   await filters.getByRole('button', { name: 'Reset' }).click();
   await page.getByTestId('venue-roundhouse').click();
   await expect(page.getByRole('dialog')).toContainText('Two Brothers Roundhouse');
+});
+
+test('filters leave every station selectable even with no local matches', async ({ page }) => {
+  await page.route('https://tile.openstreetmap.org/**', r => r.fulfill({
+    contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"/>'
+  }));
+  await page.goto('/ideas#maps');
+  const maps = page.getByRole('region', { name: 'Station maps' });
+  const station = maps.getByLabel('Choose a station');
+  const track = maps.getByRole('group', { name: 'Stations along the line' });
+  await station.selectOption('Lisle');
+  await maps.getByRole('checkbox', { name: 'Bars' }).uncheck();
+  await maps.getByRole('checkbox', { name: 'Restaurants' }).uncheck();
+  await expect(station).toHaveValue('Lisle');
+  await expect(station.locator('option')).toHaveText(Object.keys(ideaStations));
+  await expect(track.getByRole('button')).toHaveCount(Object.keys(ideaStations).length);
+  await expect(track.getByRole('button', { name: /Lisle.*0 places/ })).toHaveAttribute('aria-current', 'true');
+  await expect(maps.getByRole('status')).toContainText('7 suggestions at 6 stations');
+  await expect(maps.getByText(/No places match/)).toBeVisible();
+  await expect(maps.getByRole('img', { name: 'Station' })).toBeVisible();
+  await expect(maps.getByRole('button', { name: /^Pin / })).toHaveCount(0);
+  await expect(maps.locator('[data-testid^="venue-"]')).toHaveCount(0);
+  await maps.getByRole('button', { name: 'Next station' }).click();
+  await expect(station).toHaveValue('Belmont');
+  await maps.getByLabel('Rating').selectOption('4.5');
+  await maps.getByLabel('Max walk').selectOption('1');
+  await expect(station).toHaveValue('Belmont');
+  await maps.getByRole('button', { name: 'Reset' }).click();
+  await expect(station).toHaveValue('Belmont');
+  await expect(maps.getByTestId('venue-blume')).toBeVisible();
+  await expect(maps.getByText(/No places match/)).toHaveCount(0);
+});
+
+test('venue photos load only in the dialog and a failed photo leaves details usable', async ({ page }) => {
+  let photos = 0;
+  await page.route('https://*.localdatacdn.com/**', r => {
+    photos++;
+    return photos === 1 ? r.fulfill({ contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"/>' }) : r.abort();
+  });
+  await page.goto('/ideas#maps');
+  const modal = page.getByRole('dialog');
+  await expect(page.getByTestId('venue-roundhouse')).toBeVisible();
+  expect(photos).toBe(0);
+  await page.getByTestId('venue-roundhouse').click();
+  const image = modal.getByRole('img', { name: /Two Brothers Roundhouse/ });
+  await expect(image).toBeVisible();
+  await expect(image).toHaveJSProperty('naturalWidth', 800);
+  await expect(modal.getByText(/Loading photo/)).toHaveCount(0);
+  await expect(modal.getByRole('link', { name: /Restaurantji/ })).toHaveAttribute('href', /restaurantji.com/);
+  await page.keyboard.press('Escape');
+  await page.getByLabel('Choose a station').selectOption('Downers Grove Main Street');
+  await page.getByTestId('venue-orange').click();
+  await expect.poll(() => photos).toBe(2);
+  await expect(modal.locator('img')).toHaveCount(0);
+  await expect(modal.getByRole('link', { name: /View photos/ })).toBeVisible();
+  await expect(modal.getByRole('button', { name: /Comment/ })).toBeEnabled();
 });

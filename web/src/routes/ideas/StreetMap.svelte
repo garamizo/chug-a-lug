@@ -25,7 +25,7 @@
 
 <div class="map" data-testid="street-map" bind:this={frame} bind:clientWidth={width} style:height={failed ? 'auto' : height + 'px'}>
   {#if failed}
-    <p style:padding-top="{topInset + 12}px">{copy.unavailable}</p>
+    <p style:padding-top="{topInset + 12}px">{places.length ? copy.unavailable : copy.noTiles}</p>
   {:else if width}
     {#if visible}
       {#each view.tiles as tile (tile.url)}

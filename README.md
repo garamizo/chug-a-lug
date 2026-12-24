@@ -106,7 +106,8 @@ also limits direct page loads to 90 per address and 600 in total per minute.
 The Station maps shortcut at `/ideas#maps` shows a curated directory, independent of any
 saved itinerary. It includes 99 suggestions at 15 BNSF stations. The default maximum walk is
 30 minutes, the rating must be above zero, and all three categories are checked. The horizontal
-line lists matching stations in travel order with their counts. A pin or numbered row opens the
+line always lists every station in travel order with its matching venue count. Changing filters
+keeps the selected station, even if only its train marker remains. A pin or numbered row opens the
 same venue dialog. Closing it preserves an unsent comment for that venue while the page stays open.
 When two markers would overlap, a connector marks the original position. The numbered rows work
 without map tiles. Only the visible map requests tiles from
@@ -138,8 +139,13 @@ For `walkMin`, use the [OSRM foot route](https://routing.openstreetmap.de/about.
 station pin to the venue pin, rounded up to a whole minute. The one exception is the
 [Skydeck's published estimate](https://theskydeck.com/group-information/) from Union Station,
 as the routing engine returned a long detour across the river. Recheck the walk if a pin changes.
-Platform access and crossing delays can vary. Selected photos load from venue
-websites with no referrer. Private uploads, cached place files and live Places lookups stay out of the page.
+Platform access and crossing delays can vary.
+
+Each venue has a source link and a public image in `web/src/routes/ideas/venuePhotos.ts`, keyed by
+the same ID as its feedback topic. Images come from venue websites, Restaurantji, Wanderlog,
+Restaurant Guru and Oak Park and Beyond. Only the open dialog requests a photo, without a referrer.
+If the image is unavailable, the source link stays visible. Private uploads, cached place files
+and live Places lookups stay out of the page.
 
 ## Getting started
 

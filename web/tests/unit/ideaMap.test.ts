@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { ideaSections, ideaStations } from '../../src/lib/labels';
+import { venuePhotos } from '../../src/routes/ideas/venuePhotos';
 import { stationView } from '../../src/routes/ideas/stationView';
 
 it('all station suggestions have a positive whole-minute walking estimate', () => {
@@ -41,5 +42,15 @@ it('keeps crowded markers tappable and retains the street position for each conn
   for (const [i, p] of pins.entries()) {
     expect(Math.min(p.x, 270 - p.x, p.y, 288 - p.y)).toBeGreaterThanOrEqual(28);
     for (const q of pins.slice(i + 1)) expect(Math.hypot(q.x - p.x, q.y - p.y)).toBeGreaterThan(36);
+  }
+});
+
+it('gives every venue a photo with a source and keeps them off the commandments', () => {
+  const venues = ideaSections.flatMap(s => s.items.filter(i => i.venue));
+  expect(Object.keys(venuePhotos).sort()).toEqual(venues.map(i => i.id).sort());
+  for (const item of venues) {
+    const photo = venuePhotos[item.id];
+    expect(photo.src, item.title).toMatch(/^https:\/\//);
+    expect(photo.site, item.title).toMatch(/^https:\/\//);
   }
 });

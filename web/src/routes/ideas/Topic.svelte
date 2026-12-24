@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { venuePhotos } from './venuePhotos';
   import ActionIcon from './ActionIcon.svelte';
   import { tick } from 'svelte';
   import { auth } from '$lib/pb';
@@ -12,7 +13,8 @@
     name: string; remember: (value: string) => void; update: (result: Total[]) => void;
   } = $props();
   const venue = $derived(item.venue);
-  let photoFailed = $state(false);
+  const photo = $derived(venue && venuePhotos[item.id]);
+  let photoState = $state<'loading' | 'ready' | 'failed'>('loading');
   let opened = $state(false);
   let busy = $state(false);
   let pendingLike = $state(false);
@@ -64,10 +66,14 @@
 </script>
 
 <article id="idea-{item.id}" data-testid="idea-{item.id}" class:opened class:rule={!!numeral}>
+  {#if photo && photoState !== 'failed'}
+    <div class="photo">
+      {#if photoState === 'loading'}<span>{ideas.loadingPhoto}</span>{/if}
+      <img src={photo.src} alt={ideas.venuePhoto(item.title)} referrerpolicy="no-referrer"
+        onload={() => photoState = 'ready'} onerror={() => photoState = 'failed'} />
+    </div>
+  {/if}
   <button class="topic" disabled={pendingLike} aria-expanded={opened} aria-controls="discussion-{item.id}" onclick={toggle}>
-    {#if venue?.photo && !photoFailed}
-      <img src={venue.photo} alt="" loading="lazy" referrerpolicy="no-referrer" onerror={() => photoFailed = true} />
-    {/if}
     <span class="words">
       {#if venue}
         <span class="station">{venue.station}</span>
@@ -83,8 +89,11 @@
   </button>
   {#if venue}
     <div class="links">
-      {#if venue.site && !photoFailed}
-        <a href={venue.site} target="_blank" rel="noreferrer">{ideas.photo} {item.title}</a>
+      {#if photo}
+        <a href={photo.site} target="_blank" rel="noreferrer">
+          {#if photoState === 'failed'}{ideas.viewPhotos}
+          {:else}{ideas.photo} {photo.source ? ideas.photoSources[photo.source] : item.title}{/if}
+        </a>
       {/if}
       <a href={'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(venue.address + ', IL')} target="_blank" rel="noreferrer">{ideas.map} ↗</a>
     </div>
@@ -144,7 +153,9 @@
   .address { font-weight: 400; font-size: 15px; color: #ccc; }
   article.opened { border-color: #ae8536; }
   .topic { text-align: left; padding: 0; margin: 0; color: inherit; background: none; border-radius: 15px; }
-  img { width: 100%; display: block; aspect-ratio: 2.25; object-fit: cover; border-radius: 14px 14px 0 0; }
+  .photo { height: min(71vw, 35dvh, 360px); position: relative; overflow: hidden; background: #101010;
+    border-radius: 14px 14px 0 0; display: grid; place-items: center; color: #ccc; }
+  .photo img { position: absolute; width: 100%; height: 100%; object-fit: contain; }
   .words { display: grid; gap: 6px; padding: 16px; }
   .title { font-size: 20px; letter-spacing: -.02em; line-height: 1.25; }
   .rule { border-color: #ad8341; background: #251f19; }

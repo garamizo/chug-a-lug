@@ -41,6 +41,8 @@ async function sweep(page: Page, states: State[]) {
 
 test('signed-out pages', async ({ page }) => {
   await page.route('https://tile.openstreetmap.org/**', r => r.fulfill({ contentType: 'image/gif', body: GIF }));
+  await page.route('https://giordanos.com/**', r => r.fulfill({ contentType: 'image/gif', body: GIF }));
+  await page.route('https://*.localdatacdn.com/**', r => r.abort());
   await sweep(page, [
     { name: 'public ideas', open: (p) => p.goto('/ideas'), ready: (p) => p.getByTestId('idea-walk') },
     { name: 'ideas, liked', open: (p) => p.getByTestId('idea-walk').getByRole('button', { name: /Like/ }).click(), ready: (p) => p.getByRole('button', { name: /Liked/ }) },
@@ -49,6 +51,8 @@ test('signed-out pages', async ({ page }) => {
     { name: 'venue dialog', open: (p) => p.getByTestId('venue-giordanos').click(), ready: (p) => p.getByRole('dialog') },
     { name: 'venue comment', open: (p) => p.getByRole('dialog').getByRole('button', { name: /Comment/ }).click(), ready: (p) => p.getByRole('dialog').locator('textarea') },
     { name: 'filtered maps', open: async (p) => { await p.keyboard.press('Escape'); await p.getByLabel('Max walk').selectOption('5'); }, ready: (p) => p.getByTestId('venue-giordanos') },
+    { name: 'venue photo unavailable', open: (p) => p.getByTestId('venue-orange').click(), ready: (p) => p.getByRole('link', { name: /View photos/ }) },
+    { name: 'no local matches', open: async (p) => { await p.keyboard.press('Escape'); await p.getByLabel('Choose a station').selectOption('Belmont'); await p.getByLabel('Rating').selectOption('5'); }, ready: (p) => p.getByText(/No places match/) },
     { name: 'no matching places', open: async (p) => { for (const box of await p.getByRole('checkbox').all()) await box.uncheck(); }, ready: (p) => p.getByText(/No places match/) },
     { name: 'login, password', open: (p) => p.goto('/login'), ready: (p) => p.getByTestId('password-input') },
     { name: 'forgot password', open: (p) => p.goto('/login/forgot'), ready: (p) => p.getByTestId('send-link') },

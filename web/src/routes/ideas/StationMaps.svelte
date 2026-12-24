@@ -6,7 +6,7 @@
 
   let { totals, onopen }: { totals: Total[]; onopen: (place: MapPlace) => void } = $props();
   const types = Object.keys(copy.types) as VenueType[];
-  const all = Object.keys(ideaStations);
+  const stations = Object.keys(ideaStations);
   const catalogue: MapPlace[] = ideaSections.flatMap(({ id, items }) =>
     id === 'rules' ? [] : items.flatMap(item => item.venue ? [{ ...item, venue: item.venue, type: id }] : []));
   const walks = [1, 2, 3, 4, 5, 10, 15, 20, 30];
@@ -14,15 +14,13 @@
   let maxWalk = $state(30);
   let rating = $state(0);
   let enabled = $state([...types]);
-  let station = $state(all[0]);
+  let current = $state(stations[0]);
   const filtered = $derived(maxWalk !== 30 || rating !== 0 || enabled.length !== types.length);
   const results = $derived(catalogue.filter(({ type, venue }) => enabled.includes(type) &&
     venue.walkMin <= maxWalk && (rating ? venue.rating >= rating : venue.rating > 0)));
-  const byStation = $derived(new Map(all.map(name => [name, results.filter(p => p.venue.station === name)])));
-  // Keep the station and filter controls in place even when every category is off.
-  const stations = $derived(results.length ? all.filter(name => byStation.get(name)!.length) : all);
+  const byStation = $derived(new Map(stations.map(name => [name, results.filter(p => p.venue.station === name)])));
+  const matchingStations = $derived(stations.filter(name => byStation.get(name)!.length).length);
   let topInset = $state(90);
-  const current = $derived(stations.includes(station) ? station : stations[0]);
   const places = $derived(byStation.get(current) ?? []);
   const index = $derived(stations.indexOf(current));
   let line = $state<HTMLDivElement>();
@@ -48,11 +46,11 @@
 
 <section id="maps" aria-labelledby="heading-maps">
   <h2 id="heading-maps">{copy.title}</h2>
-  <p role="status">{results.length ? copy.results(results.length, stations.length) : copy.empty}</p>
+  <p role="status">{copy.results(results.length, matchingStations)}</p>
   {#if current}
     <div class="line" role="group" aria-label={copy.line} bind:this={line}>
       {#each stations as name (name)}
-        <button aria-current={current === name} onclick={() => station = name}>
+        <button aria-current={current === name} onclick={() => current = name}>
           <span class="dot" aria-hidden="true"></span>
           <span>{copy.stopName(name)}</span>
           <small>{copy.count(byStation.get(name)!.length)}</small>
@@ -60,16 +58,16 @@
       {/each}
     </div>
     <div class="picker">
-      <button aria-label={copy.previous} disabled={index === 0} onclick={() => station = stations[index - 1]}>‹</button>
+      <button aria-label={copy.previous} disabled={index === 0} onclick={() => current = stations[index - 1]}>‹</button>
       <div class="station">
         <span aria-hidden="true">{current}</span>
-        <select aria-label={copy.choose} value={current} onchange={e => station = e.currentTarget.value}>
+        <select aria-label={copy.choose} bind:value={current}>
           {#each stations as name}<option value={name}>{name}</option>{/each}
         </select>
       </div>
-      <button aria-label={copy.next} disabled={index === stations.length - 1} onclick={() => station = stations[index + 1]}>›</button>
+      <button aria-label={copy.next} disabled={index === stations.length - 1} onclick={() => current = stations[index + 1]}>›</button>
     </div>
-    {#if places.length}<p class="intro">{copy.intro}</p>{/if}
+    <p class="intro" class:empty={!places.length} aria-live="polite">{places.length ? copy.intro : copy.empty}</p>
     <div class="map-container">
       <div class="filters" role="group" aria-label={copy.filters} bind:clientHeight={topInset}>
         <div class="limits">
@@ -180,6 +178,7 @@
   .station:focus-within { outline: 3px solid white; outline-offset: 2px; }
   .station select { width: 100%; position: absolute; inset: 0; height: 100%; opacity: 0; margin: 0; cursor: pointer; }
   .intro { font-size: 15px; color: #eee; font-weight: 400; margin: 9px 0; }
+  .intro.empty { color: var(--gold-soft); font-weight: 600; }
   .row { color: #fff; background: #212121; border-radius: 0; text-align: left; font-size: 16px; gap: 9px; padding: 10px; border-bottom: 1px solid #444; }
   .row:last-of-type { border-radius: 0 0 12px 12px; }
   .row:hover { background: #302c22; }
