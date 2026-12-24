@@ -1,6 +1,5 @@
 <script lang="ts">
   import { ideaMap as copy, ideaStations } from '$lib/labels';
-  import { walkMinutes } from '$lib/geo';
   import type { Filters, MapPlace } from './stationView';
   import StreetMap from './StreetMap.svelte';
 
@@ -20,14 +19,14 @@
   <div class="heading">
     <h2 id="heading-maps">{copy.title}</h2>
     {#if filtered}
-      <button class="secondary" onclick={() => filters = { distance: 0, rating: 0, type: '' }}>{copy.reset}</button>
+      <button class="secondary" onclick={() => filters = { maxWalk: 0, rating: 0, type: '' }}>{copy.reset}</button>
     {/if}
   </div>
   <div class="filters">
-    <label>{copy.distance}
-      <select bind:value={filters.distance}>
+    <label>{copy.maxWalk}
+      <select bind:value={filters.maxWalk}>
         <option value={0}>{copy.any}</option>
-        {#each [100, 200, 300] as limit}<option value={limit}>{copy.limit(limit)}</option>{/each}
+        {#each [1, 2, 3, 4, 5, 7] as limit}<option value={limit}>{copy.limit(limit)}</option>{/each}
       </select>
     </label>
     <label>{copy.rating}
@@ -69,19 +68,22 @@
       <a href="#idea-{place.id}" class:food={place.type === 'food'}>
         <b>{i + 1}</b>
         <span>{place.title}
-          <small>{copy.details(place.type === 'food' ? copy.restaurant : copy.bar, place.rating, place.meters, walkMinutes(place.meters))}</small>
+          <small>{copy.details(place.type === 'food' ? copy.restaurant : copy.bar, place.rating, place.walkMin)}</small>
         </span>
         <span aria-hidden="true">›</span>
       </a>
     {/each}
-    <p class="notes">{copy.distances}</p>
+    <p class="notes">{copy.walkNote}
+      <a href="https://routing.openstreetmap.de/about.html" target="_blank" rel="noreferrer">{copy.routing}</a>
+      · <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noreferrer">{copy.fixMap}</a>
+    </p>
   {/if}
 </section>
 
 <style>
   section { scroll-margin-top: calc(var(--top-bar, 64px) + 64px); padding: 10px 0;
     --bar: #07634f; --restaurant: #a63313; --station: #193969; }
-  .heading, .picker, .hint, .hint span, a { display: flex; align-items: center; }
+  .heading, .picker, .hint, .hint span, section > a { display: flex; align-items: center; }
   .heading { justify-content: space-between; min-height: 44px; }
   h2 { margin: 0; font-size: 25px; letter-spacing: -.025em; }
   button { margin: 0; padding: 0; width: 44px; flex: none; min-height: 44px; font-size: 30px; }
@@ -106,8 +108,8 @@
   .hint { gap: 14px; margin: 8px 0; flex-wrap: wrap; color: #ddd; font-size: 14px; line-height: 1.35; }
   .hint span { gap: 5px; flex: none; }
   svg { background: var(--station); fill: none; stroke: white; stroke-width: 1.8; width: 24px; padding: 2px; border-radius: 5px; }
-  a { color: #fff; background: #212121; text-decoration: none; gap: 10px; padding: 12px 10px; border-bottom: 1px solid #444; font-weight: 700; }
-  a:last-of-type { border-radius: 0 0 12px 12px; }
+  section > a { color: #fff; background: #212121; text-decoration: none; gap: 10px; padding: 12px 10px; border-bottom: 1px solid #444; font-weight: 700; }
+  section > a:last-of-type { border-radius: 0 0 12px 12px; }
   b { border: 2px solid white; background: var(--bar); border-radius: 50%; min-width: 30px; line-height: 26px; text-align: center; }
   .food b, i.food { background: var(--restaurant); }
   small { display: block; font-size: 14px; color: #ddd; margin-top: 3px; font-weight: 400; }

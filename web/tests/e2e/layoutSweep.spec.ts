@@ -46,7 +46,7 @@ test('signed-out pages', async ({ page }) => {
     { name: 'ideas, liked', open: (p) => p.getByTestId('idea-walk').getByRole('button', { name: /Like/ }).click(), ready: (p) => p.getByRole('button', { name: /Liked/ }) },
     { name: 'ideas, comment', open: (p) => p.getByTestId('idea-walk').getByRole('button', { name: /Comment/ }).click(), ready: (p) => p.locator('textarea') },
     { name: 'station maps', open: (p) => p.getByLabel('Choose a station').selectOption('Downers Grove Main Street'), ready: (p) => p.getByRole('link', { name: /Pin .*Giordano/ }) },
-    { name: 'filtered maps', open: (p) => p.getByLabel('Distance').selectOption({ label: '≤ 100 m' }), ready: (p) => p.getByRole('link', { name: /Pin .*Giordano/ }) },
+    { name: 'filtered maps', open: (p) => p.getByLabel('Max walk').selectOption({ label: '2 min' }), ready: (p) => p.getByRole('link', { name: /Pin .*Giordano/ }) },
     { name: 'no matching places', open: (p) => p.getByLabel('Rating').selectOption({ label: '4.9+' }), ready: (p) => p.getByText(/No places match/) },
     { name: 'login, password', open: (p) => p.goto('/login'), ready: (p) => p.getByTestId('password-input') },
     { name: 'forgot password', open: (p) => p.goto('/login/forgot'), ready: (p) => p.getByTestId('send-link') },

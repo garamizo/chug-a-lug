@@ -1,14 +1,13 @@
 import { expect, it } from 'vitest';
-import { haversineM } from '../../src/lib/geo';
 import { ideaSections, ideaStations } from '../../src/lib/labels';
 import { stationView } from '../../src/routes/ideas/stationView';
 
-it('every station and venue maps to the advertised distance', () => {
+it('all station suggestions have a positive whole-minute walking estimate', () => {
   const venues = ideaSections.flatMap(s => s.items.flatMap(item => item.venue ?? []));
   expect(new Set(venues.map(v => v.station))).toEqual(new Set(Object.keys(ideaStations)));
   for (const v of venues) {
-    const distance = haversineM(...ideaStations[v.station], ...v.point);
-    expect(Math.round(distance), v.address).toBe(v.meters);
+    expect(Number.isInteger(v.walkMin), v.address).toBe(true);
+    expect(v.walkMin, v.address).toBeGreaterThan(0);
   }
 });
 

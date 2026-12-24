@@ -32,6 +32,6 @@ export function stationView(points: Point[], width: number, height: number) {
 
 export type MapPlace = {
   id: string; title: string; type: string;
-  station: string; point: Point; rating: number; meters: number;
+  station: string; point: Point; rating: number; walkMin: number;
 };
-export type Filters = { distance: number; rating: number; type: string };
+export type Filters = { maxWalk: number; rating: number; type: string };

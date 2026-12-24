@@ -10,10 +10,10 @@
   const places: MapPlace[] = ideaSections.flatMap(section => section.items.flatMap(item =>
     item.venue ? [{ id: item.id, title: item.title, type: section.id, ...item.venue }] : []));
   let station = $state(Object.keys(ideaStations)[0]);
-  let filters = $state<Filters>({ distance: 0, rating: 0, type: '' });
-  const filtered = $derived(!!(filters.type || filters.rating || filters.distance));
+  let filters = $state<Filters>({ maxWalk: 0, rating: 0, type: '' });
+  const filtered = $derived(!!(filters.type || filters.rating || filters.maxWalk));
   const results = $derived(places.filter(place => (!filters.type || place.type === filters.type) &&
-    (!filters.distance || place.meters <= filters.distance) && place.rating >= filters.rating));
+    (!filters.maxWalk || place.walkMin <= filters.maxWalk) && place.rating >= filters.rating));
 
   const guest = guestKey();
   let name = $state(readLocal('name'));

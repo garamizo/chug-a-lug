@@ -625,8 +625,8 @@ export const ideas = {
   numerals: ['I', 'II', 'III', 'IV', 'V'],
   close: 'Close', posted: 'Comment posted.',
   jump: 'Jump to a section', share: 'Copy link', copied: 'Link copied', copyLink: 'Copy this link',
-  notes: 'Google Maps ratings out of 5, checked in December 2026. Walks are estimates from the station using straight-line distances. Crossings may add time. Check holiday hours before we go.',
-  walk: (minutes: number, meters: number) => `About ${minutes} min on foot · ${meters} m`,
+  notes: 'Google Maps ratings out of 5, checked in December 2026. Walk times from the station are estimates. Check holiday hours before we go.',
+  walk: (minutes: number) => `${minutes} min walk`,
   map: 'Google Maps', photo: 'Photo from', like: 'Like', liked: 'Liked', comment: 'Comment',
   nickname: 'Name (optional)', placeholder: 'Nickname or leave blank', guest: 'Guest', anonymous: 'Anonymous',
   by: (name: string) => `Your public comment will show your name, ${name}.`,
@@ -642,17 +642,18 @@ export const ideas = {
 export const ideaMap = {
   nav: 'Maps', title: 'Station maps', choose: 'Choose a station', next: 'Next station', previous: 'Previous station',
   intro: 'Tap a pin or a name to vote or comment.',
-  distance: 'Distance', rating: 'Rating', type: 'Type', any: 'Any', bars: 'Bars', restaurants: 'Restaurants',
+  maxWalk: 'Max walk', rating: 'Rating', type: 'Type', any: 'Any', bars: 'Bars', restaurants: 'Restaurants',
   bar: 'Bar', restaurant: 'Restaurant', reset: 'Reset', back: 'Station map', station: 'Station',
-  limit: (meters: number) => `≤ ${meters} m`,
+  limit: (minutes: number) => `${minutes} min`,
   score: (rating: number) => `${rating.toFixed(1)}+`,
   results: (places: number, stations: number) => `${places} ${places === 1 ? 'place' : 'places'} at ${stations} ${stations === 1 ? 'station' : 'stations'}`,
   empty: 'No places match. Try changing a filter or tap Reset.',
   filtered: 'Showing filtered results.', edit: 'Change filters', none: 'No matches here.',
   pin: (n: number, title: string) => `Pin ${n} · ${title}`,
-  details: (type: string, rating: number, meters: number, minutes: number) =>
-    `${type} · ★ ${rating.toFixed(1)} · ${meters} m · ~${minutes} min`,
-  distances: 'Distances are measured in a straight line. Walks may take longer at crossings.',
+  details: (type: string, rating: number, minutes: number) =>
+    `${type} · ★ ${rating.toFixed(1)} · ${ideas.walk(minutes)}`,
+  walkNote: 'Estimated walks from the station. Crossings may add time.',
+  routing: 'OSRM', fixMap: 'Fix the map',
   attribution: '© OpenStreetMap contributors', unavailable: 'Street map unavailable. Choose a place below.',
 };
 
@@ -675,7 +676,7 @@ export const ideaStations: Record<string, Point> = {
 
 export type Idea = {
   id: string; title: string; text: string;
-  venue?: { station: string; point: Point; meters: number; rating: number; address: string; photo?: string; site?: string };
+  venue?: { station: string; point: Point; walkMin: number; rating: number; address: string; photo?: string; site?: string };
 };
 
 export const ideaSections: { id: string; nav: string; title: string; intro: string; items: Idea[] }[] = [
@@ -693,47 +694,47 @@ export const ideaSections: { id: string; nav: string; title: string; intro: stri
     id: 'drinks', nav: 'Bars', title: 'Bars near the train', intro: 'From Aurora toward Chicago. Pick as many as you like for either direction.',
     items: [
       { id: 'roundhouse', title: 'Two Brothers Roundhouse', text: 'Start or finish the trip in a historic railroad roundhouse.', venue: {
-        station: 'Aurora', point: [41.7606176, -88.3089262], meters: 55, rating: 4.4, address: '205 N Broadway, Aurora' } },
+        station: 'Aurora', point: [41.7606176, -88.3089262], walkMin: 3, rating: 4.4, address: '205 N Broadway, Aurora' } },
       { id: 'whiskey', title: 'NWB Next Whiskey Bar', text: 'A whiskey flight or a bite to eat on Main Street.', venue: {
-        station: 'Lisle', point: [41.7996151, -88.0750071], meters: 326, rating: 4.6, address: '4732 Main St, Lisle' } },
+        station: 'Lisle', point: [41.7996151, -88.0750071], walkMin: 8, rating: 4.6, address: '4732 Main St, Lisle' } },
       { id: 'blume', title: 'Blume & Ferris Public House', text: 'An Irish pub with its own beer and a traditional music session planned for Saturday evening.', venue: {
-        station: 'Belmont', point: [41.7923, -88.0384], meters: 332, rating: 4.8, address: 'Blume & Ferris Public House, Downers Grove',
+        station: 'Belmont', point: [41.7923, -88.0384], walkMin: 7, rating: 4.8, address: 'Blume & Ferris Public House, Downers Grove',
         site: 'https://www.blumeandferris.com/', photo: 'https://static.wixstatic.com/media/7b515f_8747f461d9d74e659fcb5363901c092e~mv2.jpg/v1/fill/w_760,h_420,al_c,q_80/house.jpg' } },
       { id: 'orange', title: 'Orange & Brew', text: 'Try a local craft beer in a small taproom by the tracks.', venue: {
-        station: 'Downers Grove Main Street', point: [41.794912, -88.0109076], meters: 106, rating: 4.8, address: '1027 Burlington Ave, Downers Grove' } },
+        station: 'Downers Grove Main Street', point: [41.794912, -88.0109076], walkMin: 2, rating: 4.8, address: '1027 Burlington Ave, Downers Grove' } },
       { id: 'johnnys', title: 'Johnny’s Blitz Bar and Grill', text: 'A neighborhood blues bar just up Cass Avenue.', venue: {
-        station: 'Westmont', point: [41.7966639, -87.9756167], meters: 139, rating: 4.6, address: '20 N Cass Ave, Westmont' } },
+        station: 'Westmont', point: [41.7966639, -87.9756167], walkMin: 5, rating: 4.6, address: '20 N Cass Ave, Westmont' } },
       { id: 'open-door', title: 'The Open Door Taproom', text: 'Local beer, wine and spirits in a family-run bottle shop.', venue: {
-        station: 'Clarendon Hills', point: [41.7961476, -87.954865], meters: 137, rating: 4.9, address: '20 S Prospect Ave, Clarendon Hills',
+        station: 'Clarendon Hills', point: [41.7961476, -87.954865], walkMin: 3, rating: 4.9, address: '20 S Prospect Ave, Clarendon Hills',
         site: 'https://www.theopendoortaproom.com/', photo: 'https://static.wixstatic.com/media/d0d557_49d86be2d7374aaf9756cbc9d34c2e0e~mv2.jpg/v1/fill/w_760,h_420,al_c,q_80/taproom.jpg' } },
       { id: 'barrel', title: 'Barrel House Social', text: 'A quick stop across from the station, with a full food menu.', venue: {
-        station: 'La Grange Road', point: [41.8155422, -87.8709702], meters: 34, rating: 4.4, address: '100 W Burlington Ave, La Grange' } },
+        station: 'La Grange Road', point: [41.8155422, -87.8709702], walkMin: 2, rating: 4.4, address: '100 W Burlington Ave, La Grange' } },
       { id: 'irish', title: 'Irish Times', text: 'A cozy pub for a pint and a plate of fish and chips.', venue: {
-        station: 'Brookfield', point: [41.8214634, -87.8437869], meters: 81, rating: 4.6, address: '8869 Burlington Ave, Brookfield',
+        station: 'Brookfield', point: [41.8214634, -87.8437869], walkMin: 2, rating: 4.6, address: '8869 Burlington Ave, Brookfield',
         site: 'https://irishtimespub.com/', photo: 'https://cdn.prod.website-files.com/69d47117dd60c8d317955d8b/69d479615b63d54b0f035ab3_Irish-Times-Exterior2-p-800.jpg' } },
       { id: 'catrina', title: 'Catrina Tequila Bar', text: 'A change from beer with margaritas near the station.', venue: {
-        station: 'Riverside', point: [41.827915, -87.8194512], meters: 89, rating: 4.8, address: '7 Longcommon Rd, Riverside' } },
+        station: 'Riverside', point: [41.827915, -87.8194512], walkMin: 2, rating: 4.8, address: '7 Longcommon Rd, Riverside' } },
       { id: 'flapjack', title: 'Flapjack Brewery', text: 'Split a wood-fired pizza with a round of house beers.', venue: {
-        station: 'Berwyn', point: [41.8333904, -87.7945749], meters: 88, rating: 4.7, address: '6833 Stanley Ave, Berwyn' } }
+        station: 'Berwyn', point: [41.8333904, -87.7945749], walkMin: 2, rating: 4.7, address: '6833 Stanley Ave, Berwyn' } }
     ]
   },
   {
     id: 'food', nav: 'Dinner', title: 'Where should we eat?', intro: 'Pick a dinner spot and flag anything we should check before booking.',
     items: [
       { id: 'giordanos', title: 'Giordano’s', text: 'Chicago-style stuffed deep dish. Allow extra time for the pizza to bake.', venue: {
-        station: 'Downers Grove Main Street', point: [41.7945616, -88.0102183], meters: 90, rating: 4.3, address: '5115 Main St, Downers Grove',
+        station: 'Downers Grove Main Street', point: [41.7945616, -88.0102183], walkMin: 2, rating: 4.3, address: '5115 Main St, Downers Grove',
         site: 'https://giordanos.com/locations/downers-grove/', photo: 'https://giordanos.com/wp-content/uploads/2026/09/89830.jpg' } },
       { id: 'galaxy', title: 'Galaxy Sushi & Ramen', text: 'A warm bowl of ramen or rolls to share near the platform.', venue: {
-        station: 'Westmont', point: [41.7950304, -87.9762064], meters: 60, rating: 4.6, address: '15 W Quincy St, Westmont' } },
+        station: 'Westmont', point: [41.7950304, -87.9762064], walkMin: 4, rating: 4.6, address: '15 W Quincy St, Westmont' } },
       { id: 'vistro', title: 'Vistro Prime', text: 'A steakhouse if we’re in the mood for a longer sit-down dinner.', venue: {
-        station: 'Hinsdale', point: [41.8010962, -87.9294479], meters: 209, rating: 4.6, address: '112 S Washington St, Hinsdale' } },
+        station: 'Hinsdale', point: [41.8010962, -87.9294479], walkMin: 4, rating: 4.6, address: '112 S Washington St, Hinsdale' } },
       { id: 'davanti', title: 'Davanti Enoteca', text: 'Italian small plates for passing around the table.', venue: {
-        station: 'Western Springs', point: [41.8101265, -87.898911], meters: 228, rating: 4.6, address: '800 Hillgrove Ave, Western Springs',
+        station: 'Western Springs', point: [41.8101265, -87.898911], walkMin: 4, rating: 4.6, address: '800 Hillgrove Ave, Western Springs',
         site: 'https://www.davantienoteca.com/location/western-springs/', photo: 'https://images.getbento.com/accounts/30db25a3ab29c3fd1eabc0593b9bc49f/media/images/94339erickleinberg_20220311_Davanit-Web_0002.jpg?w=750' } },
       { id: 'kama', title: 'Kama', text: 'Indian curries and naan, a short walk from Barrel House Social.', venue: {
-        station: 'La Grange Road', point: [41.8155616, -87.8694034], meters: 145, rating: 4.5, address: '9 S La Grange Rd, La Grange' } },
+        station: 'La Grange Road', point: [41.8155616, -87.8694034], walkMin: 3, rating: 4.5, address: '9 S La Grange Rd, La Grange' } },
       { id: 'gaia', title: 'Gaia Ristorante Italiano', text: 'Pasta by the tracks, close enough to pair with Flapjack Brewery.', venue: {
-        station: 'Berwyn', point: [41.8328081, -87.7941921], meters: 55, rating: 4.6, address: '6822 Windsor Ave, Berwyn' } }
+        station: 'Berwyn', point: [41.8328081, -87.7941921], walkMin: 1, rating: 4.6, address: '6822 Windsor Ave, Berwyn' } }
     ]
   }
 ];

@@ -4,7 +4,6 @@
   import { auth } from '$lib/pb';
   import { copy, ideas, ideaMap, type Idea } from '$lib/labels';
   import { fmtDateTime } from '$lib/time';
-  import { walkMinutes } from '$lib/geo';
   import { failure, request, type Thread, type Total } from './feedback';
 
   let { item, numeral, hidden, showStation, guest, total, ready, name = $bindable(), remember, update }: {
@@ -77,7 +76,7 @@
       {#if numeral}<span class="numeral" aria-hidden="true">{numeral}</span>{/if}
       <span class="title">{item.title}</span>
       {#if venue}
-        <span class="details"><b>★ {venue.rating.toFixed(1)}</b> {ideas.walk(walkMinutes(venue.meters), venue.meters)}</span>
+        <span class="details"><b>★ {venue.rating.toFixed(1)}</b> {ideas.walk(venue.walkMin)}</span>
       {/if}
       <span class="text">{item.text}</span>
     </span>

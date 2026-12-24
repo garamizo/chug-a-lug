@@ -103,7 +103,7 @@ identity. These are informal preferences. Rolling limits per minute are 10 comme
 and 90 reads per address, with page-wide caps of 60, 240 and 600 respectively. The web server
 also limits direct page loads to 90 per address and 600 in total per minute.
 
-The Maps shortcut at `/ideas#maps` shows one BNSF station at a time in route order. Its distance,
+The Maps shortcut at `/ideas#maps` shows one BNSF station at a time in route order. Its maximum walk time,
 minimum rating and type filters also apply to the voting cards. Browsing or filtering leaves the
 commandments and unsent comments intact. The map loads only the visible station's street tiles
 from [OpenStreetMap](https://operations.osmfoundation.org/policies/tiles/). Each tile request
@@ -114,8 +114,10 @@ public listings for [Belmont](https://tapped.steve.ly/bar/blume-ferris-public-ho
 [Clarendon Hills](https://letsgonook.com/chicago-il/bars/the-open-door-taproom-bottle-shop-53268/),
 [Hinsdale](https://gql.hungru.co/restaurants/vistro-prime-hinsdale) and
 [Western Springs](https://restaurantguru.com/Davanti-Enoteca-Chicago-3).
-The map test checks each distance against the coordinates using the planner's straight-line distance
-formula. Walk times use the planner's 80 meters per minute estimate. Selected photos load from venue
+Each `walkMin` is a December 2026 snapshot of the [OSRM foot route](https://routing.openstreetmap.de/about.html)
+from the station pin to the venue pin, using OpenStreetMap data. Round the duration up to the next
+whole minute. The map, venue cards and maximum walk filter share this value. Refresh it if a pin
+changes. Platform access and crossing delays can vary. Selected photos load from venue
 websites with no referrer. Private uploads, cached place files and live Places lookups stay out of the page.
 
 ## Getting started
