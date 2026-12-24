@@ -107,8 +107,11 @@ The Chug-a-Lug Special poster opens each rule’s discussion in a bottom sheet. 
 for a rule or venue. The speech bubble opens its discussion. Both icons show the count in the
 top corner. The route planner uses the same icons for Cheers and Comments on routes and stops.
 
-Tap the heart on a comment or hold the bubble and choose Cheers. Each account or guest browser gets
-one reversible like per idea and one per comment. The Conductor can hold a bubble to remove it.
+Tap the heart beside a venue or beside the × in its sheet. The sheet always shows the discussion.
+In public discussions, planner comments and Crew Chat, press and hold a message, right-click it
+or focus it and press Enter to react. Choose 🍻, ❤️, 😂, 👍, 😮, 😢 or 🎉. Pick another to switch
+or the same one to undo. Times use Chicago time, with a divider for each date. The Conductor
+can hold a public comment to remove it.
 Clearing browser data resets the guest identity. These are informal preferences. Rolling limits per minute are 10 comments, 40 likes
 and 90 reads per address, with page-wide caps of 60, 240 and 600 respectively. The web server
 also limits direct page loads to 90 per address and 600 in total per minute.

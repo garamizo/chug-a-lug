@@ -2,9 +2,9 @@
   import { venuePhotos } from './venuePhotos';
   import CountIcon from '$lib/components/CountIcon.svelte';
   import IdeasSheet from './IdeasSheet.svelte';
-  import { tick } from 'svelte';
+  import { onMount } from 'svelte';
   import { currentSession, pb } from '$lib/pb';
-  import { copy, ideas, type Idea } from '$lib/labels';
+  import { copy, ideas, type Idea, type Emoji } from '$lib/labels';
   import ChatBox from '$lib/components/ChatBox.svelte';
   import Replies from './Replies.svelte';
   import { uploadBatch } from '$lib/live/upload';
@@ -13,14 +13,13 @@
   let { item, number, message = $bindable(''), guest, total, ready, update }: {
     item: Idea; number?: number; message?: string;
     guest: string; total: Total | undefined; ready: boolean;
-    update: (result: Total[]) => void;
+    update: (result: Total[], before: Total | undefined) => void;
   } = $props();
   const venue = $derived(item.venue);
   const photo = $derived(venue && venuePhotos[item.id]);
   let photoState = $state<'loading' | 'ready' | 'failed'>('loading');
   let opened = $state(false);
   const vote = $derived(total?.liked ? ideas.liked : ideas.like);
-  const comment = $derived(opened && venue ? ideas.hideComments : ideas.comment);
   let busy = $state(false);
   let pendingLike = $state(false);
   let thread = $state<Thread | null>(null);
@@ -30,23 +29,23 @@
   async function run(action: 'thread' | 'like' | 'comment' | 'remove', value = '') {
     if (busy) return;
     if (action === 'remove' && !confirm(ideas.remove)) return;
-    const topic = item.id;
+    const topic = item.id, before = total;
     busy = true;
     pendingLike = action === 'like';
     error = '';
     try {
       if (action === 'thread') {
         const page = await request('thread', guest, { topic, before: value });
-        update(page.totals);
+        update(page.totals, before);
         thread = value && thread ? { comments: [...thread.comments, ...page.comments], next: page.next } : page;
       } else if (action === 'like') {
         const result = await request('like', guest, { topic, liked: !total?.liked });
-        update(result.totals);
+        update(result.totals, before);
       } else {
         const result = action === 'comment'
           ? await request('comment', guest, { topic, body: value, asGuest: !$identity.member, name: $identity.member ? undefined : $identity.name })
           : await request('remove', guest, { topic, id: value });
-        update(result.totals);
+        update(result.totals, before);
         thread = result;
       }
     } catch (err) {
@@ -56,12 +55,12 @@
     finally { busy = false; pendingLike = false; }
   }
 
-  async function cheer(comment: Reply) {
+  async function cheer(comment: Reply, emoji: Emoji) {
     if (busy) return;
     busy = true;
     error = '';
     try {
-      const counts = await request('cheer', guest, { topic: item.id, id: comment.id, liked: !comment.liked });
+      const counts = await request('cheer', guest, { topic: item.id, id: comment.id, emoji, liked: comment.reaction !== emoji });
       Object.assign(comment, counts);
     } catch (err) { error = failure(err); }
     finally { busy = false; }
@@ -70,28 +69,23 @@
   async function files(list: File[]) {
     if (busy || !$identity.member) return;
     const token = pb.authStore.token;
-    const topic = item.id;
+    const topic = item.id, before = total;
     busy = uploading = true;
     error = '';
     try {
       error = await uploadBatch(list, async file => {
         const result = await sharePhoto(topic, guest, file, () => $identity.member && currentSession(token));
-        update(result.totals);
+        update(result.totals, before);
         thread = result;
       }, async () => {});
     } finally { busy = uploading = false; }
   }
 
-  let discussion = $state<HTMLDivElement>();
-  async function toggle() {
-    opened = !opened;
-    if (opened) {
-      void run('thread');
-      if (venue) {
-        await tick();
-        if (opened) discussion?.scrollIntoView({ block: 'start' });
-      }
-    }
+  onMount(() => { if (venue) void run('thread'); });
+
+  function openRule() {
+    opened = true;
+    void run('thread');
   }
 </script>
 
@@ -103,26 +97,14 @@
         onload={() => photoState = 'ready'} onerror={() => photoState = 'failed'} />
     </div>
   {/if}
-  <button class="topic" disabled={pendingLike} aria-haspopup={number ? 'dialog' : undefined}
-    aria-expanded={venue ? opened : undefined} onclick={toggle}>
-    <span class="words">
-      {#if venue}
-        <span class="station">{venue.station}</span>
-      {/if}
-      {#if number}<span class="number" aria-hidden="true">{number}</span>{/if}
-      <span class="title">{item.title}</span>
-      {#if venue}
-        <span class="details"><b>★ {venue.rating.toFixed(1)}</b> {ideas.walk(venue.walkMin)}</span>
-      {/if}
-      {#if number}
-        <span class="text">{@render description()}</span>
-      {:else if item.text}
-        <span class="text">{item.text}</span>
-      {/if}
-      {#if venue}<span class="address">{venue.address}</span>{/if}
-    </span>
-  </button>
   {#if venue}
+    <div class="words">
+      <span class="station">{venue.station}</span>
+      <span class="title">{item.title}</span>
+      <span class="details"><b>★ {venue.rating.toFixed(1)}</b> {ideas.walk(venue.walkMin)}</span>
+      {#if item.text}<span class="text">{item.text}</span>{/if}
+      <span class="address">{venue.address}</span>
+    </div>
     <div class="links">
       {#if photo}
         <a href={photo.site} target="_blank" rel="noreferrer">
@@ -132,29 +114,32 @@
       {/if}
       <a href={'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(venue.address + ', IL')} target="_blank" rel="noreferrer">{ideas.map} ↗</a>
     </div>
-  {/if}
-  <div class="actions">
-    <button aria-pressed={!!total?.liked} onclick={() => run('like')} disabled={!ready || busy}
-      aria-label={vote + ' ' + (total?.likes ?? 0)} title={vote}>
-      <CountIcon kind="heart" filled={total?.liked} count={total?.likes ?? 0}/>
-      {#if venue}{vote}{/if}
+    <div class="discussion">{@render conversation()}</div>
+  {:else}
+    <button class="topic" disabled={pendingLike} aria-haspopup="dialog" onclick={openRule}>
+      <span class="words">
+        <span class="number" aria-hidden="true">{number}</span>
+        <span class="title">{item.title}</span>
+        <span class="text">{@render description()}</span>
+      </span>
     </button>
-    <button disabled={pendingLike} aria-expanded={venue ? opened : undefined} aria-haspopup={number ? 'dialog' : undefined}
-      aria-label={comment + ' ' + (total?.comments ?? 0)} title={comment} onclick={toggle}>
-      <CountIcon kind="comment" count={total?.comments ?? 0}/>
-      {#if venue}{comment}{/if}
-    </button>
-  </div>
-  {#if error && !opened}<p role="alert" class="error">{error}</p>{/if}
-  {#if opened}
-    {#if number}
+    <div class="actions">
+      <button aria-pressed={!!total?.liked} onclick={() => run('like')} disabled={!ready || busy}
+        aria-label={vote + ' ' + (total?.likes ?? 0)} title={vote}>
+        <CountIcon kind="heart" filled={total?.liked} count={total?.likes ?? 0}/>
+      </button>
+      <button disabled={pendingLike} aria-haspopup="dialog" aria-label={ideas.comment + ' ' + (total?.comments ?? 0)}
+        title={ideas.comment} onclick={openRule}>
+        <CountIcon kind="comment" count={total?.comments ?? 0}/>
+      </button>
+    </div>
+    {#if error && !opened}<p role="alert" class="error">{error}</p>{/if}
+    {#if opened}
       <IdeasSheet title={item.title} closeLabel={ideas.close} onclose={() => opened = false}>
         <h2>{item.title}</h2>
         <p class="summary">{@render description()}</p>
         {@render conversation()}
       </IdeasSheet>
-    {:else}
-      <div bind:this={discussion} class="discussion">{@render conversation()}</div>
     {/if}
   {/if}
 </article>
@@ -190,7 +175,7 @@
     border-radius: 14px 14px 0 0; display: grid; place-items: center; color: #ccc; }
   .photo img { position: absolute; width: 100%; height: 100%; object-fit: contain; }
   .words { display: grid; gap: 6px; padding: 16px; }
-  .title { font-size: 20px; letter-spacing: -.02em; line-height: 1.25; }
+  .title { font-weight: 750; font-size: 20px; letter-spacing: -.02em; line-height: 1.25; }
   .rule { position: relative; margin: 0; border: 0; background: transparent; border-radius: 0; }
   .rule .actions { --badge: #073760; --badge-ink: white; --zero: #d5e1e6; --zero-ink: #234563; }
   .rule:not(:first-of-type) { border-top: 1px solid #cad3d6; }
@@ -223,7 +208,7 @@
   .rule .actions button { width: 40px; min-height: 40px; padding: 0; color: #17466c; }
   .rule .actions [aria-pressed=true] { color: #bd302b; }
   .rule .topic:focus-visible, .rule .actions button:focus-visible { outline: 3px solid #085384; outline-offset: -3px; }
-  .discussion { padding: 0 10px 10px; scroll-margin-top: 60px; }
+  .discussion { padding: 0 10px 10px; }
   .compose :global(.composer) { margin: 0; background: transparent; position: static; }
   .error { margin: 4px 10px; }
   .rule > .error { color: #962220; margin-left: 52px; }

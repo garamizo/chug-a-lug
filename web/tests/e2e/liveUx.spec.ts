@@ -157,6 +157,16 @@ test('the crew can talk and Cheers each other across phones', async ({ page, bro
     await expect(otherMessage.getByTestId('chat-cheers')).toContainText('1');
     await longPress(page, message);
     await expect(cheersButton).toHaveAttribute('aria-pressed', 'true');
+    await expect(message.getByTestId('chat-menu').getByRole('button')).toHaveCount(7);
+    await message.getByRole('button', { name: 'Heart' }).click();
+    await expect(otherMessage.getByTestId('chat-cheers')).toContainText('❤️');
+    await longPress(page, message);
+    await message.getByRole('button', { name: 'Heart' }).click();
+    await expect(otherMessage.getByTestId('chat-cheers')).toHaveCount(0);
+    await longPress(page, message);
+    await cheersButton.click();
+    await expect(otherMessage.getByTestId('chat-cheers')).toContainText('🍻');
+    await longPress(page, message);
     await cheersButton.click();
     await expect(message.getByTestId('chat-cheers')).toHaveCount(0);
     await expect(otherMessage.getByTestId('chat-cheers')).toHaveCount(0);

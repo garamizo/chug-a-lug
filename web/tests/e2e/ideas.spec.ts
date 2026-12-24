@@ -100,13 +100,22 @@ test('a family member can vote, discuss one paragraph or venue, and come back wi
   await expect(profile).toHaveText('P');
   const bubble = walk.getByRole('article').filter({ hasText: 'Short walks!' });
   await expect(bubble.locator('strong')).toHaveCount(0);
-  const cheer = bubble.getByRole('button', { name: 'Like comment' });
-  await cheer.click();
-  await expect(cheer).toHaveAttribute('aria-pressed', 'true');
-  await expect(cheer).toContainText('1');
+  await expect(bubble.getByRole('button')).toHaveCount(0);
+  await expect(bubble.locator('time')).toHaveText(/^\d{1,2}:\d{2} [AP]M$/);
+  await expect(walk.getByTestId('chat-date')).toHaveCount(1);
   await bubble.press('Enter');
-  await bubble.getByRole('button', { name: 'Cheers' }).click();
-  await expect(cheer).toHaveAttribute('aria-pressed', 'false');
+  const picker = bubble.getByTestId('chat-menu');
+  await expect(picker.getByRole('button')).toHaveCount(7);
+  await expect(picker).not.toContainText('+');
+  await picker.getByRole('button', { name: 'Laugh' }).click();
+  await expect(bubble.getByTestId('chat-cheers')).toContainText('😂');
+  await bubble.click({ button: 'right' });
+  await picker.getByRole('button', { name: 'Cheers' }).click();
+  await expect(bubble.getByTestId('chat-cheers')).toContainText('🍻');
+  await expect(bubble.getByTestId('chat-cheers')).not.toContainText('😂');
+  await bubble.press('Enter');
+  await picker.getByRole('button', { name: 'Cheers' }).click();
+  await expect(bubble.getByTestId('chat-cheers')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await profile.click();
   await page.getByRole('button', { name: 'Comment anonymously' }).click();
@@ -115,9 +124,8 @@ test('a family member can vote, discuss one paragraph or venue, and come back wi
   await page.getByLabel('Choose a station').selectOption('Downers Grove Main Street');
   await page.getByTestId('venue-giordanos').click();
   const pizza = page.getByTestId('idea-giordanos');
-  await pizza.getByText(/Giordano/).first().click();
   await expect(pizza.getByLabel('Display name')).toHaveCount(0);
-  expect((await pizza.getByRole('button', { name: /^Like/ }).boundingBox())!.height).toBeLessThanOrEqual(28);
+  await expect(pizza.getByRole('button', { name: /Like|Hide comments/ })).toHaveCount(0);
   await expect(pizza.getByText('<b>Short walks!</b>')).toHaveCount(0);
   await pizza.getByRole('textbox').fill('Deep dish!');
   await pizza.getByRole('button', { name: 'Send' }).click();
@@ -150,7 +158,6 @@ test('section shortcuts and tapping a suggestion bring the right discussion into
   await page.getByLabel('Choose a station').selectOption('Downers Grove Main Street');
   await page.getByTestId('venue-giordanos').click();
   const pizza = page.getByTestId('idea-giordanos');
-  await pizza.getByText('Giordano’s', { exact: true }).click();
   await expect(pizza.getByRole('textbox')).toBeInViewport({ ratio: 0.9 });
   await expect(pizza.getByRole('button', { name: 'Send' })).toBeInViewport();
   await expect(page.getByTestId('idea-walk').getByRole('textbox')).toHaveCount(0);
@@ -247,6 +254,10 @@ test('the horizontal line and explicit filters show every matching suggestion at
   await maps.getByRole('checkbox', { name: 'Restaurants' }).uncheck();
   await expect(maps.getByTestId('venue-orange')).toBeHidden();
   await expect(maps.getByTestId('venue-tivoli')).toBeVisible();
+  const heart = maps.getByTestId('like-tivoli');
+  await heart.click();
+  await expect(heart).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await maps.getByTestId('venue-tivoli').click();
   const modal = page.getByRole('dialog');
   await expect(modal).toContainText('Tivoli Theatre');
@@ -257,8 +268,12 @@ test('the horizontal line and explicit filters show every matching suggestion at
     const x = (await close.boundingBox())!;
     return Math.abs(x.y + x.height / 2 - (await modal.boundingBox())!.y);
   }).toBeLessThan(3);
-  await modal.getByRole('button', { name: /Like/ }).click();
-  await expect(modal.getByRole('button', { name: /Liked/ })).toBeVisible();
+  const borderHeart = modal.getByRole('button', { name: /^Liked/ });
+  await expect(borderHeart).toHaveAttribute('aria-pressed', 'true');
+  await expect(modal.getByRole('textbox')).toBeVisible();
+  expect((await borderHeart.boundingBox())!.y).toBeCloseTo((await close.boundingBox())!.y, 0);
+  await borderHeart.click();
+  await expect(heart).toHaveAttribute('aria-pressed', 'false');
   await modal.getByRole('button', { name: 'Close details' }).click();
   await maps.getByRole('checkbox', { name: 'Activities' }).uncheck();
   await expect(maps.getByText(/No places match/)).toBeVisible();
@@ -275,6 +290,25 @@ test('the horizontal line and explicit filters show every matching suggestion at
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });
 
+test('opening a slow venue discussion cannot undo a new heart', async ({ page }) => {
+  let release!: () => void;
+  const wait = new Promise<void>(resolve => release = resolve);
+  await page.route('**/api/crawl/ideas/thread', async route => {
+    await wait;
+    await route.fulfill({ json: { totals: [], comments: [], next: '' } });
+  });
+  await page.goto('/ideas#maps');
+  await page.getByTestId('venue-roundhouse').click();
+  const heart = page.getByTestId('sheet-heart');
+  await heart.click();
+  await expect(heart).toHaveAttribute('aria-pressed', 'true');
+  release();
+  await expect(page.getByRole('feed')).toBeAttached();
+  await expect(heart).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('like-roundhouse')).toHaveAttribute('aria-pressed', 'true');
+});
+
 test('pins and compact rows open the same details and preserve votes, drafts, and map position', async ({ page }) => {
   await page.route('https://tile.openstreetmap.org/**', r => r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"/>' }));
   await page.goto('/ideas#maps');
@@ -285,17 +319,14 @@ test('pins and compact rows open the same details and preserve votes, drafts, an
   await expect(page.getByTestId('idea-orange')).toHaveCount(0);
   await pin.click();
   await expect(modal).toContainText('Orange & Brew');
-  await modal.getByRole('button', { name: /Comment/ }).click();
   await modal.getByRole('textbox').fill('Who likes a taproom?');
   await page.keyboard.press('Escape');
   await expect(modal).toBeHidden();
   await expect(pin).toBeFocused();
   await maps.getByTestId('venue-giordanos').click();
-  await modal.getByRole('button', { name: /Comment/ }).click();
   await expect(modal.getByRole('textbox')).toHaveValue('');
   await page.keyboard.press('Escape');
   await maps.getByTestId('venue-orange').click();
-  await modal.getByRole('button', { name: /Comment/ }).click();
   await expect(modal.getByRole('textbox')).toHaveValue('Who likes a taproom?');
   await expect(page.locator('main')).not.toContainText(/\b\d+ m\b|straight.line/i);
 });
@@ -366,7 +397,7 @@ test('venue photos load only in the dialog and a failed photo leaves details usa
   await expect.poll(() => photos).toBe(2);
   await expect(modal.locator('img')).toHaveCount(0);
   await expect(modal.getByRole('link', { name: /View photos/ })).toBeVisible();
-  await expect(modal.getByRole('button', { name: /Comment/ })).toBeEnabled();
+  await expect(modal.getByRole('textbox')).toBeEnabled();
 });
 
 test('the street map pans and zooms without changing station or opening a venue', async ({ page }) => {
@@ -456,4 +487,15 @@ test('identity supports a nickname, account sign-in here, public photos and priv
   await profile.click();
   await dialog.getByRole('button', { name: /Use account/ }).click();
   await expect(profile).toHaveText('GR');
+});
+
+test('chat dates split at Chicago midnight, including between older messages', async ({ page }) => {
+  await page.route('**/api/crawl/ideas/thread', route => route.fulfill({ json: {
+    comments: ['06:02', '06:01', '05:59'].map((hm, i) => ({ id: String(i), body: 'Line ' + i, name: 'Jo',
+      created: '2026-12-26T' + hm + ':00Z', counts: {} })), next: '', totals: []
+  } }));
+  await page.goto('/ideas');
+  await page.getByTestId('idea-walk').getByRole('button', { name: /Comment/ }).click();
+  await expect(page.getByTestId('chat-date')).toHaveText(['Sat, Dec 26', 'Fri, Dec 25']);
+  await expect(page.getByRole('feed').locator('article time')).toHaveText(['12:02 AM', '12:01 AM', '11:59 PM']);
 });

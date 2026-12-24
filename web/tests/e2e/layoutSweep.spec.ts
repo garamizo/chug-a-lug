@@ -50,13 +50,18 @@ test('signed-out pages', async ({ page }) => {
     { name: 'ideas anonymous', open: (p) => p.keyboard.press('Escape'), ready: (p) => p.getByTestId('ideas-identity') },
     { name: 'ideas, liked', open: (p) => p.getByTestId('idea-walk').getByRole('button', { name: /Like/ }).click(), ready: (p) => p.getByRole('button', { name: /Liked/ }) },
     { name: 'rule discussion sheet', open: (p) => p.getByTestId('idea-walk').getByRole('button', { name: /Comment/ }).click(), ready: (p) => p.getByRole('textbox') },
+    { name: 'reaction picker', open: async p => {
+      await p.getByTestId('comment-walk').fill('Meet by the platform');
+      await p.getByTestId('send-walk').click();
+      await p.getByRole('feed').getByText('Meet by the platform').first().click({ button: 'right' });
+    }, ready: p => p.getByTestId('chat-menu') },
+    { name: 'discussion after picker', open: p => p.keyboard.press('Escape'), ready: p => p.getByRole('textbox') },
     { name: 'trip poster after discussion', open: p => p.keyboard.press('Escape'), ready: p => p.getByTestId('idea-walk') },
     { name: 'station track, Chicago end', open: (p) => p.getByRole('group', { name: 'Stations along the line' }).getByRole('button').last().click(), ready: (p) => p.getByTestId('venue-skydeck-chicago') },
     { name: 'station maps', open: (p) => p.getByLabel('Choose a station').selectOption('Downers Grove Main Street'), ready: (p) => p.getByTestId('venue-giordanos') },
     { name: 'zoomed map', open: (p) => p.getByRole('button', { name: 'Zoom in' }).click(), ready: (p) => p.getByRole('button', { name: 'Zoom out' }) },
     { name: 'map at original scale', open: (p) => p.getByRole('button', { name: 'Zoom out' }).click(), ready: (p) => p.getByTestId('venue-giordanos') },
-    { name: 'venue dialog', open: (p) => p.getByTestId('venue-giordanos').click(), ready: (p) => p.getByRole('dialog') },
-    { name: 'venue comment', open: (p) => p.getByRole('dialog').getByRole('button', { name: /Comment/ }).click(), ready: (p) => p.getByRole('dialog').getByRole('textbox') },
+    { name: 'venue dialog', open: (p) => p.getByTestId('venue-giordanos').click(), ready: (p) => p.getByRole('dialog').getByRole('textbox') },
     { name: 'filtered maps', open: async (p) => { await p.keyboard.press('Escape'); await p.getByLabel('Max walk').selectOption('5'); }, ready: (p) => p.getByTestId('venue-giordanos') },
     { name: 'venue photo unavailable', open: (p) => p.getByTestId('venue-orange').click(), ready: (p) => p.getByRole('link', { name: /View photos/ }) },
     { name: 'no local matches', open: async (p) => { await p.keyboard.press('Escape'); await p.getByLabel('Choose a station').selectOption('Belmont'); await p.getByLabel('Rating').selectOption('5'); }, ready: (p) => p.getByText(/No places match/) },

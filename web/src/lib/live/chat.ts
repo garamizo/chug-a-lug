@@ -1,3 +1,4 @@
+import type { Emoji } from '$lib/labels';
 import type { Broadcast, ChatMessage, DrinkEntry, Media, Reaction, ReactionTarget } from '$lib/types';
 import { copy, drinkIcons } from '$lib/labels';
 import { SPIKE_LABELS, type SpikeEvent } from './spikes';
@@ -45,13 +46,18 @@ export function spikeEntries(events: SpikeEvent[]): ChatEntry[] {
   });
 }
 
-export function reactionSummary(reactions: Reaction[], me: string): Map<string, { count: number; mine: string | null }> {
-  const summary = new Map<string, { count: number; mine: string | null }>();
-  for (const r of reactions) {
-    const key = `${r.target_kind}:${r.target_id}`;
-    const entry = summary.get(key) ?? { count: 0, mine: null };
-    entry.count += 1;
-    if (r.user === me) entry.mine = r.id;
+type Reactions = { count: number; mine: string | null; reaction: Emoji | ''; counts: Partial<Record<Emoji, number>> };
+
+export function reactionSummary(rows: (Pick<Reaction, 'user' | 'id' | 'emoji'> &
+  ({ target_kind: ReactionTarget; target_id: string } | { message: string }))[], me: string) {
+  const summary = new Map<string, Reactions>();
+  for (const r of rows) {
+    const key = 'message' in r ? r.message : `${r.target_kind}:${r.target_id}`;
+    const entry: Reactions = summary.get(key) ?? { count: 0, mine: null, reaction: '', counts: {} };
+    const emoji = r.emoji || 'cheers';
+    entry.count++;
+    entry.counts[emoji] = (entry.counts[emoji] ?? 0) + 1;
+    if (r.user === me) { entry.mine = r.id; entry.reaction = emoji; }
     summary.set(key, entry);
   }
   return summary;

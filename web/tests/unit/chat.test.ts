@@ -36,12 +36,12 @@ it('falls back to creation time for Freight saved before it had an event time', 
 it('counts Cheers per entry and remembers which one is mine', () => {
   const rows = [
     { id: 'r1', user: 'me', target_kind: 'drink', target_id: 'd' },
-    { id: 'r2', user: 'you', target_kind: 'drink', target_id: 'd' },
+    { id: 'r2', user: 'you', emoji: 'heart', target_kind: 'drink', target_id: 'd' },
     { id: 'r3', user: 'you', target_kind: 'message', target_id: 'm' }
   ] as Reaction[];
   const summary = reactionSummary(rows, 'me');
-  expect(summary.get('drink:d')).toEqual({ count: 2, mine: 'r1' });
-  expect(summary.get('message:m')).toEqual({ count: 1, mine: null });
+  expect(summary.get('drink:d')).toEqual({ count: 2, mine: 'r1', reaction: 'cheers', counts: { cheers: 1, heart: 1 } });
+  expect(summary.get('message:m')).toEqual({ count: 1, mine: null, reaction: '', counts: { cheers: 1 } });
   expect(summary.get('bulletin:x')).toBeUndefined();
 });
 

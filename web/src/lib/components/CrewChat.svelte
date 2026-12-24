@@ -1,4 +1,8 @@
 <script lang="ts">
+  import ChatDate from '$lib/components/ChatDate.svelte';
+  import ReactionPicker from '$lib/components/ReactionPicker.svelte';
+  import ReactionCounts from '$lib/components/ReactionCounts.svelte';
+  import { onDestroy } from 'svelte';
   import { fileItem, privateUrl } from '$lib/files.svelte';
   // The crew's shared thread: Tab activity, Bulletins, photos, milestones and what people type.
   // Only Conductor Bulletins are ever pinned; a message is just a message.
@@ -6,7 +10,7 @@
   import { SvelteSet } from 'svelte/reactivity';
   import { pb, auth } from '$lib/pb';
   import { clientClock } from '$lib/sim/clock.svelte';
-  import { copy, drinkIcons, labels, proofCaption } from '$lib/labels';
+  import { copy, drinkIcons, type Emoji, proofCaption } from '$lib/labels';
   import { fmtTime } from '$lib/time';
   import { chatEntries, reactionSummary, spikeEntries, type ChatEntry } from '$lib/live/chat';
   import { milestones } from '$lib/live/milestones';
@@ -61,7 +65,7 @@
     await liveDay.loadFeed();
   }
 
-  async function toggle(entry: ChatEntry) {
+  async function toggle(entry: ChatEntry, emoji: Emoji) {
     if (!entry.target) return;
     const key = `${entry.target.kind}:${entry.target.id}`;
     if (pending.has(key)) return;
@@ -70,8 +74,9 @@
     sendError = '';
     try {
       await clientClock.ready();
-      if (mine) await pb.collection('reactions').delete(mine);
-      else await pb.collection('reactions').create({ user: userId, target_kind: entry.target.kind, target_id: entry.target.id, itinerary: itineraryId });
+      if (mine && emoji === cheers.get(key)?.reaction) await pb.collection('reactions').delete(mine);
+      else if (mine) await pb.collection('reactions').update(mine, { emoji });
+      else await pb.collection('reactions').create({ emoji, user: userId, target_kind: entry.target.kind, target_id: entry.target.id, itinerary: itineraryId });
     } catch (err) {
       // 400 on create: another tab already cheered this. 404 on delete: another tab already
       // uncheered it. Either way the reload below shows the true state, so neither is a real error.
@@ -87,6 +92,7 @@
   // Actions stay out of the way until asked for, WhatsApp style: press and hold a bubble (or
   // right-click it, or Enter on it from the keyboard) to open its menu.
   const menu = new HoldMenu();
+  onDestroy(() => menu.cancel());
 
   async function remove(entry: ChatEntry) {
     sendError = '';
@@ -94,8 +100,6 @@
     catch { sendError = copy.noSignal; }
   }
 </script>
-
-<svelte:window onpointerdown={(e) => menu.closeOutside(e)} onkeydown={(e) => { if (e.key === 'Escape') menu.close(); }} />
 
 <section class="chat" data-testid="crew-chat">
   <h2>{copy.crewChat}</h2>
@@ -109,13 +113,14 @@
   </div>
   <!-- A feed, not a log: a log takes new lines at its end, and this thread puts them first. -->
   <div class="log" role="feed" aria-label={copy.crewChat} aria-live="polite" aria-relevant="additions text">
-    {#each entries as entry (entry.id)}
+    {#each entries as entry, i (entry.id)}
       {@const key = entry.target ? `${entry.target.kind}:${entry.target.id}` : null}
       {@const c = key ? cheers.get(key) : undefined}
       {@const mine = entry.userId === userId && entry.kind !== 'milestone' && entry.kind !== 'spike' && entry.kind !== 'mute' && entry.kind !== 'bulletin'}
       {@const hasMenu = !!entry.target && (!muted || !!c?.mine || (entry.kind === 'message' && entry.userId === userId))}
+      <ChatDate at={entry.at} previous={entries[i - 1]?.at}/>
       <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-      <article class:bulletin={entry.kind === 'bulletin'} class:milestone={entry.kind === 'milestone'} class:spike={entry.kind === 'spike' || entry.kind === 'mute'} class:mine class:open={menu.openFor === entry.id}
+      <article class:bulletin={entry.kind === 'bulletin'} class:milestone={entry.kind === 'milestone'} class:spike={entry.kind === 'spike' || entry.kind === 'mute'} class:mine class:reacted={!!c?.count} class:open={menu.openFor === entry.id}
         tabindex={hasMenu ? 0 : undefined} title={hasMenu ? copy.chatHoldHint : undefined}
         onpointerdown={(e) => { if (hasMenu) menu.start(e, entry.id); }} onpointermove={(e) => menu.move(e)} onpointerup={() => menu.cancel()} onpointercancel={() => menu.cancel()} onpointerleave={() => menu.cancel()}
         oncontextmenu={(e) => { if (!hasMenu) return; e.preventDefault(); menu.open(entry.id); }}
@@ -125,22 +130,19 @@
         {:else if entry.kind === 'message' || entry.kind === 'milestone' || entry.kind === 'spike' || entry.kind === 'mute'}<p>{entry.body}<span class="pad"></span></p>
         {:else if entry.kind === 'photo' && entry.media}
           <button type="button" class="photo" aria-label={entry.media.kind === 'image' ? copy.openFreightPhoto : copy.openFreightVideo}
-            onclick={() => openLightbox(viewer, photos.findIndex((p) => p.id === entry.id))}>
+            onclick={() => !menu.openFor && openLightbox(viewer, photos.findIndex((p) => p.id === entry.id))}>
             {#if entry.media.kind === 'image'}<img src={privateUrl(entry.media, entry.media.file, { thumb: '400x300' })} alt="" width="160" height="120" loading="lazy" draggable="false" />{:else}<span class="video">▶</span>{/if}
           </button>
           <!-- A Tab proof is the drink's one chat line: the photo, captioned with what it proves. -->
           {#if entry.media.drink_kind}<p class="proof"><span aria-hidden="true">{drinkIcons[entry.media.drink_kind]}</span> {(copy as Record<string, string>)[`drink_${entry.media.drink_kind}`]}{#if stopName(entry.media.stop)}{' · '}{stopName(entry.media.stop)}{/if}<span class="pad"></span></p>
           {:else}<p class="sr">{copy.chatPhoto}</p>{/if}
         {:else}<p><span aria-hidden="true">{drinkIcons[entry.kind] ?? '☕'}</span> {copy.chatAdded} {(copy as Record<string, string>)[`drink_${entry.kind}`] ?? copy.chatDrink}{#if entry.stop}{' · '}{entry.stop}{/if}<span class="pad"></span></p>{/if}
-        <time datetime={entry.at}>{fmtTime(entry.at)}</time>
-        {#if c?.count}<span class="react" class:on={!!c.mine} data-testid="chat-cheers"><span aria-hidden="true">🍻</span>{#if c.count > 1} {c.count}{:else}<span class="sr"> 1</span>{/if}</span>{/if}
+        <span class="stamp"><time datetime={entry.at}>{fmtTime(entry.at)}</time></span>
+        <ReactionCounts counts={c?.counts} selected={c?.reaction}/>
         {#if menu.openFor === entry.id && hasMenu}
-          <div class="menu" data-testid="chat-menu">
-            {#if !muted || c?.mine}<button type="button" class="cheers" class:on={!!c?.mine} aria-pressed={!!c?.mine} disabled={pending.has(key!)}
-              onclick={() => { menu.close(); void toggle(entry); }}
-              data-testid="cheers-{entry.id.replace(':', '-')}"><span aria-hidden="true">🍻</span> {labels.like}</button>{/if}
-            {#if entry.kind === 'message' && entry.userId === userId}<button type="button" class="del" onclick={() => { menu.close(); void remove(entry); }}>{copy.deleteMessage}</button>{/if}
-          </div>
+          <ReactionPicker selected={c?.reaction} {muted} busy={pending.has(key!)}
+            close={() => menu.close()} choose={emoji => toggle(entry, emoji)}
+            remove={entry.kind === 'message' && entry.userId === userId ? () => remove(entry) : undefined}/>
         {/if}
       </article>
     {:else}<p class="empty">{copy.chatEmpty}</p>{/each}
@@ -161,26 +163,16 @@
   article.spike { background: #3a2f0c; border: 1px solid #b8921f; color: #ffe08a; }
   article.spike p { color: #ffe08a; }
   article.open { outline: 2px solid #ffb400; }
-  article:has(.react) { margin-bottom: 12px; }
+  article.reacted { margin-bottom: 12px; }
   .who { display: block; font-size: 13px; font-weight: 700; line-height: 1.3; }
   p { margin: 0; line-height: 1.35; color: #e8e2d6; overflow-wrap: anywhere; }
   /* Reserves room on the last line so the timestamp tucks into its bottom-right corner. */
   .pad { display: inline-block; width: 64px; }
-  time { position: absolute; right: 8px; bottom: 3px; font-size: 11px; color: #9a927f; font-variant-numeric: tabular-nums; }
+  .stamp { position: relative; display: block; }
+  time { position: absolute; right: 0; bottom: -2px; font-size: 11px; color: #9a927f; font-variant-numeric: tabular-nums; }
   .empty { color: #aaa; }
   .muted-notice { color: #cdb88a; margin: 6px 0; }
   .upload-error { color: #ff8a80; margin: 6px 0; }
-  .react { position: absolute; left: 8px; bottom: -13px; padding: 0 6px; border-radius: 999px; background: #2b2821; border: 1px solid #111;
-    font-size: 12px; line-height: 20px; color: #ddd; }
-  .react.on { background: #4a3a14; }
-  .menu { position: absolute; z-index: 5; top: calc(100% + 4px); left: 0; display: flex; gap: 6px; padding: 6px; border-radius: 12px;
-    background: #2b2821; border: 1px solid #4a4030; box-shadow: 0 6px 18px #000a; }
-  .mine .menu { left: auto; right: 0; }
-  .menu button { width: auto; min-height: 36px; margin: 0; padding: 4px 12px; font-size: 14px; border-radius: 999px; white-space: nowrap;
-    background: transparent; border: 1px solid #4a4030; color: #cdb88a; font-weight: 600; }
-  .cheers.on { background: #3a2e12; border-color: #ffb400; color: #ffce5c; }
-  .cheers:disabled { opacity: .55; }
-  .del { color: #ff9a9a !important; }
   .photo { display: block; width: auto; min-height: 0; margin: 2px 0 14px; padding: 0; background: none; border: 0; }
   .photo img { border-radius: 8px; object-fit: cover; display: block; -webkit-user-drag: none; }
   .video { display: grid; place-items: center; width: 160px; height: 120px; background: #222; border-radius: 8px; color: #fff; }

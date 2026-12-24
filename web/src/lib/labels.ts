@@ -323,7 +323,7 @@ export const copy = {
   chatCrew: 'Crew',
   chatAdded: 'Added',
   chatDrink: 'a drink',
-  chatHoldHint: 'Press and hold to cheer or delete',
+  chatHoldHint: 'Press and hold to react', reactionPicker: 'React to message',
   chatEmpty: 'The crew’s messages, Bulletins and Tab activity will appear here.',
   chatLoadError: 'Chat could not refresh. Reconnecting…',
   messagePlaceholder: 'Message the crew…',
@@ -619,7 +619,7 @@ export const ideas = {
   line: 'BNSF', date: 'Sat, Dec 26', access: 'No sign-in needed',
   route: 'Aurora ⇄ Chicago Union Station',
   warning: 'Names, comments and photos are public. Don’t post personal information.',
-  close: 'Close', hideComments: 'Hide comments',
+  close: 'Close',
   share: 'Copy link', copied: 'Link copied', copyLink: 'Copy this link',
   notes: 'Suggested places only. Ratings are out of 5, checked in December 2026. Check holiday hours before we go.',
   walk: (minutes: number) => `${minutes} min walk`,
@@ -627,12 +627,12 @@ export const ideas = {
   photoSources: { restaurantji: 'Restaurantji', wanderlog: 'Wanderlog', guru: 'Restaurant Guru', tourism: 'Oak Park and Beyond' },
   venuePhoto: (name: string) => `Photos of ${name}`, like: 'Like', liked: 'Liked', comment: 'Comment',
   identity: 'Comment identity', nickname: 'Display name', anonymous: 'Anonymous',
-  chooseName: 'Use this name', useAnonymous: 'Comment anonymously', likeComment: 'Like comment',
+  chooseName: 'Use this name', useAnonymous: 'Comment anonymously',
   current: (name: string) => `Commenting as ${name}`,
   account: (name: string) => `Use account · ${name}`,
   identityNote: 'Your choice applies to new comments on this page. Only accounts can share photos.',
   publicPhoto: 'Public comment photo',
-  holdHint: 'Press and hold for comment actions', more: 'Older comments',
+  more: 'Older comments',
   remove: 'Remove this public comment?',
   limited: 'Lots of activity right now. Please try again in a minute.',
   refused: 'This account can read the discussion but cannot post.',
@@ -841,3 +841,11 @@ export const ideaSections: { id: 'rules' | VenueType; title?: string; intro?: st
     ]
   }
 ];
+
+
+export const reactionOptions = {
+  cheers: ['🍻', labels.like], heart: ['❤️', 'Heart'], laugh: ['😂', 'Laugh'],
+  thumb: ['👍', 'Thumbs up'], wow: ['😮', 'Wow'], sad: ['😢', 'Sad'], party: ['🎉', 'Celebrate']
+} as const;
+export type Emoji = keyof typeof reactionOptions;
+export const emojis = Object.keys(reactionOptions) as Emoji[];

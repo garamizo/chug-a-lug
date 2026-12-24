@@ -1,11 +1,14 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import { ideaMap as copy, ideas, ideaSections, ideaStations, type VenueType } from '$lib/labels';
   import type { Total } from './feedback';
   import type { MapPlace } from './stationView';
   import CountIcon from '$lib/components/CountIcon.svelte';
   import StreetMap from './StreetMap.svelte';
 
-  let { totals, onopen }: { totals: Total[]; onopen: (place: MapPlace) => void } = $props();
+  let { totals, heart, voteErrors, onopen }: {
+    totals: Total[]; heart: Snippet<[MapPlace]>; voteErrors: Record<string, string>; onopen: (place: MapPlace) => void;
+  } = $props();
   const types = Object.keys(copy.types) as VenueType[];
   const stations = Object.keys(ideaStations);
   const catalogue: MapPlace[] = ideaSections.flatMap(({ id, items }) =>
@@ -91,17 +94,17 @@
     </div>
     {#each places as place, i (place.id)}
       {@const total = totals.find(t => t.topic === place.id)}
-      <button class="row" data-testid="venue-{place.id}" aria-haspopup="dialog" onclick={() => onopen(place)}>
-        <b style:background="var(--{place.type})">{i + 1}</b>
-        <span>{place.title}
-          <small>{copy.details(copy.kind[place.type], place.venue.rating, place.venue.walkMin)}</small>
-        </span>
-        <span class="counts" class:liked={total?.liked}>
-          <CountIcon kind="heart" label={ideas.like} count={total?.likes ?? 0} filled={total?.liked}/>
+      <div class="row">
+        <button class="details" data-testid="venue-{place.id}" aria-haspopup="dialog" onclick={() => onopen(place)}>
+          <b style:background="var(--{place.type})">{i + 1}</b>
+          <span>{place.title}
+            <small>{copy.details(copy.kind[place.type], place.venue.rating, place.venue.walkMin)}</small>
+          </span>
           <CountIcon kind="comment" label={ideas.comment} count={total?.comments ?? 0}/>
-        </span>
-        <span aria-hidden="true">›</span>
-      </button>
+        </button>
+        {@render heart(place)}
+      </div>
+      {#if voteErrors[place.id]}<p role="alert">{voteErrors[place.id]}</p>{/if}
     {/each}
     <p class="notes">{ideas.notes} {copy.walkNote}
       <a href="https://routing.openstreetmap.de/about.html" target="_blank" rel="noreferrer">{copy.routing}</a>
@@ -163,13 +166,14 @@
   .station select { width: 100%; position: absolute; inset: 0; height: 100%; opacity: 0; margin: 0; cursor: pointer; }
   .intro { font-size: 15px; color: #eee; font-weight: 400; margin: 9px 0; }
   .intro.empty { color: var(--gold-soft); font-weight: 600; }
-  .row { color: #fff; background: #212121; border-radius: 0; text-align: left; font-size: 16px; gap: 9px; padding: 10px; border-bottom: 1px solid #444; }
+  .row { padding-right: 6px; background: #212121; border-bottom: 1px solid #444; }
+  .details { display: flex; align-items: center; gap: 9px; padding: 10px; background: transparent;
+    color: white; text-align: left; font-size: 16px; min-width: 0; }
+  .details span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .row:last-of-type { border-radius: 0 0 12px 12px; }
   .row:hover { background: #302c22; }
   b { border: 2px solid white; border-radius: 50%; min-width: 30px; line-height: 26px; text-align: center; }
-  .counts { display: flex; flex: none; gap: 10px; margin-left: auto; color: #ccc; }
-  .counts.liked { color: var(--gold-soft); }
-  .row > span:last-child { font-size: 24px; color: var(--gold-soft); }
+  [role=alert] { color: var(--danger); }
   .notes { color: #bbb; font-size: 14px; font-weight: 400; margin: 12px 0; }
   @media (max-width: 374px) {
     .limit { padding: 0 7px; gap: 2px; }

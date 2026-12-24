@@ -66,6 +66,12 @@ describe('reactions', () => {
     expect(Math.abs(Date.now() - firstAt)).toBeLessThan(10000);
     expect((await post(path('reactions'), body, crew)).status).toBe(400); // the unique index
     const id = (await first.json()).id;
+    const url = path('reactions') + '/' + id;
+    expect((await patch(url, { emoji: 'heart' }, crew)).status).toBe(200);
+    expect((await patch(url, { emoji: 'invalid' }, crew)).status).toBe(400);
+    expect((await patch(url, { emoji: 'laugh' }, conductor)).ok).toBe(false);
+    expect((await patch(url, { target_id: 'elsewhere' }, crew)).ok).toBe(false);
+    expect((await patch(url, { at: '2000-01-01T00:00:00Z' }, crew)).ok).toBe(false);
     expect((await del(`${path('reactions')}/${id}`, conductor)).status).toBe(404);
     expect((await del(`${path('reactions')}/${id}`, crew)).status).toBe(204);
   });
@@ -73,6 +79,30 @@ describe('reactions', () => {
   it('refuses a Cheers on someone else’s behalf', async () => {
     const res = await post(path('reactions'), { user: conductorId, target_kind: 'drink', target_id: 'abcdefghijklmno', itinerary: itineraryId }, crew);
     expect(res.status).toBe(400);
+  });
+});
+
+describe('planner comment reactions', () => {
+  it('allows one reaction and only the owner may change or undo it', async () => {
+    const draft = await post(path('itineraries'), {
+      title: 'Reaction test', event_date: '2026-12-26', start_time: '12:00', created_by: crewId
+    }, crew);
+    const comment = await post(path('comments'), {
+      user: crewId, target_collection: 'itineraries', target_id: (await draft.json()).id, body: 'Meet at noon'
+    }, crew);
+    expect(comment.status).toBe(200);
+    const url = path('comment_reactions');
+    const body = { message: (await comment.json()).id, user: crewId, emoji: 'party' };
+    expect((await post(url, body, conductor)).ok).toBe(false);
+    expect((await post(url, { ...body, emoji: 'invalid' }, crew)).ok).toBe(false);
+    const first = await post(url, body, crew);
+    expect(first.status).toBe(200);
+    expect((await post(url, body, crew)).ok).toBe(false);
+    const row = url + '/' + (await first.json()).id;
+    expect((await patch(row, { emoji: 'sad' }, conductor)).ok).toBe(false);
+    expect((await patch(row, { emoji: 'thumb' }, crew)).status).toBe(200);
+    expect((await del(row, conductor)).ok).toBe(false);
+    expect((await del(row, crew)).status).toBe(204);
   });
 });
 

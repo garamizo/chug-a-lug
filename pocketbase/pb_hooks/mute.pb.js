@@ -6,12 +6,12 @@
 onRecordCreateRequest((e) => {
   if (e.auth && e.auth.collection().name === 'users' && require(`${__hooks}/crew.js`).isMuted(e.auth)) throw new BadRequestError('muted')
   e.next()
-}, 'chat_messages', 'media', 'reactions', 'comments', 'votes', 'approval_votes', 'stop_photos', 'itineraries', 'stops')
+}, 'chat_messages', 'media', 'reactions', 'comment_reactions', 'comments', 'votes', 'approval_votes', 'stop_photos', 'itineraries', 'stops')
 
 onRecordUpdateRequest((e) => {
   if (e.auth && e.auth.collection().name === 'users' && require(`${__hooks}/crew.js`).isMuted(e.auth)) throw new BadRequestError('muted')
   e.next()
-}, 'comments', 'votes', 'approval_votes', 'itineraries', 'stops')
+}, 'reactions', 'comment_reactions', 'comments', 'votes', 'approval_votes', 'itineraries', 'stops')
 
 // Save time: spikes count messages and photos, and a request admitted just before the mute must
 // not land after it, so the owner is read again here. A proof is judged by the drink's

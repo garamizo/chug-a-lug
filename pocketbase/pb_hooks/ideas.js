@@ -49,6 +49,10 @@ function summary(app, voter, topic) {
   return rows.map(r => ({ topic: r.topic, likes: r.likes, liked: !!r.mine, comments: r.comments }))
 }
 
+function emptyReactions() {
+  return { likes: 0, liked: false, reaction: '', counts: {} }
+}
+
 function cheers(app, ids, voter) {
   if (!ids.length) return {}
   const params = { voter }
@@ -56,11 +60,18 @@ function cheers(app, ids, voter) {
     params['id' + i] = id
     return '{:id' + i + '}'
   })
-  const rows = arrayOf(new DynamicModel({ message: '', likes: 0, mine: 0 }))
-  app.db().newQuery(`SELECT message, count(*) AS likes, max(voter = {:voter}) AS mine
-    FROM idea_cheers WHERE message IN (${keys.join(',')}) GROUP BY message`).bind(params).all(rows)
+  const rows = arrayOf(new DynamicModel({ message: '', emoji: '', likes: 0, mine: 0 }))
+  app.db().newQuery(`SELECT message, emoji, count(*) AS likes, max(voter = {:voter}) AS mine
+    FROM idea_cheers WHERE message IN (${keys.join(',')}) GROUP BY message, emoji`).bind(params).all(rows)
   const result = {}
-  for (const r of rows) result[r.message] = { likes: r.likes, liked: !!r.mine }
+  for (const r of rows) {
+    const item = result[r.message] || emptyReactions()
+    const emoji = r.emoji || 'cheers'
+    item.counts[emoji] = r.likes
+    item.likes += r.likes
+    if (r.mine) { item.liked = true; item.reaction = emoji }
+    result[r.message] = item
+  }
   return result
 }
 
@@ -79,7 +90,7 @@ function thread(app, topic, voter, guestAuthor, before) {
   const counts = cheers(app, page.map(r => r.id), voter)
   return {
     comments: page.map(r => ({
-      ...(counts[r.id] || { likes: 0, liked: false }),
+      ...(counts[r.id] || emptyReactions()),
       mine: r.getString('voter') === (r.getBool('member') ? voter : guestAuthor), photo: r.getString('photo'),
       id: r.id, name: r.getString('name'), member: r.getBool('member'),
       body: r.getString('body'), created: r.getString('created').replace(' ', 'T')
@@ -131,8 +142,11 @@ exports.handle = function (e, route) {
       if (!row || typeof data.liked !== 'boolean') { status = 400; return }
       const existing = tx.findRecordsByFilter('idea_cheers', 'message = {:id} && voter = {:voter}', '', 1, 0, { id: row.id, voter })[0]
       if (existing && !data.liked) tx.delete(existing)
-      if (!existing && data.liked) {
-        const cheer = new Record(tx.findCollectionByNameOrId('idea_cheers'))
+      if (data.liked) {
+        const emoji = data.emoji === undefined ? 'cheers' : data.emoji
+        if (typeof emoji !== 'string' || !emoji) { status = 400; return }
+        const cheer = existing || new Record(tx.findCollectionByNameOrId('idea_cheers'))
+        cheer.set('emoji', emoji)
         cheer.set('message', row.id)
         cheer.set('voter', voter)
         tx.save(cheer)
@@ -169,6 +183,6 @@ exports.handle = function (e, route) {
     tx.save(row)
   })
   if (status !== 200) return e.json(status, {})
-  if (action === 'cheer') return e.json(200, cheers(e.app, [data.id], voter)[data.id] || { likes: 0, liked: false })
+  if (action === 'cheer') return e.json(200, cheers(e.app, [data.id], voter)[data.id] || emptyReactions())
   return e.json(200, { totals: summary(e.app, voter, topic), ...(action === 'like' ? {} : thread(e.app, topic, voter, guestAuthor)) })
 }

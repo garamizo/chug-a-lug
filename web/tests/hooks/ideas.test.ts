@@ -35,7 +35,7 @@ it('accepts exactly the published topics and keeps private records out of the pu
   const saved = await send('comment', { topic, body: '  Early please  ', name: 'Imposter' }, user.token);
   expect(saved.status).toBe(200);
   const result = await (await send('thread', { topic })).json();
-  expect(result.comments).toEqual([{ id: expect.any(String), body: 'Early please', name: 'Idea Writer', member: true, photo: '', likes: 0, liked: false, mine: false, created: expect.any(String) }]);
+  expect(result.comments).toEqual([{ id: expect.any(String), body: 'Early please', name: 'Idea Writer', member: true, photo: '', likes: 0, liked: false, reaction: '', counts: {}, mine: false, created: expect.any(String) }]);
   expect(JSON.stringify(result)).not.toContain(user.id);
   expect(JSON.stringify(result)).not.toContain(guest);
   const id = result.comments[0].id;
@@ -101,7 +101,10 @@ it('keeps comment likes private, idempotent, tied to a comment and separate from
   const thread = await (await send('thread', { topic, guest: crypto.randomUUID() }, user.token)).json();
   expect(thread.comments[0]).toMatchObject({ likes: 2, liked: true, mine: false });
   expect(thread.totals[0]).toMatchObject({ likes: 0, comments: 1 });
-  expect((await (await send('cheer', { ...data, liked: false })).json())).toEqual({ likes: 1, liked: false });
+  expect((await send('cheer', { ...data, emoji: 'invalid' })).status).toBe(400);
+  const changed = await send('cheer', { ...data, emoji: 'heart' });
+  expect(await changed.json()).toEqual({ likes: 2, liked: true, reaction: 'heart', counts: { cheers: 1, heart: 1 } });
+  expect((await (await send('cheer', { ...data, liked: false })).json())).toEqual({ likes: 1, liked: false, counts: { cheers: 1 }, reaction: '' });
   const boss = await loginToken('Idea Boss', ADMIN_LOGIN_PASSWORD);
   expect((await send('remove', { topic, id }, boss.token)).status).toBe(200);
   expect((await send('cheer', data)).status).toBe(400);

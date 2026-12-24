@@ -14,5 +14,4 @@ export class HoldMenu {
   cancel() { if (this.#hold) clearTimeout(this.#hold.timer); this.#hold = null; }
   open(id: string) { this.cancel(); this.openFor = id; }
   close() { this.openFor = null; }
-  closeOutside(e: PointerEvent) { if (this.openFor && !(e.target instanceof Element && e.target.closest('.menu'))) this.openFor = null; }
 }

@@ -1,9 +1,9 @@
 import { derived, writable } from 'svelte/store';
 import { pb, auth } from '$lib/pb';
-import { ideas } from '$lib/labels';
+import { ideas, type Emoji } from '$lib/labels';
 
 export type Total = { topic: string; likes: number; liked: boolean; comments: number };
-export type Cheers = { likes: number; liked: boolean };
+export type Cheers = { likes: number; liked: boolean; reaction: Emoji | ''; counts: Partial<Record<Emoji, number>> };
 export type Reply = Cheers & {
   id: string; name: string; member: boolean; mine: boolean; body: string; created: string; photo: string;
 };

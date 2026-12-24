@@ -862,6 +862,10 @@ test('planner feedback badges track independent route and stop discussions', asy
     await page.getByTestId('comment-input').fill('Count me in');
     await page.getByTestId('comment-post').click();
     await expect(jump.locator('[data-count]')).toHaveText('1');
+    const message = page.getByTestId('comments').locator('article.mine').first();
+    await message.click({ button: 'right' });
+    await message.getByRole('button', { name: 'Thumbs up' }).click();
+    await expect(message.getByTestId('chat-cheers')).toContainText('👍');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   }
   await page.goto('/plan');

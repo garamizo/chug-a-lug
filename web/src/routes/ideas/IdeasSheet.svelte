@@ -2,8 +2,8 @@
   import { onMount, type Snippet } from 'svelte';
   import SheetClose from '$lib/components/SheetClose.svelte';
 
-  let { title, closeLabel, onclose, children }: {
-    title: string; closeLabel: string; onclose: () => void; children: Snippet;
+  let { title, closeLabel, onclose, edge, children }: {
+    title: string; closeLabel: string; onclose: () => void; edge?: Snippet; children: Snippet;
   } = $props();
   let dialog: HTMLDialogElement;
   onMount(() => {
@@ -18,6 +18,7 @@
 
 <dialog bind:this={dialog} class="sheet" aria-label={title} oncancel={e => { e.preventDefault(); onclose(); }}
   onclick={e => { if (e.target === dialog) onclose(); }}>
+  {@render edge?.()}
   <SheetClose label={closeLabel} onclick={onclose} testid="ideas-sheet-close" />
   <div class="body">
     <div class="grab"></div>
