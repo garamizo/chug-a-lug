@@ -2,6 +2,7 @@
   import { auth } from '$lib/pb';
   import { ideas, ideaSections } from '$lib/labels';
   import { failure, guestKey, readLocal, request, writeLocal, type Total } from './feedback';
+  import ActionIcon from './ActionIcon.svelte';
   import Topic from './Topic.svelte';
 
   const guest = guestKey();
@@ -50,21 +51,11 @@
 <svelte:head><title>{ideas.title}</title></svelte:head>
 <aside>{ideas.warning}</aside>
 <div class="mast">
-  <div class="kicker">
-    <span>{ideas.line}</span>
-    <button class="share" onclick={share} aria-live="polite">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M4 16V5a2 2 0 0 1 2-2h10"/></svg>
-      {copied ? ideas.copied : ideas.share}
-    </button>
-  </div>
-  {#if fallback}<input aria-label={ideas.copyLink} readonly value={fallback} onclick={e => e.currentTarget.select()} />{/if}
+  <div class="kicker">{ideas.line}</div>
   <h1>{ideas.title}</h1>
-  <div class="route">
-    <span>{ideas.start}</span>
-    <span class="track"><span>{ideas.return}</span></span>
-    <span>{ideas.end}</span>
-  </div>
-  <p>{ideas.intro}</p>
+  <p>{ideas.route}</p>
+  <div class="hint"><ActionIcon like /><span>{ideas.vote}</span></div>
+  <div class="hint"><ActionIcon /><span>{ideas.discuss}</span></div>
 </div>
 <nav aria-label={ideas.jump}>
   {#each ideaSections as section}
@@ -77,13 +68,17 @@
 
 {#key account}
   {@const sender = account}
-  {#each ideaSections as section, index}
+  {#each ideaSections as section}
     <section id={section.id} aria-labelledby="heading-{section.id}">
-      <h2 id="heading-{section.id}"><span aria-hidden="true">0{index + 1}</span>{section.title}</h2>
+      <h2 id="heading-{section.id}">
+        {#if section.id === 'rules'}<span>{ideas.commandments}</span> {/if}
+        {section.title}
+      </h2>
       {#if section.intro}<p>{section.intro}</p>{/if}
       {#if section.id !== 'rules'}<p class="notes">{ideas.notes}</p>{/if}
-      {#each section.items as item (item.id)}
-        <Topic {item} {guest} {ready} bind:name {remember}
+      {#each section.items as item, index (item.id)}
+        <Topic numeral={section.id === 'rules' ? ideas.numerals[index] : undefined}
+          {item} {guest} {ready} bind:name {remember}
           total={totals.find(t => t.topic === item.id)}
           update={(results) => updateTopic(sender, item.id, results)} />
       {/each}
@@ -91,30 +86,38 @@
   {/each}
 {/key}
 
+<div>
+  <button class="share" onclick={share} aria-live="polite">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M4 16V5a2 2 0 0 1 2-2h10"/></svg>
+    {copied ? ideas.copied : ideas.share}
+  </button>
+  {#if fallback}<input aria-label={ideas.copyLink} readonly value={fallback} onclick={e => e.currentTarget.select()} />{/if}
+</div>
+
 <style>
-  aside { margin: -8px 0 16px; border-left: 3px solid var(--gold); background: #2c2414; padding: 10px 14px;
-    color: #ffe2a0; font-size: 14px; line-height: 1.45; }
-  .mast { padding: 0 5px; }
-  .kicker, .route, .share, nav, h2 { display: flex; align-items: center; }
-  .kicker { justify-content: space-between; gap: 8px; color: #9ad8bd; }
-  .kicker span, h2 span { font: 700 13px var(--mono); letter-spacing: .04em; text-transform: uppercase; }
-  .share { flex: none; padding: 0 3px; width: auto; gap: 5px; color: var(--gold-soft); background: transparent; margin: 0; font-size: 15px; }
-  .share svg { width: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; }
-  h1 { font-size: clamp(30px, 7.8vw, 46px); letter-spacing: -.04em; margin: 4px 0 20px; line-height: 1.05; text-wrap: balance; }
-  .route { font-size: 15px; font-weight: 700; gap: 10px; }
-  .track { flex: 1; position: relative; text-align: center; min-width: 78px; }
-  .track::before { content: ''; display: block; border: 3px solid #72c69c; border-radius: 20px; height: 10px; }
-  .track span { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); white-space: nowrap; color: #9ad8bd;
-    font: bold 11px var(--mono); background: #111; padding: 3px; }
-  p { color: #ccc; line-height: 1.5; margin: 10px 0 16px; }
-  .mast p { margin-top: 16px; }
-  nav { position: sticky; top: var(--top-bar, 64px); background: #111; z-index: 3; gap: 6px; padding: 8px 0; border-bottom: 1px solid #353535; }
-  nav a { flex: 1; text-align: center; border: 1px solid #605339; padding: 12px 2px; border-radius: 8px; font-weight: 650; text-decoration: none; }
+  aside { margin: -14px 0 12px; border-left: 3px solid var(--gold); background: #2c2414; padding: 8px 12px;
+    color: #ffe2a0; font-size: 14px; line-height: 1.4; }
+  .mast { padding: 0 5px 4px; }
+  .kicker { color: #9ad8bd; font: 700 13px var(--mono); letter-spacing: .04em; text-transform: uppercase; }
+  h1 { font-size: clamp(30px, 7.8vw, 42px); letter-spacing: -.04em; margin: 6px 0; line-height: 1.1; }
+  p { color: #ccc; line-height: 1.45; margin: 4px 0 8px; }
+  .hint { display: grid; grid-template-columns: auto 1fr; gap: 10px; color: var(--gold-soft); margin-top: 5px; }
+  .hint span { color: #fafafa; line-height: 1.4; }
+  nav { display: flex; position: sticky; top: var(--top-bar, 64px); background: #111; z-index: 3;
+    gap: 6px; padding: 8px 0; border-bottom: 1px solid #353535; }
+  nav a { flex: 1; text-align: center; border: 1px solid #605339; padding: 12px 5px; border-radius: 8px; font-weight: 650; text-decoration: none; }
+  nav a:first-child { flex: 1.8; }
   nav a:hover { background: #302516; }
-  section { scroll-margin-top: calc(var(--top-bar, 64px) + 62px); padding-top: 18px; }
-  h2 { font-size: 23px; letter-spacing: -.025em; gap: 12px; margin: 0 0 12px; text-wrap: balance; }
-  h2 span { color: var(--gold-soft); padding: 4px 0; border-bottom: 2px solid var(--gold); }
+  section { scroll-margin-top: calc(var(--top-bar, 64px) + 64px); padding-top: 14px; }
+  h2 { font-size: 25px; letter-spacing: -.025em; margin: 0; }
+  #rules h2 { font: bold clamp(32px, 9vw, 44px)/1.08 Georgia, serif; text-align: center; color: #ffe2a0; }
+  #rules h2 span { display: flex; align-items: center; gap: 12px; margin-bottom: 3px;
+    color: var(--gold-soft); font: bold 15px Georgia, serif; letter-spacing: .12em; text-transform: uppercase; }
+  #rules h2 span::before, #rules h2 span::after { content: ''; flex: 1; border-top: 3px double #a38348; }
+  #rules p { text-align: center; margin: 5px 0 12px; text-wrap: balance; }
   .notes { font-size: 14px; color: #aaa; }
+  .share { display: flex; align-items: center; justify-content: center; gap: 6px; color: var(--gold-soft); background: transparent; font-size: 16px; }
+  .share svg { width: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; }
   [role=alert] { color: var(--danger); margin-top: 12px; }
-  @media(max-width:360px) { .route, nav a { font-size: 14px; } .route { gap: 5px; } }
+  @media(max-width:360px) { nav a { font-size: 14px; } }
 </style>

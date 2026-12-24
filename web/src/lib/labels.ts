@@ -615,11 +615,15 @@ export const departureMoved = (name: string, time: string): string => `Not enoug
 
 // One public conversation. IDs are permanent discussion keys, not itinerary or place records.
 export const ideas = {
-  title: 'Where should we stop?',
-  line: 'BNSF  ·  Saturday, Dec 26',
-  start: 'Aurora', end: 'Chicago Union Station', return: 'Round trip',
-  warning: 'Public page. Don’t post personal information. Anyone can see comments and names.',
-  intro: 'Only the round trip is set. Like an idea or tap it to comment. No sign-in needed.',
+  title: 'Help pick our stops',
+  line: 'Sat, Dec 26  ·  No sign-in needed',
+  route: 'Aurora to Chicago Union Station and back.',
+  warning: 'Names and comments are public. Don’t post personal information.',
+  vote: 'Tap Like on as many ideas as you want.',
+  discuss: 'Tap Comment to read or add a suggestion.',
+  commandments: 'The Chug-a-Lug',
+  numerals: ['I', 'II', 'III', 'IV', 'V'],
+  close: 'Close', posted: 'Comment posted.',
   jump: 'Jump to a section', share: 'Copy link', copied: 'Link copied', copyLink: 'Copy this link',
   notes: 'Google Maps ratings out of 5, checked in December 2026. Walks are estimates from the station using straight-line distances. Crossings may add time. Check holiday hours before we go.',
   walk: (minutes: number, meters: number) => `About ${minutes} min on foot · ${meters} m`,
@@ -642,13 +646,13 @@ export type Idea = {
 
 export const ideaSections: { id: string; nav: string; title: string; intro: string; items: Idea[] }[] = [
   {
-    id: 'rules', nav: 'Must-haves', title: 'Proposed must-haves', intro: '',
+    id: 'rules', nav: 'Commandments', title: 'Commandments', intro: 'Vote on our rules. Nothing’s carved in stone.',
     items: [
-      { id: 'walk', title: 'Keep walks short', text: 'Walk no more than five minutes each way from the station.' },
-      { id: 'dinner', title: 'Dinner between 5 and 7 PM', text: 'Sit down together between 5 and 7 PM. What time would you prefer?' },
-      { id: 'bars', title: 'Visit at least five bars', text: 'We could pair two nearby places at one station. Would you prefer fewer stops and more time at each?' },
-      { id: 'buffer', title: 'Leave time for the train', text: 'Get back to the platform ten minutes early. How late should we aim to get back to Aurora?' },
-      { id: 'other', title: 'What are we missing?', text: 'Suggest another stop, a food preference or anything that would make the day easier.' }
+      { id: 'walk', title: 'Thou shalt spare thy soles.', text: 'Walk no more than five minutes each way from the station.' },
+      { id: 'dinner', title: 'Thou shalt break bread.', text: 'Sit down for dinner together between 5 and 7 PM. What time works for you?' },
+      { id: 'bars', title: 'Thou shalt not stop at four.', text: 'Visit at least five bars. Two near the same station count as two.' },
+      { id: 'buffer', title: 'Thou shalt honor the timetable.', text: 'Get back to the platform ten minutes before each train leaves.' },
+      { id: 'other', title: 'Thou shalt speak thy mind.', text: 'What did we miss? Suggest another stop, a food preference or anything that would make the day easier.' }
     ]
   },
   {

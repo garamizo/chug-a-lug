@@ -42,6 +42,7 @@ async function sweep(page: Page, states: State[]) {
 test('signed-out pages', async ({ page }) => {
   await sweep(page, [
     { name: 'public ideas', open: (p) => p.goto('/ideas'), ready: (p) => p.getByTestId('idea-walk') },
+    { name: 'ideas, liked', open: (p) => p.getByTestId('idea-walk').getByRole('button', { name: /Like/ }).click(), ready: (p) => p.getByRole('button', { name: /Liked/ }) },
     { name: 'ideas, comment', open: (p) => p.getByTestId('idea-walk').getByRole('button', { name: /Comment/ }).click(), ready: (p) => p.locator('textarea') },
     { name: 'login, password', open: (p) => p.goto('/login'), ready: (p) => p.getByTestId('password-input') },
     { name: 'forgot password', open: (p) => p.goto('/login/forgot'), ready: (p) => p.getByTestId('send-link') },

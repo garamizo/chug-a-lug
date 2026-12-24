@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ActionIcon from './ActionIcon.svelte';
   import { tick } from 'svelte';
   import { auth } from '$lib/pb';
   import { copy, ideas, type Idea } from '$lib/labels';
@@ -6,8 +7,8 @@
   import { walkMinutes } from '$lib/geo';
   import { failure, request, type Thread, type Total } from './feedback';
 
-  let { item, guest, total, ready, name = $bindable(), remember, update }: {
-    item: Idea; guest: string; total: Total | undefined; ready: boolean;
+  let { item, numeral, guest, total, ready, name = $bindable(), remember, update }: {
+    item: Idea; numeral?: string; guest: string; total: Total | undefined; ready: boolean;
     name: string; remember: (value: string) => void; update: (result: Total[]) => void;
   } = $props();
   const venue = $derived(item.venue);
@@ -16,6 +17,7 @@
   let busy = $state(false);
   let pendingLike = $state(false);
   let thread = $state<Thread | null>(null);
+  let posted = $state(false);
   let message = $state('');
   let error = $state('');
 
@@ -41,6 +43,7 @@
         if (action === 'comment') {
           if (!$auth.user) remember(name);
           message = '';
+          posted = true;
         }
         update(result.totals);
         thread = result;
@@ -51,6 +54,7 @@
 
   let discussion: HTMLDivElement;
   async function toggle() {
+    posted = false;
     opened = !opened;
     if (opened) {
       void run('thread');
@@ -60,7 +64,7 @@
   }
 </script>
 
-<article data-testid="idea-{item.id}" class:opened>
+<article data-testid="idea-{item.id}" class:opened class:rule={!!numeral}>
   <button class="topic" disabled={pendingLike} aria-expanded={opened} aria-controls="discussion-{item.id}" onclick={toggle}>
     {#if venue?.photo && !photoFailed}
       <img src={venue.photo} alt="" loading="lazy" referrerpolicy="no-referrer" onerror={() => photoFailed = true} />
@@ -69,6 +73,7 @@
       {#if venue}
         <span class="station">{venue.station}</span>
       {/if}
+      {#if numeral}<span class="numeral" aria-hidden="true">{numeral}</span>{/if}
       <span class="title">{item.title}</span>
       {#if venue}
         <span class="details"><b>★ {venue.rating.toFixed(1)}</b> {ideas.walk(walkMinutes(venue.meters), venue.meters)}</span>
@@ -86,27 +91,29 @@
   {/if}
   <div class="actions">
     <button aria-pressed={!!total?.liked} onclick={() => run('like')} disabled={!ready || busy}>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21 3 12C-3 5 6-1 12 6c6-7 15-1 9 6z"/></svg>
-      {total?.liked ? ideas.liked : ideas.like} {total?.likes || ''}
+      <ActionIcon like filled={total?.liked} />
+      {total?.liked ? ideas.liked : ideas.like} {#if total?.likes}<span>{total.likes}</span>{/if}
     </button>
     <button disabled={pendingLike} aria-expanded={opened} aria-controls="discussion-{item.id}" onclick={toggle}>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v13H10l-6 4zM8 9h8M8 13h5"/></svg>
-      {ideas.comment} {total?.comments || ''}
+      <ActionIcon />
+      {opened ? ideas.close : ideas.comment} {#if total?.comments}<span>{total.comments}</span>{/if}
     </button>
   </div>
   {#if error && !opened}<p role="alert" class="error">{error}</p>{/if}
   <div bind:this={discussion} id="discussion-{item.id}" hidden={!opened}>
     {#if opened}
+      <h3>{item.title}</h3>
       <form onsubmit={e => { e.preventDefault(); if (message.trim()) void run('comment'); }}>
         {#if $auth.user}
           <p>{ideas.by($auth.user.name)}</p>
         {:else}
           <label>{ideas.nickname}<input placeholder={ideas.placeholder} bind:value={name} disabled={busy} maxlength="32" autocomplete="off" /></label>
         {/if}
-        <label>{ideas.message}<textarea rows="3" maxlength="2000" required bind:value={message} disabled={busy}></textarea></label>
+        <label>{ideas.message}<textarea rows="2" oninput={() => posted = false} maxlength="2000" required bind:value={message} disabled={busy}></textarea></label>
         {#if error}<p role="alert" class="error">{error}</p>{/if}
         <button type="submit" disabled={busy || !ready || !message.trim()}>{ideas.send}</button>
       </form>
+      {#if posted}<p role="status">{ideas.posted}</p>{/if}
       {#if thread}
         {#each thread.comments as comment (comment.id)}
           <div class="reply">
@@ -139,6 +146,15 @@
   img { width: 100%; display: block; aspect-ratio: 2.25; object-fit: cover; border-radius: 14px 14px 0 0; }
   .words { display: grid; gap: 6px; padding: 16px; }
   .title { font-size: 20px; letter-spacing: -.02em; line-height: 1.25; }
+  .rule { border-color: #ad8341; background: #251f19; }
+  .rule .topic { background: linear-gradient(120deg, #f6dfab, #fff4d9 58%, #f9e5ba); color: #482519;
+    border-radius: 14px 14px 0 0; }
+  .rule .words { grid-template-columns: auto 1fr; align-items: center; gap: 8px 10px; padding: 17px 16px;
+    outline: 1px solid #c39758; outline-offset: -6px; border-radius: 14px 14px 0 0; }
+  .numeral { color: #fff1cb; background: #793321; border-radius: 50%; border: 3px double #f4d799;
+    font: bold 17px/32px Georgia, serif; width: 38px; text-align: center; }
+  .rule .title { font: bold clamp(21px, 5.6vw, 27px)/1.12 Georgia, serif; letter-spacing: -.025em; text-wrap: balance; }
+  .rule .text { grid-column: 1 / -1; color: #35291f; line-height: 1.4; }
   .station { color: #9ad8bd; font: 700 13px var(--mono); text-transform: uppercase; letter-spacing: .04em; }
   .details { color: #ddd; font-size: 14px; font-weight: 500; }
   .details b { color: var(--gold-soft); margin-right: 8px; }
@@ -146,15 +162,19 @@
   .links { display: flex; gap: 12px; align-items: center; margin: -12px 16px 6px; font-size: 13px; }
   .links a { padding: 10px 0; color: #bbb; }
   .links a:last-child { margin-left: auto; color: var(--gold-soft); white-space: nowrap; font-size: 15px; }
-  .actions { display: flex; border-top: 1px solid #393939; }
-  .actions button, .refresh { display: flex; align-items: center; justify-content: center; gap: 7px; background: transparent;
-    color: #eee; margin: 0; padding: 10px 4px; font-size: 16px; }
-  .actions button + button { border-left: 1px solid #393939; border-radius: 0 0 14px 0; }
-  .actions [aria-pressed=true], .actions [aria-expanded=true], .refresh { color: var(--gold-soft); }
-  svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
-  [aria-pressed=true] svg { fill: currentColor; }
+  .actions { display: flex; padding: 9px; gap: 8px; }
+  .actions button, .refresh { display: flex; align-items: center; justify-content: center; gap: 6px; background: transparent;
+    color: #eee; margin: 0; padding: 9px 3px; font-size: 16px; }
+  .actions button { border: 1px solid #75674e; background: #ffffff08; }
+  .actions span { font-size: 14px; padding: 1px 6px; border-radius: 12px; background: #ffffff20; }
+  .actions [aria-pressed=true] span { background: #0002; }
+  .actions [aria-pressed] { color: var(--gold-soft); border-color: #ac8233; }
+  .actions [aria-pressed=true] { color: #211606; background: var(--gold-soft); }
+  .actions [aria-expanded=true], .refresh { color: var(--gold-soft); }
+  h3 { font-size: 17px; margin: 4px 0 0; color: #ffe2a0; }
+  [role=status] { color: #9ad8bd; font-weight: bold; }
   article > div[id], article > .error { padding: 0 16px; }
-  article > div[id] { scroll-margin-top: calc(var(--top-bar, 64px) + 116px); }
+  article > div[id] { scroll-margin-top: calc(var(--top-bar, 64px) + 132px); }
   form { margin: 0 0 16px; }
   label:focus-within { outline: none; }
   label { margin-top: 10px; font-weight: 600; }

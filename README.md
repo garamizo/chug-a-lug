@@ -142,7 +142,7 @@ users see. Bars and restaurants keep their plain names.
 
 | Developer term | UI label | Origin | Notes |
 |---|---|---|---|
-| Public suggestions | **Where should we stop?** | Plain | Share `/ideas` with Copy link. Tap an idea to comment or use Like. |
+| Public suggestions | **Help pick our stops** | Plain | Share `/ideas` with Copy link. Like or comment on the Chug-a-Lug Commandments, bars and dinner ideas. |
 | Planning phase | **Route Planner** | Plain | |
 | Itinerary draft | **Draft** | Plain | |
 | Favorite route | **The Favorite Route** | Plain | The bottom tab and its page stay **The Route** |

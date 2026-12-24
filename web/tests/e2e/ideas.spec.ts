@@ -1,6 +1,28 @@
 import { expect, test } from '@playwright/test';
 import { login } from './helpers';
 
+test('first-time visitors can see how to vote and which rules are up for debate', async ({ page }) => {
+  await page.goto('/ideas');
+  await expect(page.getByText(/tap Like .*as many/i)).toBeInViewport();
+  await expect(page.getByText(/tap Comment .*read/i)).toBeInViewport();
+  await expect(page.getByText(/no sign-in needed/i)).toBeVisible();
+  const rules = page.getByRole('region', { name: /Chug-a-Lug Commandments/i });
+  await expect(rules.getByRole('article')).toHaveCount(5);
+  await expect(rules.getByText(/^Thou shalt/)).toHaveCount(5);
+  await expect(rules.getByText(/five minutes/)).toBeInViewport();
+  await expect(rules.getByText(/between 5 and 7 PM/)).toBeVisible();
+  await expect(rules.getByText(/at least five bars/)).toBeVisible();
+  const walk = page.getByTestId('idea-walk');
+  await expect(walk.getByRole('button', { name: /Like/ })).toBeInViewport({ ratio: 1 });
+  await walk.getByRole('button', { name: /Comment/ }).click();
+  await expect(walk.getByRole('heading', { name: /Thou shalt/ })).toBeInViewport();
+  await walk.locator('textarea').fill('Shorter, please.');
+  await walk.getByRole('button', { name: /Close/ }).click();
+  await expect(walk.locator('textarea')).toBeHidden();
+  await walk.getByRole('button', { name: /Comment/ }).click();
+  await expect(walk.locator('textarea')).toHaveValue('Shorter, please.');
+});
+
 test('a family member can vote, discuss one paragraph or venue, and come back without signing in', async ({ page }) => {
   await page.goto('/ideas');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
@@ -9,10 +31,12 @@ test('a family member can vote, discuss one paragraph or venue, and come back wi
   const like = walk.getByRole('button', { name: /Like/ });
   await like.click();
   await expect(like).toHaveAttribute('aria-pressed', 'true');
+  await expect(like).toContainText('Liked');
   await walk.getByText(/five minutes/i).first().click();
   await walk.getByLabel('Name').fill('Pip');
   await walk.locator('textarea').fill('<b>Short walks!</b>');
   await walk.getByRole('button', { name: 'Post comment' }).click();
+  await expect(walk.getByRole('status')).toHaveText('Comment posted.');
   await expect(walk.getByText('<b>Short walks!</b>')).toBeVisible();
   await page.reload();
   await expect(like).toHaveAttribute('aria-pressed', 'true');
@@ -71,5 +95,5 @@ test('a reader sees other people’s comments and the updated count when opening
   const comments = topic.getByRole('button', { name: /Comment/ });
   await comments.click();
   await expect(topic.getByText('Two near each other would be great.')).toBeVisible();
-  await expect(comments).toContainText('1');
+  await expect(topic.getByRole('button', { name: /Close/ })).toContainText('1');
 });
